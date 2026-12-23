@@ -1,0 +1,1207 @@
+// Керування екранами: Головне Меню -> Інтерактивне Містечко -> Шахта -> Підсумки -> Анімація Еволюції Бура.
+// Жодного зашитого слова — весь текст береться виключно з window.I18N.t(...).
+
+window.AppState = {
+  screen: 'menu', // 'menu' | 'town' | 'mine'
+  save: window.loadSave(),
+  modal: null,    // null | 'merchant' | 'workshop' | 'evolution' | 'result' | 'perk'
+  evoData: null,  // { fromTier, toTier, milestone, startTime, burstDone, sparks, rafId }
+  lastResult: null,
+  perkChoices: [],
+  perkLvl: 1,
+  resetConfirmPending: false,
+  toastMsg: null,
+  toastTimer: null
+};
+
+window.AppUI = {
+  init() {
+    window.loadConfiguredAssets();
+    document.documentElement.lang = window.I18N.lang;
+
+    const canvas = document.getElementById('mineCanvas');
+    window.MineGame.init(canvas, {
+      onRunEnd: result => this.handleRunEnd(result),
+      onPerkPrompt: lvl => this.openPerkModal(lvl)
+    });
+
+    this.render();
+  },
+
+  showToast(text) {
+    window.AppState.toastMsg = text;
+    if (window.AppState.toastTimer) clearTimeout(window.AppState.toastTimer);
+    this.renderToast();
+    window.AppState.toastTimer = setTimeout(() => {
+      window.AppState.toastMsg = null;
+      this.renderToast();
+    }, 2200);
+  },
+
+  renderToast() {
+    const el = document.getElementById('toastBox');
+    if (!el) return;
+    if (window.AppState.toastMsg) {
+      el.textContent = window.AppState.toastMsg;
+      el.classList.remove('hidden');
+    } else {
+      el.classList.add('hidden');
+    }
+  },
+
+  framedButtonHTML({ onClick, label, variant = 'primary', heightClass = 'h-12', textClass = 'text-sm', extraClass = '' }) {
+    const frameUrl = window.ASSET_PATHS.ui.buttonFrame;
+    if (frameUrl) {
+      const innerFill = variant === 'primary'
+        ? 'bg-gradient-to-b from-[#f0b94a] via-[#d99530] to-[#b8731e]'
+        : variant === 'danger'
+          ? 'bg-gradient-to-b from-[#7f1d1d] to-[#450a0a]'
+          : 'bg-gradient-to-b from-[#2f3c4c] to-[#1d2631]';
+      const labelColor = variant === 'primary'
+        ? 'text-[#1c130a] drop-shadow-[0_1px_0_rgba(255,240,200,0.45)]'
+        : 'text-[#f3ead8] drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]';
+      return `
+        <button
+          type="button"
+          onclick="${onClick}"
+          class="relative w-full ${heightClass} px-4 flex items-center justify-center active:scale-[0.97] hover:brightness-110 transition cursor-pointer select-none ${extraClass}">
+          <span class="pointer-events-none absolute inset-[5px] rounded-[3px] ${innerFill}"></span>
+          <img src="${frameUrl}" alt="" class="pointer-events-none absolute inset-0 w-full h-full object-fill" />
+          <span class="relative z-10 font-black tracking-wide truncate ${textClass} ${labelColor}">${label}</span>
+        </button>
+      `;
+    }
+
+    const baseLook = variant === 'primary'
+      ? 'bg-gradient-to-b from-amber-500 to-amber-700 border-2 border-amber-300 text-stone-950 shadow-lg'
+      : 'bg-stone-800/90 border-2 border-stone-600 text-stone-100 hover:border-amber-400 shadow';
+
+    return `
+      <button
+        type="button"
+        onclick="${onClick}"
+        class="w-full ${heightClass} px-4 rounded-xl font-extrabold ${textClass} tracking-wide active:scale-[0.98] transition cursor-pointer ${baseLook} ${extraClass}">
+        ${label}
+      </button>
+    `;
+  },
+
+  stopEvoLoop() {
+    if (window.AppState.evoData && window.AppState.evoData.rafId) {
+      cancelAnimationFrame(window.AppState.evoData.rafId);
+      window.AppState.evoData.rafId = null;
+    }
+  },
+
+  goToTown() {
+    this.stopEvoLoop();
+    window.AppState.save.hasStarted = true;
+    window.writeSave(window.AppState.save);
+    window.AppState.screen = 'town';
+    window.AppState.modal = null;
+    window.AppState.resetConfirmPending = false;
+    this.render();
+  },
+
+  goToMenu() {
+    this.stopEvoLoop();
+    window.MineGame.stop();
+    window.AppState.screen = 'menu';
+    window.AppState.modal = null;
+    window.AppState.resetConfirmPending = false;
+    this.render();
+  },
+
+  toggleLanguage() {
+    window.I18N.cycleLang();
+    window.AppState.resetConfirmPending = false;
+    this.render();
+  },
+
+  toggleSound() {
+    window.AppState.save.soundOn = !window.AppState.save.soundOn;
+    window.writeSave(window.AppState.save);
+    this.render();
+  },
+
+  clickResetSave() {
+    const t = k => window.I18N.t(k);
+    if (!window.AppState.resetConfirmPending) {
+      window.AppState.resetConfirmPending = true;
+      this.render();
+      return;
+    }
+    window.AppState.save = window.resetSaveData();
+    window.AppState.resetConfirmPending = false;
+    this.showToast(t('menu.reset_done'));
+    this.render();
+  },
+
+  startMineDescent() {
+    this.stopEvoLoop();
+    window.AppState.save.justUnlockedTown = false;
+    window.writeSave(window.AppState.save);
+    window.AppState.screen = 'mine';
+    window.AppState.modal = null;
+    this.render();
+    requestAnimationFrame(() => {
+      window.MineGame.startRun(window.AppState.save);
+    });
+  },
+
+  handleRunEnd(result) {
+    const save = window.AppState.save;
+    const wasLocked = !save.townUnlocked;
+
+    save.runsCompleted = (save.runsCompleted || 0) + 1;
+    if (!save.townUnlocked) {
+      save.townUnlocked = true;
+      save.justUnlockedTown = true;
+    }
+
+    if (result.won) {
+      save.gold += result.goldEarned;
+    }
+    if (result.artifactsFound.length > 0) {
+      save.artifacts.push(...result.artifactsFound);
+    }
+    if (result.maxDepth > (save.bestDepth || 0)) {
+      save.bestDepth = result.maxDepth;
+    }
+
+    window.writeSave(save);
+    window.AppState.lastResult = { ...result, newlyUnlocked: wasLocked };
+    window.AppState.modal = 'result';
+    this.render();
+  },
+
+  returnFromMineToTown() {
+    window.MineGame.stop();
+    window.AppState.screen = 'town';
+    window.AppState.modal = null;
+    this.render();
+  },
+
+  openBuilding(id) {
+    const save = window.AppState.save;
+    if (id === 'mine') {
+      this.startMineDescent();
+      return;
+    }
+    if (id === 'merchant' || id === 'workshop') {
+      if (!save.townUnlocked) {
+        this.showToast(window.I18N.t('building.locked_after_run'));
+        return;
+      }
+      save.justUnlockedTown = false;
+      window.writeSave(save);
+      window.AppState.modal = id;
+      this.render();
+      if (id === 'workshop') {
+        requestAnimationFrame(() => this.paintWorkshopPreview());
+      }
+      return;
+    }
+    this.showToast(window.I18N.t('building.coming_soon'));
+  },
+
+  closeModal() {
+    this.stopEvoLoop();
+    window.AppState.modal = null;
+    this.render();
+  },
+
+  sellArtifactAt(index) {
+    const save = window.AppState.save;
+    const artId = save.artifacts[index];
+    if (!artId) return;
+    const def = window.ARTIFACTS_CATALOG.find(a => a.id === artId);
+    const val = def ? def.value : 40;
+    save.artifacts.splice(index, 1);
+    save.gold += val;
+    window.writeSave(save);
+    this.showToast(window.I18N.t('merchant.sold_toast', { val }));
+    this.render();
+  },
+
+  sellAllArtifacts() {
+    const save = window.AppState.save;
+    if (save.artifacts.length === 0) return;
+    let total = 0;
+    for (const id of save.artifacts) {
+      const def = window.ARTIFACTS_CATALOG.find(a => a.id === id);
+      total += def ? def.value : 40;
+    }
+    save.artifacts = [];
+    save.gold += total;
+    window.writeSave(save);
+    this.showToast(window.I18N.t('merchant.sold_toast', { val: total }));
+    this.render();
+  },
+
+  playEvolutionFanfare() {
+    window.MineGame.ensureAudio();
+    const notes = [440, 554.37, 659.25, 880];
+    notes.forEach((freq, idx) => {
+      setTimeout(() => {
+        window.MineGame.beep(freq, idx === 3 ? 0.36 : 0.14, 'triangle', 0.065, idx === 3 ? 40 : 0);
+      }, idx * 110);
+    });
+  },
+
+  buyWorkshopUpgrade(upgId) {
+    const save = window.AppState.save;
+    const def = window.WORKSHOP_UPGRADES.find(u => u.id === upgId);
+    if (!def) return;
+    const cur = save.upgrades[upgId] || 0;
+    if (cur >= def.max) return;
+    const cost = window.getUpgradeCost(def, cur);
+    if (save.gold < cost) return;
+
+    const prevTier = window.getSkinTierInfo(save).tier;
+
+    save.gold -= cost;
+    save.upgrades[upgId] = cur + 1;
+    window.writeSave(save);
+
+    const nextSkin = window.getSkinTierInfo(save);
+
+    // Якщо ВСІ 4 пункти перетнули черговий рубіж 5 / 10 / 15 / 20 / 25 — запускаємо урочисту анімацію еволюції бура!
+    if (nextSkin.tier > prevTier) {
+      this.openEvolutionShowcase(prevTier, nextSkin.tier);
+      return;
+    }
+
+    window.MineGame.ensureAudio();
+    window.MineGame.beep(480, 0.08, 'triangle', 0.04, 120);
+    this.render();
+    requestAnimationFrame(() => this.paintWorkshopPreview());
+  },
+
+  openEvolutionShowcase(fromTier, toTier) {
+    this.stopEvoLoop();
+    this.playEvolutionFanfare();
+    const skinInfo = window.getSkinTierByNumber(toTier);
+
+    window.AppState.evoData = {
+      fromTier,
+      toTier,
+      milestone: skinInfo.milestone,
+      startTime: performance.now(),
+      burstDone: false,
+      sparks: [],
+      rafId: null
+    };
+    window.AppState.modal = 'evolution';
+    this.render();
+
+    requestAnimationFrame(() => {
+      this.paintEvoComparisonCanvases(fromTier, toTier);
+      this.tickEvolutionAnimation();
+    });
+  },
+
+  closeEvolutionToWorkshop() {
+    this.stopEvoLoop();
+    window.AppState.modal = 'workshop';
+    this.render();
+    requestAnimationFrame(() => this.paintWorkshopPreview());
+  },
+
+  paintEvoComparisonCanvases(fromTier, toTier) {
+    const beforeC = document.getElementById('evoBeforeCanvas');
+    const afterC = document.getElementById('evoAfterCanvas');
+    if (beforeC) {
+      const bCtx = beforeC.getContext('2d');
+      bCtx.clearRect(0, 0, beforeC.width, beforeC.height);
+      window.drawDrillRig(bCtx, {
+        x: beforeC.width / 2 - 6,
+        y: beforeC.height / 2,
+        angle: 0,
+        turretAngle: 0,
+        tier: fromTier,
+        scale: 0.88,
+        spinPhase: 0.5
+      });
+    }
+    if (afterC) {
+      const aCtx = afterC.getContext('2d');
+      aCtx.clearRect(0, 0, afterC.width, afterC.height);
+      const g = aCtx.createRadialGradient(afterC.width / 2, afterC.height / 2, 4, afterC.width / 2, afterC.height / 2, 48);
+      g.addColorStop(0, 'rgba(250, 204, 21, 0.25)');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      aCtx.fillStyle = g;
+      aCtx.fillRect(0, 0, afterC.width, afterC.height);
+      window.drawDrillRig(aCtx, {
+        x: afterC.width / 2 - 8,
+        y: afterC.height / 2,
+        angle: 0,
+        turretAngle: -0.22,
+        tier: toTier,
+        scale: 0.92,
+        spinPhase: 1.2
+      });
+    }
+  },
+
+  tickEvolutionAnimation() {
+    if (window.AppState.modal !== 'evolution' || !window.AppState.evoData) return;
+    const evo = window.AppState.evoData;
+    const c = document.getElementById('evoTurntableCanvas');
+    if (!c) return;
+    const ctx = c.getContext('2d');
+    const w = c.width;
+    const h = c.height;
+    const cx = w / 2;
+    const cy = h / 2;
+    const t = (performance.now() - evo.startTime) / 1000;
+    const morphTime = 0.95;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // 1. Обертові золоті промені прожектора на фоні
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(t * 0.45);
+    const rayCount = 12;
+    for (let i = 0; i < rayCount; i++) {
+      ctx.rotate((Math.PI * 2) / rayCount);
+      ctx.fillStyle = t >= morphTime ? 'rgba(250, 204, 21, 0.085)' : 'rgba(56, 189, 248, 0.06)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(190, -16);
+      ctx.lineTo(190, 16);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 2. Сяючий голографічний подіум-кільце
+    const glowGrad = ctx.createRadialGradient(cx, cy, 8, cx, cy, 86);
+    glowGrad.addColorStop(0, t >= morphTime ? 'rgba(251, 191, 36, 0.32)' : 'rgba(56, 189, 248, 0.25)');
+    glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = glowGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = t >= morphTime ? 'rgba(250, 204, 21, 0.45)' : 'rgba(56, 189, 248, 0.4)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 66, t * 0.8, t * 0.8 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3. Фаза 1 (0..0.95с): розкрутка старого бура + стягування енергетичного кільця -> Фаза 2: вибух іскор і плавне 360° обертання нового бура!
+    if (t < morphTime) {
+      const p = t / morphTime; // 0..1
+      const spinAngle = p * p * Math.PI * 3.5;
+      const shrinkScale = 1.18 - p * 0.22;
+
+      window.drawDrillRig(ctx, {
+        x: cx,
+        y: cy,
+        angle: spinAngle,
+        turretAngle: spinAngle - 0.3,
+        tier: evo.fromTier,
+        scale: shrinkScale,
+        spinPhase: t * 26,
+        isDrilling: true
+      });
+
+      // Кільце зварювальної енергії, що стискається до центру
+      ctx.strokeStyle = `rgba(253, 224, 71, ${0.3 + p * 0.7})`;
+      ctx.lineWidth = 3 + p * 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, (1 - p) * 85 + 14, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Іскри зварювання летять у корпус
+      if (Math.random() < 0.75) {
+        const a = Math.random() * Math.PI * 2;
+        evo.sparks.push({
+          x: cx + Math.cos(a) * 75,
+          y: cy + Math.sin(a) * 75,
+          vx: -Math.cos(a) * 120,
+          vy: -Math.sin(a) * 120,
+          color: '#fde047',
+          size: 3,
+          life: 0.35
+        });
+      }
+    } else {
+      if (!evo.burstDone) {
+        evo.burstDone = true;
+        for (let i = 0; i < 42; i++) {
+          const a = (Math.PI * 2 * i) / 42 + Math.random() * 0.15;
+          const sp = 75 + Math.random() * 145;
+          evo.sparks.push({
+            x: cx,
+            y: cy,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            color: i % 3 === 0 ? '#22d3ee' : '#facc15',
+            size: 3 + Math.random() * 2.5,
+            life: 0.55 + Math.random() * 0.4
+          });
+        }
+      }
+
+      const afterT = t - morphTime;
+      // Пружинистий виліт нового корпусу (overshoot bounce) + плавне 360° обертання!
+      const bounce = afterT < 0.32
+        ? 0.85 + Math.sin((afterT / 0.32) * Math.PI * 0.78) * 0.62
+        : 1.28 + Math.sin(afterT * 2.4) * 0.03;
+      const showcaseAngle = afterT * 1.15;
+
+      window.drawDrillRig(ctx, {
+        x: cx,
+        y: cy,
+        angle: showcaseAngle,
+        turretAngle: showcaseAngle + Math.sin(afterT * 2.2) * 0.45,
+        tier: evo.toTier,
+        scale: bounce,
+        spinPhase: afterT * 18,
+        isDrilling: false
+      });
+
+      // Спалах у момент перетворення
+      if (afterT < 0.25) {
+        ctx.fillStyle = `rgba(254, 249, 195, ${(1 - afterT / 0.25) * 0.75})`;
+        ctx.fillRect(0, 0, w, h);
+      }
+    }
+
+    // Оновлюємо та малюємо святкові іскри
+    for (let i = evo.sparks.length - 1; i >= 0; i--) {
+      const sp = evo.sparks[i];
+      sp.x += sp.vx * 0.016;
+      sp.y += sp.vy * 0.016;
+      sp.vx *= 0.94;
+      sp.vy *= 0.94;
+      sp.life -= 0.016;
+      if (sp.life <= 0) {
+        evo.sparks.splice(i, 1);
+        continue;
+      }
+      ctx.globalAlpha = Math.min(1, sp.life * 2.2);
+      ctx.fillStyle = sp.color;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    evo.rafId = requestAnimationFrame(() => this.tickEvolutionAnimation());
+  },
+
+  paintWorkshopPreview() {
+    const c = document.getElementById('workshopDrillPreview');
+    if (!c) return;
+    const ctx = c.getContext('2d');
+    const save = window.AppState.save;
+    const skin = window.getSkinTierInfo(save);
+
+    ctx.clearRect(0, 0, c.width, c.height);
+    const grad = ctx.createRadialGradient(c.width / 2, c.height / 2, 8, c.width / 2, c.height / 2, 72);
+    grad.addColorStop(0, 'rgba(251, 191, 36, 0.20)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    window.drawDrillRig(ctx, {
+      x: c.width / 2 - 8,
+      y: c.height / 2,
+      angle: 0,
+      turretAngle: -0.25,
+      tier: skin.tier,
+      scale: 0.96,
+      spinPhase: 1.1,
+      isDrilling: false,
+      invulnFlash: false
+    });
+  },
+
+  openPerkModal(lvl) {
+    const allPerks = ['shrapnel', 'rapid', 'repair', 'overdrive'];
+    const shuffled = [...allPerks].sort(() => Math.random() - 0.5).slice(0, 3);
+    window.AppState.perkChoices = shuffled;
+    window.AppState.perkLvl = lvl;
+    window.AppState.modal = 'perk';
+    this.renderModalOnly();
+  },
+
+  choosePerk(id) {
+    window.AppState.modal = null;
+    this.renderModalOnly();
+    window.MineGame.applyPerk(id);
+  },
+
+  syncMineHUD(st, isStalling) {
+    const t = (k, p) => window.I18N.t(k, p);
+    const p = st.player;
+
+    const hpBar = document.getElementById('hudHpBar');
+    if (!hpBar) return;
+    hpBar.style.width = `${Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100))}%`;
+    document.getElementById('hudHpText').textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
+    document.getElementById('hudTimer').textContent = window.formatTimeMMSS(st.timeRemaining);
+
+    const curDepth = Math.max(0, Math.floor(p.y / 48) - st.surfaceOffset + 1);
+    document.getElementById('hudDepth').textContent = t('hud.depth', { d: curDepth, max: st.playRows });
+    document.getElementById('hudGold').textContent = `🪙 ${st.runGold}`;
+    document.getElementById('hudArt').textContent = `🏺 ${st.runArtifacts.length}`;
+
+    const radarEl = document.getElementById('hudRadar');
+    let closestArt = null;
+    let minArtD = 999;
+    for (const a of st.artifactCoords) {
+      if (a.collected) continue;
+      const d = Math.hypot((a.c * 48 + 24) - p.x, (a.r * 48 + 24) - p.y) / 48;
+      if (d < minArtD) { minArtD = d; closestArt = a; }
+    }
+    if (closestArt && minArtD <= 7.5) {
+      radarEl.textContent = `🏺 ${t('hud.radar', { d: Math.max(1, Math.round(minArtD)) })}`;
+      radarEl.classList.remove('hidden');
+    } else {
+      radarEl.classList.add('hidden');
+    }
+
+    const stallEl = document.getElementById('hudStall');
+    if (isStalling) {
+      stallEl.textContent = `⚠️ ${t('hud.stall_warn')}`;
+      stallEl.classList.remove('hidden');
+    } else {
+      stallEl.classList.add('hidden');
+    }
+
+    const boostBtn = document.getElementById('hudBoostBtn');
+    if (boostBtn) {
+      boostBtn.style.opacity = p.boostCd <= 0 ? '1' : '0.45';
+    }
+  },
+
+  renderMenuScreen() {
+    const t = (k, p) => window.I18N.t(k, p);
+    const save = window.AppState.save;
+    const bgUrl = window.ASSET_PATHS.ui.menuBg;
+
+    if (bgUrl) {
+      return `
+        <div class="relative w-full h-full bg-[#151d24] flex items-center justify-center overflow-hidden">
+          <div
+            class="relative w-full h-full sm:max-w-[460px] flex flex-col justify-end sm:shadow-2xl sm:border-x sm:border-slate-800/80 overflow-hidden"
+            style="background-image:url('${bgUrl}'); background-size:cover; background-position:center top;">
+            <!-- М'який градієнт у самому низу, щоб кнопки ідеально читались, не чіпаючи бур -->
+            <div class="pointer-events-none absolute inset-x-0 bottom-0 h-[34%] bg-gradient-to-t from-[#121920] via-[#121920]/75 to-transparent"></div>
+
+            <div class="relative z-10 w-full px-6 pb-5 pt-3 space-y-2.5">
+              ${this.framedButtonHTML({
+                onClick: 'AppUI.goToTown()',
+                label: (save.hasStarted ? t('menu.continue') : t('menu.play')).toUpperCase(),
+                variant: 'primary',
+                heightClass: 'h-14',
+                textClass: 'text-base sm:text-lg tracking-wider'
+              })}
+
+              <div class="grid grid-cols-2 gap-2.5">
+                ${this.framedButtonHTML({
+                  onClick: 'AppUI.toggleLanguage()',
+                  label: `🌐 ${t('meta.lang_name')}`,
+                  variant: 'secondary',
+                  heightClass: 'h-11',
+                  textClass: 'text-xs sm:text-sm'
+                })}
+
+                ${this.framedButtonHTML({
+                  onClick: 'AppUI.toggleSound()',
+                  label: save.soundOn ? `🔊 ${t('menu.sound_on')}` : `🔇 ${t('menu.sound_off')}`,
+                  variant: 'secondary',
+                  heightClass: 'h-11',
+                  textClass: 'text-xs sm:text-sm'
+                })}
+              </div>
+
+              <div class="pt-0.5 text-center">
+                <button
+                  type="button"
+                  onclick="AppUI.clickResetSave()"
+                  class="px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    window.AppState.resetConfirmPending
+                      ? 'bg-red-950/90 text-red-300 border border-red-400/70'
+                      : 'text-slate-400/85 hover:text-amber-300'
+                  }">
+                  ${window.AppState.resetConfirmPending ? `⚠️ ${t('menu.reset_confirm')}` : `🗑️ ${t('menu.reset')}`}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="relative w-full h-full flex flex-col items-center justify-center p-5 bg-gradient-to-b from-stone-950 via-stone-900 to-amber-950/50 overflow-y-auto">
+        <div class="w-full max-w-sm bg-stone-900/85 backdrop-blur-md border-2 border-stone-700/80 rounded-3xl p-6 shadow-2xl space-y-6 text-center">
+          <div class="space-y-1.5">
+            <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-amber-400 drop-shadow">
+              ${t('menu.title')}
+            </h1>
+            <p class="text-xs font-medium text-stone-400 uppercase tracking-widest">
+              ${t('menu.subtitle')}
+            </p>
+          </div>
+          <div class="space-y-2.5">
+            ${this.framedButtonHTML({ onClick: 'AppUI.goToTown()', label: save.hasStarted ? t('menu.continue') : t('menu.play'), variant: 'primary' })}
+            ${this.framedButtonHTML({ onClick: 'AppUI.toggleLanguage()', label: `🌐 ${t('menu.language')}`, variant: 'secondary' })}
+            ${this.framedButtonHTML({ onClick: 'AppUI.toggleSound()', label: save.soundOn ? `🔊 ${t('menu.sound_on')}` : `🔇 ${t('menu.sound_off')}`, variant: 'secondary' })}
+            ${this.framedButtonHTML({ onClick: 'AppUI.clickResetSave()', label: window.AppState.resetConfirmPending ? `⚠️ ${t('menu.reset_confirm')}` : `🗑️ ${t('menu.reset')}`, variant: 'secondary' })}
+          </div>
+        </div>
+      </div>
+    `;
+  },
+
+  renderBuildingCard({ id, icon, title, desc, unlocked, comingSoon = false, badge = '', highlight = false, assetKey = null }) {
+    const t = k => window.I18N.t(k);
+    const customImg = assetKey && window.ASSET_PATHS.buildings[assetKey];
+    const stateBadge = comingSoon
+      ? `<span class="px-2 py-0.5 rounded-md bg-stone-800 text-stone-400 border border-stone-700 text-xs font-semibold">🔒 ${t('building.coming_soon')}</span>`
+      : !unlocked
+        ? `<span class="px-2 py-0.5 rounded-md bg-red-950/70 text-red-300 border border-red-800/60 text-xs font-semibold">🔒 ${t('building.locked')}</span>`
+        : badge
+          ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/40 text-xs font-bold">${badge}</span>`
+          : '';
+
+    return `
+      <button
+        type="button"
+        onclick="AppUI.openBuilding('${id}')"
+        class="w-full text-left rounded-2xl p-4 border-2 transition active:scale-[0.99] cursor-pointer flex items-center gap-3.5 ${
+          highlight
+            ? 'bg-gradient-to-r from-amber-950/80 to-stone-900/95 border-amber-400 shadow-lg shadow-amber-500/10'
+            : unlocked && !comingSoon
+              ? 'bg-stone-900/90 border-stone-600 hover:border-amber-400'
+              : 'bg-stone-900/55 border-stone-800 opacity-75 hover:opacity-95'
+        }">
+        <div class="w-14 h-14 rounded-xl flex items-center justify-center shrink-0 border ${
+          unlocked && !comingSoon ? 'bg-stone-800 border-stone-600 text-2xl' : 'bg-stone-950 border-stone-800 text-2xl grayscale'
+        }">
+          ${customImg ? `<img src="${customImg}" alt="" class="w-12 h-12 object-contain" />` : icon}
+        </div>
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <span class="font-extrabold text-sm sm:text-base text-stone-100">${title}</span>
+            ${stateBadge}
+          </div>
+          <p class="text-xs text-stone-400 leading-snug">
+            ${!unlocked && !comingSoon ? t('building.locked_after_run') : desc}
+          </p>
+        </div>
+      </button>
+    `;
+  },
+
+  renderTownScreen() {
+    const t = (k, p) => window.I18N.t(k, p);
+    const save = window.AppState.save;
+    const totalLvl = window.getTotalDrillLevel(save);
+    const skin = window.getSkinTierInfo(save);
+    const mineParams = window.getMineParams(save);
+    const bgUrl = window.ASSET_PATHS.ui.townBg;
+    const bgStyle = bgUrl
+      ? `style="background-image:url('${bgUrl}'); background-size:cover; background-position:center;"`
+      : '';
+
+    return `
+      <div ${bgStyle} class="relative w-full h-full flex flex-col bg-gradient-to-b from-stone-950 via-stone-900 to-stone-950 overflow-y-auto">
+        <header class="sticky top-0 z-10 bg-stone-950/90 backdrop-blur border-b border-stone-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              onclick="AppUI.goToMenu()"
+              class="px-2.5 py-1.5 rounded-lg bg-stone-800 border border-stone-700 text-xs font-semibold text-stone-200 hover:border-amber-400 cursor-pointer">
+              ← ${t('town.to_menu')}
+            </button>
+            <div>
+              <div class="text-sm font-black text-amber-400 leading-tight">${t('town.title')}</div>
+              <div class="text-xs text-stone-400">Mk.${skin.tier} ${t(skin.key)} · ${t('town.drill_lvl', { lvl: totalLvl })}</div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 text-xs font-mono font-bold">
+            <span class="px-2.5 py-1 rounded-lg bg-stone-900 border border-amber-500/40 text-amber-300">
+              🪙 ${save.gold}
+            </span>
+            <span class="px-2.5 py-1 rounded-lg bg-stone-900 border border-cyan-500/40 text-cyan-300">
+              🏺 ${save.artifacts.length}
+            </span>
+          </div>
+        </header>
+
+        <main class="w-full max-w-md mx-auto p-4 space-y-3 flex-1">
+          ${!save.townUnlocked ? `
+            <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-400/35 text-xs text-amber-200 font-medium text-center">
+              👇 ${t('town.first_hint')}
+            </div>
+          ` : ''}
+
+          ${save.justUnlockedTown ? `
+            <div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs text-emerald-200 font-bold text-center">
+              🎉 ${t('town.unlocked_banner')}
+            </div>
+          ` : ''}
+
+          ${this.renderBuildingCard({
+            id: 'mine',
+            icon: '🕳️',
+            title: t('building.mine.name'),
+            desc: t('building.mine.desc', { depth: mineParams.rows, time: window.formatTimeMMSS(mineParams.surviveSec) }),
+            unlocked: true,
+            badge: `▶ ${t('building.mine.action')}`,
+            highlight: true,
+            assetKey: 'mine'
+          })}
+
+          ${this.renderBuildingCard({
+            id: 'merchant',
+            icon: '⚖️',
+            title: t('building.merchant.name'),
+            desc: t('building.merchant.desc'),
+            unlocked: save.townUnlocked,
+            badge: t('building.merchant.badge', { n: save.artifacts.length }),
+            highlight: save.townUnlocked && save.artifacts.length > 0,
+            assetKey: save.townUnlocked ? 'merchant' : 'merchantLocked'
+          })}
+
+          ${this.renderBuildingCard({
+            id: 'workshop',
+            icon: '🛠️',
+            title: t('building.workshop.name'),
+            desc: t('building.workshop.desc'),
+            unlocked: save.townUnlocked,
+            badge: `Mk.${skin.tier} · ${totalLvl}/100`,
+            assetKey: save.townUnlocked ? 'workshop' : 'workshopLocked'
+          })}
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            ${this.renderBuildingCard({
+              id: 'smelter',
+              icon: '🔥',
+              title: t('building.smelter.name'),
+              desc: t('building.smelter.desc'),
+              unlocked: false,
+              comingSoon: true,
+              assetKey: 'smelterLocked'
+            })}
+            ${this.renderBuildingCard({
+              id: 'lab',
+              icon: '🧪',
+              title: t('building.lab.name'),
+              desc: t('building.lab.desc'),
+              unlocked: false,
+              comingSoon: true,
+              assetKey: 'labLocked'
+            })}
+          </div>
+        </main>
+      </div>
+    `;
+  },
+
+  renderMineScreenHUD() {
+    const t = (k, p) => window.I18N.t(k, p);
+    const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || window.innerWidth < 768;
+
+    return `
+      <div class="pointer-events-none absolute inset-0 flex flex-col justify-between p-2.5 sm:p-3.5 z-10">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2 bg-stone-950/85 backdrop-blur border border-stone-700/80 rounded-2xl px-3 py-2 shadow-lg">
+            <div class="min-w-[110px]">
+              <div class="flex justify-between text-xs font-bold text-stone-300 mb-0.5">
+                <span>${t('hud.hull')}</span>
+                <span id="hudHpText" class="font-mono">100/100</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-stone-800 overflow-hidden">
+                <div id="hudHpBar" class="h-full bg-red-500 transition-all duration-100" style="width:100%"></div>
+              </div>
+            </div>
+
+            <div class="text-center px-2">
+              <div class="text-xs text-stone-400 uppercase font-semibold leading-none">${t('hud.survive')}</div>
+              <div id="hudTimer" class="text-lg sm:text-xl font-mono font-black text-amber-400 leading-tight">05:00</div>
+            </div>
+
+            <div class="text-right text-xs font-mono space-y-0.5">
+              <div id="hudGold" class="font-bold text-amber-300">🪙 0</div>
+              <div id="hudArt" class="font-bold text-cyan-300">🏺 0</div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-1.5 px-1">
+            <span id="hudDepth" class="px-2.5 py-0.5 rounded-lg bg-stone-950/80 border border-stone-800 text-xs font-mono text-stone-200">
+              ${t('hud.depth', { d: 0, max: 150 })}
+            </span>
+            <span id="hudRadar" class="hidden px-2.5 py-0.5 rounded-lg bg-cyan-950/90 border border-cyan-400/50 text-xs font-bold text-cyan-200 animate-pulse"></span>
+          </div>
+
+          <div id="hudStall" class="hidden mx-auto max-w-xs text-center px-3 py-1 rounded-xl bg-red-950/90 border border-red-500/70 text-xs font-extrabold text-red-200 shadow"></div>
+        </div>
+
+        <div class="flex items-end justify-between gap-2">
+          <div class="bg-stone-950/75 backdrop-blur border border-stone-800 rounded-xl px-2.5 py-1.5 text-xs text-stone-300 max-w-[72%]">
+            ${isTouch ? t('hud.controls_mobile') : t('hud.controls_pc')}
+          </div>
+          <button
+            id="hudBoostBtn"
+            type="button"
+            onclick="MineGame.triggerBoost()"
+            class="pointer-events-auto w-16 h-16 rounded-full bg-amber-500 border-2 border-amber-200 text-stone-950 font-black text-xs shadow-xl flex flex-col items-center justify-center active:scale-95 transition cursor-pointer">
+            <span class="text-base leading-none">⚡</span>
+            <span>${t('hud.boost_btn')}</span>
+          </button>
+        </div>
+      </div>
+    `;
+  },
+
+  renderModalHTML() {
+    const t = (k, p) => window.I18N.t(k, p);
+    const modal = window.AppState.modal;
+    const save = window.AppState.save;
+    if (!modal) return '';
+
+    if (modal === 'merchant') {
+      let totalVal = 0;
+      const itemsHTML = save.artifacts.map((artId, idx) => {
+        const def = window.ARTIFACTS_CATALOG.find(a => a.id === artId) || window.ARTIFACTS_CATALOG[0];
+        totalVal += def.value;
+        return `
+          <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-stone-950 border border-stone-800">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="text-2xl">${def.icon}</span>
+              <div class="min-w-0">
+                <div class="text-xs sm:text-sm font-bold text-stone-100 truncate">${t(`artifact.${def.id}`)}</div>
+                <div class="text-xs font-mono text-amber-300">🪙 ${def.value}</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onclick="AppUI.sellArtifactAt(${idx})"
+              class="px-3 py-1.5 rounded-lg bg-amber-500 text-stone-950 font-bold text-xs hover:bg-amber-400 cursor-pointer shrink-0">
+              ${t('merchant.sell_one', { val: def.value })}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="fixed inset-0 z-30 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="w-full max-w-md bg-stone-900 border-2 border-stone-700 rounded-2xl p-5 shadow-2xl space-y-4 max-h-[88vh] flex flex-col">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h2 class="text-lg font-black text-amber-400">⚖️ ${t('merchant.title')}</h2>
+                <p class="text-xs text-stone-400">${t('merchant.subtitle')}</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg bg-stone-950 border border-amber-500/40 text-xs font-mono font-bold text-amber-300">
+                🪙 ${save.gold}
+              </span>
+            </div>
+
+            <div class="space-y-2 overflow-y-auto flex-1 pr-1">
+              ${save.artifacts.length === 0
+                ? `<div class="p-6 text-center text-xs text-stone-400 bg-stone-950/60 rounded-xl border border-stone-800">${t('merchant.empty')}</div>`
+                : itemsHTML}
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+              ${save.artifacts.length > 1 ? `
+                <button
+                  type="button"
+                  onclick="AppUI.sellAllArtifacts()"
+                  class="flex-1 py-2.5 px-3 rounded-xl bg-amber-500 text-stone-950 font-extrabold text-xs hover:bg-amber-400 cursor-pointer">
+                  ${t('merchant.sell_all', { val: totalVal })}
+                </button>
+              ` : ''}
+              <button
+                type="button"
+                onclick="AppUI.closeModal()"
+                class="flex-1 py-2.5 px-3 rounded-xl bg-stone-800 border border-stone-600 text-stone-200 font-bold text-xs hover:border-amber-400 cursor-pointer">
+                ${t('common.close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'workshop') {
+      const totalLvl = window.getTotalDrillLevel(save);
+      const skin = window.getSkinTierInfo(save);
+      const targetMilestone = skin.nextMilestone;
+
+      // Чекліст 4 характеристик до чергової п'ятірки (5 / 10 / 15 / 20 / 25)
+      const milestoneBadges = targetMilestone
+        ? window.WORKSHOP_UPGRADES.map(u => {
+            const cur = save.upgrades[u.id] || 0;
+            const reached = cur >= targetMilestone;
+            return `
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-mono font-bold ${
+                reached
+                  ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                  : 'bg-stone-900 border-stone-700 text-stone-400'
+              }">
+                ${u.icon} ${Math.min(cur, targetMilestone)}/${targetMilestone}${reached ? ' ✓' : ''}
+              </span>
+            `;
+          }).join('')
+        : '';
+
+      const upgHTML = window.WORKSHOP_UPGRADES.map(u => {
+        const cur = save.upgrades[u.id] || 0;
+        const isMax = cur >= u.max;
+        const cost = window.getUpgradeCost(u, cur);
+        const canAfford = save.gold >= cost && !isMax;
+        const needsForNextSkin = targetMilestone && cur < targetMilestone;
+
+        return `
+          <div class="p-3 rounded-xl bg-stone-950 border ${needsForNextSkin ? 'border-amber-500/35' : 'border-stone-800'} space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span>${u.icon}</span>
+                  <span class="text-xs sm:text-sm font-bold text-stone-100">${t(`upg.${u.id}.name`)}</span>
+                  <span class="text-xs font-mono text-stone-400">(${cur}/${u.max})</span>
+                </div>
+                <div class="text-xs text-stone-400 leading-snug mt-0.5">${t(`upg.${u.id}.desc`)}</div>
+              </div>
+              <span class="text-xs font-mono font-bold text-amber-300 shrink-0">${u.formatStat(cur)}</span>
+            </div>
+            <button
+              type="button"
+              ${isMax || !canAfford ? 'disabled' : ''}
+              onclick="AppUI.buyWorkshopUpgrade('${u.id}')"
+              class="w-full py-2 px-3 rounded-lg text-xs font-extrabold transition ${
+                isMax
+                  ? 'bg-stone-800 text-emerald-400 cursor-default'
+                  : canAfford
+                    ? 'bg-amber-500 text-stone-950 hover:bg-amber-400 cursor-pointer'
+                    : 'bg-stone-800 text-stone-500 cursor-not-allowed'
+              }">
+              ${isMax ? t('workshop.maxed') : `🪙 ${t('workshop.buy', { cost })}`}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="fixed inset-0 z-30 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3.5">
+          <div class="w-full max-w-md bg-stone-900 border-2 border-stone-700 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3 max-h-[92vh] flex flex-col">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-lg font-black text-amber-400">🛠️ ${t('workshop.title')}</h2>
+              <span class="px-2.5 py-1 rounded-lg bg-stone-950 border border-amber-500/40 text-xs font-mono font-bold text-amber-300">
+                🪙 ${save.gold}
+              </span>
+            </div>
+
+            <!-- Прев'ю поточного корпусу та прогрес по 5 рівнів кожного пункту -->
+            <div class="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-2.5">
+              <div class="flex items-center gap-3">
+                <canvas id="workshopDrillPreview" width="124" height="78" class="shrink-0 rounded-lg bg-stone-900 border border-stone-800"></canvas>
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="text-sm font-extrabold text-amber-300 truncate">${t(skin.key)}</span>
+                    ${skin.tier >= 2 ? `
+                      <button
+                        type="button"
+                        onclick="AppUI.openEvolutionShowcase(${skin.tier - 1}, ${skin.tier})"
+                        class="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/40 text-amber-300 text-xs font-bold hover:bg-amber-500/25 cursor-pointer shrink-0">
+                        🔄 ${t('workshop.replay_evo')}
+                      </button>
+                    ` : ''}
+                  </div>
+                  <div class="text-xs font-mono text-stone-300">${t('workshop.total_level', { tier: skin.tier, lvl: totalLvl })}</div>
+                </div>
+              </div>
+
+              <div class="pt-2 border-t border-stone-800/80 space-y-1.5">
+                <div class="text-xs text-stone-400">
+                  ${targetMilestone ? t('workshop.evo_rule', { target: targetMilestone }) : t('workshop.max_skin')}
+                </div>
+                ${targetMilestone ? `<div class="flex flex-wrap gap-1.5">${milestoneBadges}</div>` : ''}
+              </div>
+            </div>
+
+            <div class="space-y-2 overflow-y-auto flex-1 pr-1">
+              ${upgHTML}
+            </div>
+
+            <button
+              type="button"
+              onclick="AppUI.closeModal()"
+              class="w-full py-2.5 rounded-xl bg-stone-800 border border-stone-600 text-stone-200 font-bold text-xs hover:border-amber-400 cursor-pointer">
+              ${t('common.close')}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'evolution' && window.AppState.evoData) {
+      const evo = window.AppState.evoData;
+      const fromSkin = window.getSkinTierByNumber(evo.fromTier);
+      const toSkin = window.getSkinTierByNumber(evo.toTier);
+
+      return `
+        <div class="fixed inset-0 z-40 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+          <div class="w-full max-w-md bg-gradient-to-b from-stone-900 via-stone-950 to-stone-900 border-2 border-amber-400 rounded-3xl p-5 shadow-2xl space-y-4 text-center">
+            <div class="space-y-1">
+              <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-500/20 border border-amber-300/50 text-amber-300 text-xs font-black tracking-wider animate-pulse">
+                ✨ ${t('evo.badge')}
+              </div>
+              <h2 class="text-xl sm:text-2xl font-black text-amber-300 drop-shadow">
+                ${t('evo.title', { name: t(toSkin.key) })}
+              </h2>
+              <p class="text-xs text-stone-300">
+                ${t('evo.subtitle', { milestone: evo.milestone })}
+              </p>
+            </div>
+
+            <!-- Головна 360° сцена з променями, зварюванням та обертанням нового бура -->
+            <div class="rounded-2xl bg-stone-950 border border-amber-500/40 overflow-hidden flex items-center justify-center">
+              <canvas id="evoTurntableCanvas" width="320" height="172" class="w-full max-w-[320px] h-auto"></canvas>
+            </div>
+
+            <!-- Наочне порівняння БУЛО -> СТАЛО -->
+            <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2 bg-stone-950/90 border border-stone-800 rounded-2xl p-2.5">
+              <div class="flex flex-col items-center gap-1 p-1.5 rounded-xl bg-stone-900/80 border border-stone-800">
+                <span class="text-xs font-bold uppercase text-stone-400">${t('evo.before')} · Mk.${evo.fromTier}</span>
+                <canvas id="evoBeforeCanvas" width="112" height="66" class="w-[104px] h-[62px]"></canvas>
+                <span class="text-xs text-stone-400 truncate max-w-[115px]">${t(fromSkin.key)}</span>
+              </div>
+
+              <div class="text-xl font-black text-amber-400 px-0.5">➜</div>
+
+              <div class="flex flex-col items-center gap-1 p-1.5 rounded-xl bg-amber-950/30 border border-amber-400/60">
+                <span class="text-xs font-black uppercase text-amber-300">${t('evo.after')} · Mk.${evo.toTier}</span>
+                <canvas id="evoAfterCanvas" width="112" height="66" class="w-[104px] h-[62px]"></canvas>
+                <span class="text-xs font-bold text-amber-200 truncate max-w-[115px]">${t(toSkin.key)}</span>
+              </div>
+            </div>
+
+            <div class="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs font-bold text-emerald-200">
+              🛡️ ${t('evo.bonus', { tier: evo.toTier })}
+            </div>
+
+            <button
+              type="button"
+              onclick="AppUI.closeEvolutionToWorkshop()"
+              class="w-full py-3.5 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 border-2 border-amber-200 text-stone-950 font-black text-sm shadow-lg hover:brightness-105 active:scale-[0.99] transition cursor-pointer">
+              ${t('evo.confirm')}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'perk') {
+      const cards = window.AppState.perkChoices.map(pid => `
+        <button
+          type="button"
+          onclick="AppUI.choosePerk('${pid}')"
+          class="w-full text-left p-3.5 rounded-xl bg-stone-950 border border-stone-700 hover:border-amber-400 transition cursor-pointer space-y-1">
+          <div class="text-sm font-extrabold text-amber-300">${t(`perk.${pid}.name`)}</div>
+          <div class="text-xs text-stone-400 leading-snug">${t(`perk.${pid}.desc`)}</div>
+        </button>
+      `).join('');
+
+      return `
+        <div class="fixed inset-0 z-30 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="w-full max-w-sm bg-stone-900 border-2 border-amber-500/60 rounded-2xl p-5 shadow-2xl space-y-3">
+            <div>
+              <h2 class="text-base font-black text-amber-400">⚡ ${t('perk.modal_title', { lvl: window.AppState.perkLvl })}</h2>
+              <p class="text-xs text-stone-400">${t('perk.modal_sub')}</p>
+            </div>
+            <div class="space-y-2">${cards}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'result' && window.AppState.lastResult) {
+      const res = window.AppState.lastResult;
+      return `
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="w-full max-w-sm bg-stone-900 border-2 ${res.won ? 'border-emerald-500/70' : 'border-red-500/70'} rounded-2xl p-5 shadow-2xl space-y-4 text-center">
+            <div class="space-y-1">
+              <div class="text-3xl">${res.won ? '🏆' : '💥'}</div>
+              <h2 class="text-xl font-black ${res.won ? 'text-emerald-400' : 'text-red-400'}">
+                ${res.won ? t('result.win_title') : t('result.lose_title')}
+              </h2>
+              <p class="text-xs text-stone-300 leading-snug">
+                ${res.won ? t('result.win_sub') : t('result.lose_sub')}
+              </p>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-stone-950 border border-stone-800 space-y-1.5 text-xs font-mono text-left">
+              <div class="${res.won ? 'text-amber-300 font-bold' : 'text-red-400 line-through'}">
+                🪙 ${res.won ? t('result.gold_kept', { val: res.goldEarned }) : t('result.gold_lost', { val: res.goldEarned })}
+              </div>
+              <div class="text-cyan-300 font-bold">
+                🏺 ${t('result.artifacts_kept', { n: res.artifactsFound.length })}
+              </div>
+              <div class="text-stone-300">
+                📏 ${t('result.depth_reached', { d: res.maxDepth })}
+              </div>
+            </div>
+
+            ${res.newlyUnlocked ? `
+              <div class="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs font-bold text-emerald-200">
+                🔓 ${t('town.unlocked_banner')}
+              </div>
+            ` : ''}
+
+            <button
+              type="button"
+              onclick="AppUI.returnFromMineToTown()"
+              class="w-full py-3 rounded-xl bg-amber-500 text-stone-950 font-black text-sm hover:bg-amber-400 cursor-pointer">
+              ${t('result.to_town')}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    return '';
+  },
+
+  renderModalOnly() {
+    const modalRoot = document.getElementById('modalRoot');
+    if (modalRoot) modalRoot.innerHTML = this.renderModalHTML();
+  },
+
+  render() {
+    const uiRoot = document.getElementById('uiRoot');
+    const mineWrap = document.getElementById('mineWrap');
+    const mineHudRoot = document.getElementById('mineHudRoot');
+    const modalRoot = document.getElementById('modalRoot');
+
+    if (window.AppState.screen === 'mine') {
+      uiRoot.classList.add('hidden');
+      mineWrap.classList.remove('hidden');
+      mineHudRoot.innerHTML = this.renderMineScreenHUD();
+    } else {
+      mineWrap.classList.add('hidden');
+      uiRoot.classList.remove('hidden');
+      uiRoot.innerHTML = window.AppState.screen === 'menu'
+        ? this.renderMenuScreen()
+        : this.renderTownScreen();
+    }
+
+    modalRoot.innerHTML = this.renderModalHTML();
+    this.renderToast();
+  }
+};
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.AppUI.init();
+});

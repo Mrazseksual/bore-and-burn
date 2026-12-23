@@ -1,0 +1,326 @@
+// Мета-прогресія, збереження, Торговець, Майстерня (4 пункти по 25 рівнів = 100 покращень)
+// та зміна візуального скіна бура СТРОГО коли всі 4 пункти прокачані кожні 5 разів (5, 10, 15, 20, 25).
+
+const SAVE_KEY = 'bur_titan_mvp_save_v1';
+
+window.ARTIFACTS_CATALOG = [
+  { id: 'amber_fossil', icon: '🟠', color: '#f59e0b', value: 45 },
+  { id: 'ancient_gear', icon: '⚙️', color: '#38bdf8', value: 60 },
+  { id: 'obsidian_idol', icon: '🗿', color: '#c084fc', value: 85 },
+  { id: 'core_shard', icon: '💎', color: '#22d3ee', value: 115 },
+  { id: 'star_compass', icon: '🧭', color: '#facc15', value: 150 }
+];
+
+window.WORKSHOP_UPGRADES = [
+  {
+    id: 'drillDmg',
+    max: 25,
+    icon: '⛏️',
+    baseCost: 35,
+    costMult: 1.24,
+    getValue(lvl) {
+      return Math.round((10 + lvl * 4.5 + lvl * lvl * 0.12) * 10) / 10;
+    },
+    formatStat(lvl) {
+      return window.I18N.t('upg.drillDmg.stat', { val: this.getValue(lvl) });
+    }
+  },
+  {
+    id: 'speed',
+    max: 25,
+    icon: '⚙️',
+    baseCost: 30,
+    costMult: 1.22,
+    getValue(lvl) {
+      return Math.round((3.0 + lvl * 0.15) * 10) / 10;
+    },
+    formatStat(lvl) {
+      return window.I18N.t('upg.speed.stat', { val: this.getValue(lvl).toFixed(1) });
+    }
+  },
+  {
+    id: 'drillSize',
+    max: 25,
+    icon: '📐',
+    baseCost: 40,
+    costMult: 1.24,
+    getValue(lvl) {
+      return Math.round((1.0 + lvl * 0.034) * 100) / 100;
+    },
+    formatStat(lvl) {
+      return window.I18N.t('upg.drillSize.stat', { val: this.getValue(lvl).toFixed(2) });
+    }
+  },
+  {
+    id: 'turretDmg',
+    max: 25,
+    icon: '🔫',
+    baseCost: 35,
+    costMult: 1.23,
+    getValue(lvl) {
+      return Math.round(16 + lvl * 4 + lvl * lvl * 0.08);
+    },
+    formatStat(lvl) {
+      return window.I18N.t('upg.turretDmg.stat', { val: this.getValue(lvl) });
+    }
+  }
+];
+
+window.createDefaultSave = function createDefaultSave() {
+  return {
+    hasStarted: false,
+    runsCompleted: 0,
+    townUnlocked: false,
+    justUnlockedTown: false,
+    soundOn: true,
+    gold: 0,
+    artifacts: [],
+    upgrades: {
+      drillDmg: 0,
+      speed: 0,
+      drillSize: 0,
+      turretDmg: 0
+    },
+    bestDepth: 0
+  };
+};
+
+window.loadSave = function loadSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return window.createDefaultSave();
+    const parsed = JSON.parse(raw);
+    const def = window.createDefaultSave();
+    return {
+      ...def,
+      ...parsed,
+      upgrades: { ...def.upgrades, ...(parsed.upgrades || {}) },
+      artifacts: Array.isArray(parsed.artifacts) ? parsed.artifacts : []
+    };
+  } catch (e) {
+    return window.createDefaultSave();
+  }
+};
+
+window.writeSave = function writeSave(save) {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+  } catch (e) {}
+};
+
+window.resetSaveData = function resetSaveData() {
+  const fresh = window.createDefaultSave();
+  window.writeSave(fresh);
+  return fresh;
+};
+
+// Сума куплених покращень від 0 до 100 (25 * 4 = 100)
+window.getTotalDrillLevel = function getTotalDrillLevel(save) {
+  const u = save.upgrades;
+  return (u.drillDmg || 0) + (u.speed || 0) + (u.drillSize || 0) + (u.turretDmg || 0);
+};
+
+// Мінімальний рівень серед усіх 4 пунктів — саме він визначає рубіж кожні 5 рівнів!
+window.getMinUpgradeLevel = function getMinUpgradeLevel(save) {
+  const u = save.upgrades;
+  return Math.min(u.drillDmg || 0, u.speed || 0, u.drillSize || 0, u.turretDmg || 0);
+};
+
+window.getSkinTierByNumber = function getSkinTierByNumber(tierNum) {
+  const t = Math.max(1, Math.min(6, tierNum));
+  const targetMilestone = t < 6 ? t * 5 : null;
+  return {
+    tier: t,
+    milestone: (t - 1) * 5,
+    nextMilestone: targetMilestone,
+    key: `skin.tier${t}`,
+    asset: `drillSkins.tier${t}`
+  };
+};
+
+// Поточний скін бура за правилом: кожен із 4 пунктів має досягти 5 -> Mk.2, 10 -> Mk.3, 15 -> Mk.4, 20 -> Mk.5, 25 -> Mk.6
+window.getSkinTierInfo = function getSkinTierInfo(saveOrMinLvl) {
+  const minLvl = typeof saveOrMinLvl === 'number'
+    ? saveOrMinLvl
+    : window.getMinUpgradeLevel(saveOrMinLvl);
+  const tier = 1 + Math.floor(minLvl / 5);
+  return window.getSkinTierByNumber(tier);
+};
+
+window.getUpgradeCost = function getUpgradeCost(upgDef, currentLvl) {
+  return Math.round(upgDef.baseCost * Math.pow(upgDef.costMult, currentLvl));
+};
+
+window.getMineParams = function getMineParams(save) {
+  const totalUpgrades = window.getTotalDrillLevel(save);
+  const cols = 25;
+  const rows = 150 + Math.floor(totalUpgrades / 4) * 15;
+  const surviveSec = 300 + Math.floor(totalUpgrades / 5) * 15;
+  return { cols, rows, surviveSec };
+};
+
+window.formatTimeMMSS = function formatTimeMMSS(sec) {
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+};
+
+// Візуальний рендер бура залежить СТРОГО від tier (1..6), щоб вигляд змінювався рівно кожні 5 рівнів усіх систем!
+window.drawDrillRig = function drawDrillRig(ctx, opts) {
+  const {
+    x, y, angle, turretAngle,
+    tier = 1,
+    scale = 1.0,
+    spinPhase = 0,
+    isDrilling = false,
+    invulnFlash = false
+  } = opts;
+
+  const skin = window.getSkinTierByNumber(tier);
+  const customImg = window.getLoadedImage(skin.asset);
+
+  // З кожним тіром (Mk.1 -> Mk.6) корпус стає масивнішим, довшим і отримує нові деталі!
+  const tierVisualSize = 1.0 + (skin.tier - 1) * 0.11;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.rotate(angle);
+
+  if (customImg) {
+    const w = 72 * tierVisualSize;
+    const h = 48 * (0.94 + (skin.tier - 1) * 0.06);
+    ctx.drawImage(customImg, -w * 0.45, -h / 2, w, h);
+    ctx.restore();
+    return;
+  }
+
+  const palettes = {
+    1: { hull: '#9a5b25', trim: '#5c3415', tread: '#292524', drill: '#a8a29e', glow: null, turret: '#78716c' },
+    2: { hull: '#d97706', trim: '#78350f', tread: '#1f2937', drill: '#d6d3d1', glow: '#f59e0b', turret: '#0284c7' },
+    3: { hull: '#cbd5e1', trim: '#334155', tread: '#0f172a', drill: '#f8fafc', glow: '#38bdf8', turret: '#0ea5e9' },
+    4: { hull: '#312e81', trim: '#6366f1', tread: '#090d16', drill: '#67e8f9', glow: '#a855f7', turret: '#c084fc' },
+    5: { hull: '#18181b', trim: '#eab308', tread: '#000000', drill: '#fef08a', glow: '#f59e0b', turret: '#facc15' },
+    6: { hull: '#082f49', trim: '#22d3ee', tread: '#020617', drill: '#fef08a', glow: '#22d3ee', turret: '#fde047' }
+  };
+  const pal = palettes[skin.tier];
+  const wScale = 1 + (skin.tier - 1) * 0.06;
+  const noseLen = 21 + (skin.tier - 1) * 4.5;
+
+  // Енергетична аура високих модифікацій (Mk.3+)
+  if (pal.glow && skin.tier >= 3) {
+    ctx.fillStyle = skin.tier >= 5 ? 'rgba(34, 211, 238, 0.22)' : 'rgba(56, 189, 248, 0.14)';
+    ctx.beginPath();
+    ctx.arc(2, 0, 31 * wScale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Гусениці
+  ctx.fillStyle = pal.tread;
+  ctx.fillRect(-20, -19 * wScale, 34, 7);
+  ctx.fillRect(-20, 12 * wScale, 34, 7);
+
+  // Бокові бронепластини та закрилки на Mk.3+
+  if (skin.tier >= 3) {
+    ctx.fillStyle = pal.trim;
+    ctx.fillRect(-15, -22.5 * wScale, 26, 3.5);
+    ctx.fillRect(-15, 19 * wScale, 26, 3.5);
+  }
+  // Крила-різаки на Mk.5+
+  if (skin.tier >= 5) {
+    ctx.fillStyle = pal.glow;
+    ctx.beginPath();
+    ctx.moveTo(-4, -22.5 * wScale);
+    ctx.lineTo(-16, -28 * wScale);
+    ctx.lineTo(8, -22.5 * wScale);
+    ctx.moveTo(-4, 22.5 * wScale);
+    ctx.lineTo(-16, 28 * wScale);
+    ctx.lineTo(8, 22.5 * wScale);
+    ctx.fill();
+  }
+
+  // Головний корпус
+  ctx.fillStyle = invulnFlash ? '#fca5a5' : pal.hull;
+  ctx.strokeStyle = pal.trim;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.roundRect(-21, -14 * wScale, 34, 28 * wScale, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Деталі на корпусі залежно від покоління
+  if (skin.tier === 1) {
+    ctx.fillStyle = '#6c3b14';
+    ctx.fillRect(-15, -8, 8, 6);
+    ctx.fillRect(-4, 3, 9, 5);
+  } else {
+    // Реактор у центрі
+    ctx.fillStyle = pal.glow;
+    ctx.beginPath();
+    ctx.arc(-6, 0, 4 + skin.tier * 0.65, 0, Math.PI * 2);
+    ctx.fill();
+    if (skin.tier >= 2) {
+      ctx.strokeStyle = pal.trim;
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(-16, -10 * wScale, 22, 20 * wScale);
+    }
+  }
+
+  // Задні турбіни / вихлоп
+  ctx.fillStyle = skin.tier >= 4 ? pal.glow : pal.trim;
+  ctx.fillRect(-25, -9 * wScale, 4, 6);
+  ctx.fillRect(-25, 3 * wScale, 4, 6);
+
+  // Носовий бур
+  const jitter = isDrilling ? (Math.random() - 0.5) * 1.8 : 0;
+  ctx.fillStyle = pal.drill;
+  ctx.strokeStyle = '#3f3f46';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(13, -13.5 * wScale + jitter);
+  ctx.lineTo(13 + noseLen, jitter);
+  ctx.lineTo(13, 13.5 * wScale + jitter);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Витки шнека
+  ctx.strokeStyle = skin.tier >= 4 ? pal.glow : '#52525b';
+  ctx.lineWidth = 1.9;
+  const wave = Math.sin(spinPhase) * 2.5;
+  ctx.beginPath();
+  ctx.moveTo(17, -9 * wScale + wave * 0.3);
+  ctx.lineTo(18 + noseLen * 0.22, 9 * wScale - wave * 0.3);
+  ctx.moveTo(17 + noseLen * 0.44, -5.5 * wScale - wave * 0.25);
+  ctx.lineTo(18 + noseLen * 0.58, 5.5 * wScale + wave * 0.25);
+  ctx.stroke();
+
+  ctx.restore();
+
+  // Незалежна башта зверху
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.rotate(turretAngle !== undefined ? turretAngle : angle);
+  ctx.fillStyle = pal.turret;
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 8.5 + (skin.tier >= 4 ? 1 : 0), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#e2e8f0';
+  if (skin.tier <= 2) {
+    ctx.fillRect(6, -2.5, 15, 5);
+  } else if (skin.tier <= 4) {
+    ctx.fillRect(5, -6, 16, 4);
+    ctx.fillRect(5, 2, 16, 4);
+  } else {
+    ctx.fillRect(5, -8, 17, 3.5);
+    ctx.fillRect(7, -1.8, 20, 3.6);
+    ctx.fillRect(5, 4.5, 17, 3.5);
+  }
+  ctx.restore();
+};

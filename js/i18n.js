@@ -1,0 +1,353 @@
+// Єдиний централізований словник локалізації.
+// Щоб додати нову мову (наприклад, 'de'), достатньо скопіювати блок 'en',
+// перекласти значення — і 100% інтерфейсу, будівель, блоків та апгрейдів працюватимуть автоматично.
+
+window.LOCALES = {
+  uk: {
+    'meta.lang_name': 'Українська',
+    'meta.lang_short': 'UA',
+
+    // Головне меню
+    'menu.title': 'БУР-ТИТАН',
+    'menu.subtitle': 'Підземна експедиція',
+    'menu.play': 'Почати гру',
+    'menu.continue': 'Продовжити',
+    'menu.language': 'Мова: Українська',
+    'menu.sound_on': 'Звук: Увімк.',
+    'menu.sound_off': 'Звук: Вимк.',
+    'menu.reset': 'Скинути прогрес',
+    'menu.reset_confirm': 'Точно скинути весь прогрес?',
+    'menu.reset_done': 'Прогрес скинуто',
+    'menu.art_hint': 'Слоти під твій AI-арт меню та рамок кнопок готові в js/assets.js',
+
+    // Містечко
+    'town.title': 'Шахтарське містечко',
+    'town.to_menu': 'Меню',
+    'town.gold': 'Золото',
+    'town.artifacts': 'Артефакти',
+    'town.drill_lvl': 'Рівень бура: {lvl}/100',
+    'town.first_hint': 'Усі будівлі зачинені. Здійсни перший спуск у шахту!',
+    'town.unlocked_banner': 'Торговець та Майстерня відчинилися у містечку!',
+
+    // Будівлі містечка
+    'building.locked': 'Зачинено',
+    'building.locked_after_run': 'Відкриється після 1-го спуску',
+    'building.coming_soon': 'Скоро',
+
+    'building.mine.name': 'Спуск у шахту',
+    'building.mine.desc': 'Глибина: {depth} бл. · Вижити: {time}',
+    'building.mine.action': 'Спуститися',
+
+    'building.merchant.name': 'Торговець',
+    'building.merchant.desc': 'Скуповує рідкісні підземні артефакти за золото',
+    'building.merchant.badge': 'У сумці: {n}',
+
+    'building.workshop.name': 'Майстерня',
+    'building.workshop.desc': 'Покращення бура, швидкості, корпусу та гармат',
+    'building.workshop.badge': 'Рів. {lvl}',
+
+    'building.smelter.name': 'Плавильня',
+    'building.smelter.desc': 'Переплавка руди у злитки (відкриється далі)',
+
+    'building.lab.name': 'Лабораторія',
+    'building.lab.desc': 'Дослідження трофеїв босів (відкриється далі)',
+
+    // Модальне вікно Торговця
+    'merchant.title': 'Лавка Торговця',
+    'merchant.subtitle': 'Артефакти зберігаються навіть після загибелі бура.',
+    'merchant.empty': 'У тебе поки немає артефактів. Шукай мерехтливі блоки у шахті!',
+    'merchant.sell_one': 'Продати за +{val}',
+    'merchant.sell_all': 'Продати все (+{val})',
+    'merchant.sold_toast': 'Продано за +{val} золота!',
+    'common.close': 'Закрити',
+
+    // Артефакти
+    'artifact.amber_fossil': 'Бурштиновий скарб',
+    'artifact.ancient_gear': 'Реліктова шестерня',
+    'artifact.core_shard': 'Уламок прадавнього ядра',
+    'artifact.obsidian_idol': 'Обсидіановий ідол',
+    'artifact.star_compass': 'Зоряний компас глибин',
+
+    // Модальне вікно Майстерні та Скіни бура (зміна кожні 5 рівнів УСІХ характеристик)
+    'workshop.title': 'Майстерня Бура',
+    'workshop.total_level': 'Модифікація Mk.{tier} · Покращень: {lvl}/100',
+    'workshop.evo_rule': 'Новий корпус — коли ВСІ 4 пункти досягнуть {target}-го рівня:',
+    'workshop.max_skin': 'Максимальна еволюція корпусу (25/25)!',
+    'workshop.replay_evo': 'Огляд 360°',
+    'workshop.buy': 'Покращити ({cost})',
+    'workshop.maxed': 'МАКС.',
+
+    'skin.tier1': 'Старий іржавий бур',
+    'skin.tier2': 'Укріплений шахтар',
+    'skin.tier3': 'Хромований прохідник',
+    'skin.tier4': 'Плазмовий проривник',
+    'skin.tier5': 'Абсолютний Ядролом',
+    'skin.tier6': 'Легендарний Титан Безодні',
+
+    // Вікно анімації еволюції бура (обертання + порівняння)
+    'evo.badge': 'МОДЕРНІЗАЦІЯ БУРА!',
+    'evo.title': 'Новий корпус: {name}',
+    'evo.subtitle': 'Усі характеристики прокачано до рівня {milestone}!',
+    'evo.before': 'Було',
+    'evo.after': 'Стало',
+    'evo.bonus': 'Бонус корпусу Mk.{tier}: +25 до міцності (ХП)',
+    'evo.confirm': 'Прийняти модернізацію!',
+
+    // 4 постійні покращення в Майстерні
+    'upg.drillDmg.name': 'Потужність бура',
+    'upg.drillDmg.stat': '{val} ХП/сек',
+    'upg.drillDmg.desc': 'Швидше руйнує пісок (10 ХП), глину (20 ХП) та гравій (50 ХП).',
+
+    'upg.speed.name': 'Швидкість ходу',
+    'upg.speed.stat': '{val} м/с',
+    'upg.speed.desc': 'Швидкість руху тунелями та маневреність від рою.',
+
+    'upg.drillSize.name': 'Довжина та розмір бура',
+    'upg.drillSize.stat': '{val} м',
+    'upg.drillSize.desc': 'Збільшує довжину шнека і ширину проходу.',
+
+    'upg.turretDmg.name': 'Базовий урон гармат',
+    'upg.turretDmg.stat': '{val} урону',
+    'upg.turretDmg.desc': 'Посилює бортову турель проти підземних тварюк.',
+
+    // Блоки шахти
+    'block.sand': 'Пісок',
+    'block.clay': 'Глина',
+    'block.gravel': 'Гравій',
+    'block.stone': 'Камінь',
+
+    // Шахта (HUD та ігролад)
+    'hud.hull': 'Корпус',
+    'hud.survive': 'Вижити',
+    'hud.depth': 'Глибина: {d}/{max} м',
+    'hud.run_gold': 'Золото рейду: {g}',
+    'hud.run_art': 'Артефакти: {a}',
+    'hud.radar': 'Артефакт поруч ({d} м)!',
+    'hud.stall_warn': 'Тверда порода! Рій наздоганяє!',
+    'hud.controls_mobile': 'Тягни пальцем будь-де — керуй буром · Гармата б’є сама',
+    'hud.controls_pc': 'WASD / Стрілки або затисни мишу — керуй буром · Гармата прикриває',
+    'hud.boost_btn': 'РИВОК',
+
+    // Тимчасові польові модулі в шахті (щоб бій був живим)
+    'perk.modal_title': 'Польовий модуль (Рів. {lvl})',
+    'perk.modal_sub': 'Обери підсилення на цей спуск',
+    'perk.shrapnel.name': 'Кам’яна шрапнель',
+    'perk.shrapnel.desc': 'Кожен розбитий блок вистрілює осколки назад у рій.',
+    'perk.rapid.name': 'Форсаж турелі',
+    'perk.rapid.desc': '+30% швидкострільності гармати на цей спуск.',
+    'perk.repair.name': 'Польове зварювання',
+    'perk.repair.desc': '+35 ХП корпусу та +15 до макс. міцності.',
+    'perk.overdrive.name': 'Перегрів шнека',
+    'perk.overdrive.desc': '+25% урону бура під час безперервного буріння.',
+
+    // Спливаючі написи в шахті
+    'float.gold': '+{val} зол.',
+    'float.heal': '+{val} ХП',
+    'float.artifact': 'АРТЕФАКТ: {name}!',
+
+    // Підсумки спуску
+    'result.win_title': 'Вижив! Евакуація успішна!',
+    'result.win_sub': 'Ти протримався весь час і підняв увесь видобуток у містечко.',
+    'result.lose_title': 'Бур знищено!',
+    'result.lose_sub': 'Рій розірвав корпус. Монети втрачено, але знайдені артефакти врятовано!',
+    'result.gold_kept': 'Збережено золота: +{val}',
+    'result.gold_lost': 'Втрачено золота: {val} (згоріло)',
+    'result.artifacts_kept': 'Піднято артефактів: {n}',
+    'result.depth_reached': 'Макс. глибина: {d} м',
+    'result.to_town': 'Повернутися в містечко'
+  },
+
+  en: {
+    'meta.lang_name': 'English',
+    'meta.lang_short': 'EN',
+
+    // Main Menu
+    'menu.title': 'DRILL TITAN',
+    'menu.subtitle': 'Subterranean Expedition',
+    'menu.play': 'Start Game',
+    'menu.continue': 'Continue',
+    'menu.language': 'Language: English',
+    'menu.sound_on': 'Sound: On',
+    'menu.sound_off': 'Sound: Off',
+    'menu.reset': 'Reset Progress',
+    'menu.reset_confirm': 'Really reset all progress?',
+    'menu.reset_done': 'Progress reset',
+    'menu.art_hint': 'Slots for your AI menu art & button frames are ready in js/assets.js',
+
+    // Town
+    'town.title': 'Mining Town',
+    'town.to_menu': 'Menu',
+    'town.gold': 'Gold',
+    'town.artifacts': 'Artifacts',
+    'town.drill_lvl': 'Drill Level: {lvl}/100',
+    'town.first_hint': 'All buildings are closed. Complete your first mine descent!',
+    'town.unlocked_banner': 'Merchant & Workshop are now open in Town!',
+
+    // Town Buildings
+    'building.locked': 'Locked',
+    'building.locked_after_run': 'Unlocks after 1st descent',
+    'building.coming_soon': 'Coming Soon',
+
+    'building.mine.name': 'Mine Shaft',
+    'building.mine.desc': 'Depth: {depth} bl. · Survive: {time}',
+    'building.mine.action': 'Descend',
+
+    'building.merchant.name': 'Merchant',
+    'building.merchant.desc': 'Buys rare underground artifacts for gold',
+    'building.merchant.badge': 'In bag: {n}',
+
+    'building.workshop.name': 'Workshop',
+    'building.workshop.desc': 'Upgrade drill power, speed, size & turret damage',
+    'building.workshop.badge': 'Lvl {lvl}',
+
+    'building.smelter.name': 'Smelter',
+    'building.smelter.desc': 'Smelts ore into bars (unlocks later)',
+
+    'building.lab.name': 'Laboratory',
+    'building.lab.desc': 'Researches boss trophies (unlocks later)',
+
+    // Merchant Modal
+    'merchant.title': 'Merchant Shop',
+    'merchant.subtitle': 'Artifacts are kept even if your drill gets destroyed.',
+    'merchant.empty': 'No artifacts yet. Look for shimmering blocks in the mine!',
+    'merchant.sell_one': 'Sell for +{val}',
+    'merchant.sell_all': 'Sell All (+{val})',
+    'merchant.sold_toast': 'Sold for +{val} gold!',
+    'common.close': 'Close',
+
+    // Artifacts
+    'artifact.amber_fossil': 'Amber Relic',
+    'artifact.ancient_gear': 'Ancient Cogwheel',
+    'artifact.core_shard': 'Primal Core Shard',
+    'artifact.obsidian_idol': 'Obsidian Idol',
+    'artifact.star_compass': 'Deep Star Compass',
+
+    // Workshop Modal & Drill Skins (changes every 5 levels across ALL 4 stats)
+    'workshop.title': 'Drill Workshop',
+    'workshop.total_level': 'Model Mk.{tier} · Upgrades: {lvl}/100',
+    'workshop.evo_rule': 'New hull unlocks when ALL 4 stats reach level {target}:',
+    'workshop.max_skin': 'Maximum hull evolution reached (25/25)!',
+    'workshop.replay_evo': '360° View',
+    'workshop.buy': 'Upgrade ({cost})',
+    'workshop.maxed': 'MAX',
+
+    'skin.tier1': 'Old Rusty Drill',
+    'skin.tier2': 'Reinforced Miner',
+    'skin.tier3': 'Chrome Tunneler',
+    'skin.tier4': 'Plasma Breacher',
+    'skin.tier5': 'Apex Corebreaker',
+    'skin.tier6': 'Legendary Abyss Titan',
+
+    // Drill Evolution Showcase Modal (rotating + before/after comparison)
+    'evo.badge': 'DRILL UPGRADED!',
+    'evo.title': 'New Hull: {name}',
+    'evo.subtitle': 'All stats upgraded to level {milestone}!',
+    'evo.before': 'Before',
+    'evo.after': 'After',
+    'evo.bonus': 'Mk.{tier} Hull Bonus: +25 Max Hull HP',
+    'evo.confirm': 'Equip New Hull!',
+
+    // 4 Workshop Upgrades
+    'upg.drillDmg.name': 'Drill Damage',
+    'upg.drillDmg.stat': '{val} HP/sec',
+    'upg.drillDmg.desc': 'Breaks Sand (10 HP), Clay (20 HP) & Gravel (50 HP) faster.',
+
+    'upg.speed.name': 'Move Speed',
+    'upg.speed.stat': '{val} m/s',
+    'upg.speed.desc': 'Tunnel driving speed and maneuverability against the swarm.',
+
+    'upg.drillSize.name': 'Drill Length & Size',
+    'upg.drillSize.stat': '{val} m',
+    'upg.drillSize.desc': 'Increases auger length and tunnel carving width.',
+
+    'upg.turretDmg.name': 'Base Turret Damage',
+    'upg.turretDmg.stat': '{val} dmg',
+    'upg.turretDmg.desc': 'Boosts onboard turret firepower against tunnel monsters.',
+
+    // Mine Blocks
+    'block.sand': 'Sand',
+    'block.clay': 'Clay',
+    'block.gravel': 'Gravel',
+    'block.stone': 'Stone',
+
+    // Mine HUD
+    'hud.hull': 'Hull',
+    'hud.survive': 'Survive',
+    'hud.depth': 'Depth: {d}/{max} m',
+    'hud.run_gold': 'Run Gold: {g}',
+    'hud.run_art': 'Artifacts: {a}',
+    'hud.radar': 'Artifact nearby ({d} m)!',
+    'hud.stall_warn': 'Hard rock! The swarm is closing in!',
+    'hud.controls_mobile': 'Drag anywhere to steer drill · Turret auto-fires',
+    'hud.controls_pc': 'WASD / Arrows or drag mouse to steer · Turret covers you',
+    'hud.boost_btn': 'BOOST',
+
+    // Temporary in-run field perks
+    'perk.modal_title': 'Field Module (Lvl {lvl})',
+    'perk.modal_sub': 'Pick a boost for this descent',
+    'perk.shrapnel.name': 'Rock Shrapnel',
+    'perk.shrapnel.desc': 'Each broken block fires stone shards backward into the swarm.',
+    'perk.rapid.name': 'Turret Overclock',
+    'perk.rapid.desc': '+30% turret fire rate for this run.',
+    'perk.repair.name': 'Field Weld',
+    'perk.repair.desc': '+35 Hull HP and +15 Max Hull.',
+    'perk.overdrive.name': 'Auger Overheat',
+    'perk.overdrive.desc': '+25% drill damage while continuously drilling.',
+
+    // Floating labels
+    'float.gold': '+{val} gold',
+    'float.heal': '+{val} HP',
+    'float.artifact': 'ARTIFACT: {name}!',
+
+    // Run Result
+    'result.win_title': 'Survived! Extraction Complete!',
+    'result.win_sub': 'You lasted the full timer and brought all loot back to Town.',
+    'result.lose_title': 'Drill Destroyed!',
+    'result.lose_sub': 'The swarm tore your hull apart. Coins lost, but found artifacts were saved!',
+    'result.gold_kept': 'Gold secured: +{val}',
+    'result.gold_lost': 'Gold lost: {val} (dropped)',
+    'result.artifacts_kept': 'Artifacts recovered: {n}',
+    'result.depth_reached': 'Max depth: {d} m',
+    'result.to_town': 'Return to Town'
+  }
+};
+
+window.I18N = {
+  lang: localStorage.getItem('bt_lang') || 'uk',
+  supported: Object.keys(window.LOCALES),
+
+  setLang(nextLang) {
+    if (window.LOCALES[nextLang]) {
+      this.lang = nextLang;
+      localStorage.setItem('bt_lang', nextLang);
+      document.documentElement.lang = nextLang;
+    }
+  },
+
+  cycleLang() {
+    const idx = this.supported.indexOf(this.lang);
+    const next = this.supported[(idx + 1) % this.supported.length];
+    this.setLang(next);
+  },
+
+  t(key, params = {}) {
+    const dict = window.LOCALES[this.lang] || window.LOCALES.uk;
+    let str = dict[key];
+    if (str === undefined) {
+      str = window.LOCALES.en[key] || key;
+    }
+    return str.replace(/\{(\w+)\}/g, (_, k) => (params[k] !== undefined ? params[k] : `{${k}}`));
+  },
+
+  // Автоперевірка цілісності словників при запуску (щоб при додаванні нової мови не забути жодного ключа)
+  validate() {
+    const baseKeys = Object.keys(window.LOCALES.uk);
+    const missing = {};
+    for (const code of this.supported) {
+      const dict = window.LOCALES[code];
+      const miss = baseKeys.filter(k => dict[k] === undefined);
+      if (miss.length > 0) missing[code] = miss;
+    }
+    return missing;
+  }
+};
