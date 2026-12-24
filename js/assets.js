@@ -34,6 +34,15 @@ window.ASSET_PATHS = {
     tier5: null,          // 'assets/drill/hull_tier5_apex.png'   (всі 4 пункти >= 20)
     tier6: null           // 'assets/drill/hull_tier6_titan.png'  (всі 4 пункти = 25)
   },
+  // Модульний бур (js/rig.js): шари, зібрані по якорях відносно центру шасі. Усі PNG — носом вправо.
+  rig: {
+    chassis: 'assets/rig/chassis.png', // корпус 192×128 su, центр (0,0)
+    drill: 'assets/rig/drill.png',     // носовий бур, основа на якорі (+80, 0)
+    turret: 'assets/rig/turret.png',   // башта, вісь на якорі (+10, 0)
+    sideSaw: null,                     // 'assets/rig/side_saw.png'    — бортова пила
+    sideShield: null,                  // 'assets/rig/side_shield.png' — бортовий щит
+    sideCoil: null                     // 'assets/rig/side_coil.png'   — бортова котушка
+  },
   enemies: {
     bugSmall: null,       // 'assets/enemies/bug_small.png'
     bugHeavy: null        // 'assets/enemies/bug_heavy.png'

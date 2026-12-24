@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BORE &amp; BURN — Rig Lab (модульний бур)</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #1a1411; color: #f5f5f4; font: 13px system-ui, sans-serif; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+    #hud { position: fixed; left: 12px; top: 12px; background: rgba(12, 10, 9, 0.82); border: 1px solid #b45309; border-radius: 10px; padding: 10px 12px; line-height: 1.55; max-width: 330px; }
+    #hud b { color: #fbbf24; }
+    #hud label { display: block; }
+    select, input { accent-color: #f59e0b; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="hud">
+    <b>RIG LAB</b> — збірка бура по якорях<br />
+    WASD — їзда · Мишка — башта · ЛКМ — постріл · Пробіл (утримання) — буріння/перегрів<br />
+    <label>Масштаб <input id="zoom" type="range" min="0.5" max="4" step="0.1" value="2.2" /></label>
+    <label>Розмір бура <input id="dscale" type="range" min="0.8" max="1.6" step="0.05" value="1" /></label>
+    <label>Покоління (tier) <input id="tier" type="range" min="1" max="6" step="1" value="1" /></label>
+    <label>Лівий борт <select id="left"><option value="">—</option><option>saw</option><option>shield</option><option>coil</option></select>
+      Правий <select id="right"><option value="">—</option><option>saw</option><option>shield</option><option>coil</option></select></label>
+    <label><input id="dbg" type="checkbox" checked /> Показати якорі</label>
+  </div>
+
+  <script src="js/assets.js"></script>
+  <script src="js/rig.js"></script>
+  <script>
+    window.loadConfiguredAssets();
+    const cv = document.getElementById('c');
+    const ctx = cv.getContext('2d');
+    const $ = id => document.getElementById(id);
+    let W = 0, H = 0;
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = innerWidth; H = innerHeight;
+      cv.width = W * dpr; cv.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    addEventListener('resize', resize); resize();
+
+    const keys = {};
+    addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') e.preventDefault(); });
+    addEventListener('keyup', e => { keys[e.code] = false; });
+    const mouse = { x: W * 0.75, y: H * 0.4 };
+    cv.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+
+    const chassis = { x: W / 2, y: H / 2, angle: -0.35, speed: 0 };
+    const turret = { angle: 0 };
+    const drill = { spin: 0, heat: 0 };
+    let flash = 0;
+    const tracks = [];
+    cv.addEventListener('mousedown', () => { flash = 1; });
+
+    let last = performance.now();
+    function frame(now) {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const zoom = parseFloat($('zoom').value);
+      const opts = {
+        x: chassis.x, y: chassis.y, angle: chassis.angle,
+        scale: zoom, tier: parseInt($('tier').value, 10),
+        drillScale: parseFloat($('dscale').value)
+      };
+
+      // Танкове керування: A/D — поворот корпусу, W/S — газ
+      const turn = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+      const gas = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+      chassis.angle += turn * 2.4 * dt;
+      chassis.speed += (gas * 160 - chassis.speed) * Math.min(1, 6 * dt);
+      chassis.x = Math.max(0, Math.min(W, chassis.x + Math.cos(chassis.angle) * chassis.speed * dt));
+      chassis.y = Math.max(0, Math.min(H, chassis.y + Math.sin(chassis.angle) * chassis.speed * dt));
+      opts.x = chassis.x; opts.y = chassis.y; opts.angle = chassis.angle;
+
+      // Башта: Math.atan2(mouseY - turretY, mouseX - turretX) від світової позиції якоря (+10, 0)
+      turret.angle = window.RIG.aimAt(opts, mouse.x, mouse.y);
+
+      const drilling = Boolean(keys.Space);
+      drill.spin += dt * (drilling ? 36 : 6);
+      drill.heat = Math.max(0, Math.min(1, drill.heat + (drilling ? 0.3 : -0.5) * dt));
+      flash = Math.max(0, flash - dt * 10);
+      window.RIG.emitTracks(tracks, opts, dt, Math.abs(chassis.speed) > 8);
+
+      // Ґрунт
+      ctx.fillStyle = '#3b2a1f';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+      for (let x = 0; x < W; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+      for (let y = 0; y < H; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+      if (!window.RIG.spritesReady()) {
+        ctx.fillStyle = '#fbbf24'; ctx.fillText('Завантаження спрайтів…', 20, H - 20);
+      } else {
+        window.RIG.draw(ctx, Object.assign(opts, {
+          turretAngle: turret.angle,
+          spinPhase: drill.spin,
+          isDrilling: drilling,
+          heat: drill.heat,
+          muzzleFlash: flash,
+          trackDecals: tracks,
+          sideModules: { left: $('left').value || null, right: $('right').value || null },
+          debugAnchors: $('dbg').checked
+        }));
+      }
+
+      // Лінія прицілу від якоря башти до курсора
+      const tw = window.RIG.turretWorld(opts);
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath(); ctx.moveTo(tw.x, tw.y); ctx.lineTo(mouse.x, mouse.y); ctx.stroke();
+      ctx.setLineDash([]);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

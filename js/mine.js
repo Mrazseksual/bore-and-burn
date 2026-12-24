@@ -31,6 +31,7 @@ window.MineGame = {
   // Ввід (WASD + плаваючий стик однією рукою / мишкою)
   keys: {},
   pointer: { active: false, id: null, startX: 0, startY: 0, curX: 0, curY: 0, dx: 0, dy: 0, mag: 0 },
+  mouse: { x: 0, y: 0, inside: false }, // курсор для наведення башти (екранні координати полотна)
 
   // Синтезатор звуку (WebAudio без зовнішніх файлів)
   audioCtx: null,
@@ -172,7 +173,14 @@ window.MineGame = {
     });
     window.addEventListener('mousemove', e => {
       if (this.pointer.active && this.pointer.id === 'mouse') movePtr('mouse', e.clientX, e.clientY);
+      // Наведення башти на курсор (лише десктоп-мишка, без натиснутої кнопки)
+      const rect = this.canvas.getBoundingClientRect();
+      this.mouse.x = e.clientX - rect.left;
+      this.mouse.y = e.clientY - rect.top;
+      this.mouse.inside = this.mouse.x >= 0 && this.mouse.y >= 0 && this.mouse.x <= rect.width && this.mouse.y <= rect.height;
     });
+    this.canvas.addEventListener('mouseleave', () => { this.mouse.inside = false; });
+    this.canvas.addEventListener('touchstart', () => { this.mouse.inside = false; }, { passive: true });
     window.addEventListener('mouseup', () => endPtr('mouse'));
   },
 
@@ -352,7 +360,10 @@ window.MineGame = {
         runLvl: 1,
         xp: 0,
         xpNeed: 10,
-        perks: { shrapnel: 0, rapid: 0, overdrive: 0 }
+        perks: { shrapnel: 0, rapid: 0, overdrive: 0 },
+        // Модульний рендер (js/rig.js)
+        muzzleFlash: 0, // 0..1 спалах дула після пострілу
+        heat: 0         // 0..1 перегрів бура від безперервного буріння
       },
 
       runGold: 0,
@@ -362,6 +373,7 @@ window.MineGame = {
       enemies: [],
       bullets: [],
       particles: [],
+      trackDecals: [], // шар 1: сліди гусениць на ґрунті
       floaters: [],
       spawnTimer: 3.2,
       camX: startX,
@@ -383,6 +395,26 @@ window.MineGame = {
     this.active = false;
     this.paused = false;
     this.pointer.active = false;
+  },
+
+  // Параметри модульного бура гравця (спільні для рендеру та геймплейних якорів)
+  rigOpts(p) {
+    return {
+      x: p.x,
+      y: p.y,
+      angle: p.angle,
+      turretAngle: p.turretAngle,
+      tier: p.skinTier,
+      drillScale: 1 + (p.sizeScale - 1) * 0.6 // апгрейд розміру бура видно на спрайті
+    };
+  },
+
+  // Екранні координати полотна → світ (та сама камера, що й у draw(), без тряски)
+  screenToWorld(sx, sy) {
+    const st = this.state;
+    const w = this.viewW || this.canvas.width;
+    const h = this.viewH || this.canvas.height;
+    return { x: sx - Math.floor(w / 2 - st.camX), y: sy - Math.floor(h / 2 - st.camY) };
   },
 
   triggerBoost() {
@@ -781,6 +813,17 @@ window.MineGame = {
     }
     p.stallOnStoneSec = drillingStone ? p.stallOnStoneSec + dt : Math.max(0, p.stallOnStoneSec - dt * 1.6);
 
+    // Модульний бур: перегрів, сліди гусениць (шар 1) та іскри з вістря (шар 6)
+    p.heat = Math.min(1, p.continuousDrillSec / 4);
+    if (window.RIG) {
+      const ro = this.rigOpts(p);
+      window.RIG.emitTracks(st.trackDecals, ro, dt, hasInput);
+      if (p.drillingBlock && Math.random() < 0.55) {
+        const tip = window.RIG.drillTipWorld(ro);
+        this.spawnParticles(tip.x, tip.y, Math.random() < 0.5 ? '#fde68a' : '#fb923c', 1, 150, 2.2);
+      }
+    }
+
     // Розумна башта без мертвої зони: пріоритет ворогам у прямому прострілі або впритул до корпусу!
     if (p.fireCd > 0) p.fireCd -= dt;
     let nearestVisible = null;
@@ -801,27 +844,49 @@ window.MineGame = {
     }
     const targetEnemy = nearestVisible || (bestAnyDist < bodyRadius + 30 ? nearestAny : null);
 
-    if (targetEnemy) {
-      p.turretAngle = Math.atan2(targetEnemy.y - p.y, targetEnemy.x - p.x);
-      if (p.fireCd <= 0) {
-        const rapidMult = 1 + p.perks.rapid * 0.30;
-        p.fireCd = 0.36 / rapidMult;
-        // Виліт кулі з самого центру башти (відступ 3 px), щоб не існувало мертвої зони впритул!
-        const bx = p.x + Math.cos(p.turretAngle) * 3;
-        const by = p.y + Math.sin(p.turretAngle) * 3;
-        st.bullets.push({
-          x: bx, y: by,
-          vx: Math.cos(p.turretAngle) * 580,
-          vy: Math.sin(p.turretAngle) * 580,
-          dmg: p.baseTurretDmg,
-          r: 4.5,
-          color: '#38bdf8',
-          life: 0.85
-        });
-        this.beep(360, 0.04, 'sawtooth', 0.02, -110);
+    // Десктоп: башта вільно обертається на курсор — Math.atan2(mouseY - turretY, mouseX - turretX),
+    // де (turretX, turretY) — світова позиція якоря башти (+10, 0). На тачі — автонаведення.
+    const mouseAim = this.mouse.inside && !(this.pointer.active && this.pointer.id === 'mouse');
+    let fireAngle = null;
+    if (mouseAim) {
+      const mw = this.screenToWorld(this.mouse.x, this.mouse.y);
+      p.turretAngle = window.RIG ? window.RIG.aimAt(this.rigOpts(p), mw.x, mw.y) : Math.atan2(mw.y - p.y, mw.x - p.x);
+      // Вогонь, коли видимий ворог у конусі прицілу (±16°), або жук упритул до корпусу
+      for (const e of st.enemies) {
+        const d = Math.hypot(e.x - p.x, e.y - p.y);
+        if (d < bodyRadius + e.r + 18) { fireAngle = Math.atan2(e.y - p.y, e.x - p.x); break; }
+        if (d > 330) continue;
+        let diff = Math.atan2(e.y - p.y, e.x - p.x) - p.turretAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) < 0.28 && this.hasLineOfSight(p.x, p.y, e.x, e.y)) fireAngle = p.turretAngle;
       }
+      if (fireAngle !== null) p.turretAngle = fireAngle;
+    } else if (targetEnemy) {
+      p.turretAngle = Math.atan2(targetEnemy.y - p.y, targetEnemy.x - p.x);
+      fireAngle = p.turretAngle;
     } else {
       p.turretAngle = p.angle + Math.PI;
+    }
+
+    p.muzzleFlash = Math.max(0, p.muzzleFlash - dt * 14);
+    if (fireAngle !== null && p.fireCd <= 0) {
+      const rapidMult = 1 + p.perks.rapid * 0.30;
+      p.fireCd = 0.36 / rapidMult;
+      p.muzzleFlash = 1;
+      // Виліт кулі з самого центру башти (відступ 3 px), щоб не існувало мертвої зони впритул!
+      const bx = p.x + Math.cos(fireAngle) * 3;
+      const by = p.y + Math.sin(fireAngle) * 3;
+      st.bullets.push({
+        x: bx, y: by,
+        vx: Math.cos(fireAngle) * 580,
+        vy: Math.sin(fireAngle) * 580,
+        dmg: p.baseTurretDmg,
+        r: 4.5,
+        color: '#38bdf8',
+        life: 0.85
+      });
+      this.beep(360, 0.04, 'sawtooth', 0.02, -110);
     }
 
     // Кулі: перевірка влучання по ВІДРІЗКУ руху (prevX,prevY -> x,y) ПЕРЕД стіною, щоб жук біля броні або стіни гарантовано отримував урон!
@@ -1220,6 +1285,19 @@ window.MineGame = {
       }
     }
 
+    // Бур-Титан з поточним скіном (зміна строго кожні 5 рівнів усіх систем!)
+    const rigDrawOpts = Object.assign(this.rigOpts(p), {
+      spinPhase: p.spinPhase,
+      isDrilling: Boolean(p.drillingBlock),
+      invulnFlash: p.invuln > 0,
+      heat: p.heat,
+      muzzleFlash: p.muzzleFlash,
+      trackDecals: st.trackDecals,
+      time: st.elapsed
+    });
+    // Шари 0–1 (тінь + сліди гусениць) — на ґрунті, під кулями та ворогами
+    window.drawDrillRig(ctx, Object.assign({}, rigDrawOpts, { layers: 'ground' }));
+
     // Кулі
     for (const b of st.bullets) {
       ctx.fillStyle = b.color;
@@ -1267,17 +1345,8 @@ window.MineGame = {
       }
     }
 
-    // Бур-Титан з поточним скіном (зміна строго кожні 5 рівнів усіх систем!)
-    window.drawDrillRig(ctx, {
-      x: p.x,
-      y: p.y,
-      angle: p.angle,
-      turretAngle: p.turretAngle,
-      tier: p.skinTier,
-      spinPhase: p.spinPhase,
-      isDrilling: Boolean(p.drillingBlock),
-      invulnFlash: p.invuln > 0
-    });
+    // Шари 2–6: бортові модулі → бур → корпус → башта → ефекти
+    window.drawDrillRig(ctx, Object.assign({}, rigDrawOpts, { layers: 'body' }));
 
     // Стрілка-радар на близький артефакт (у радіусі 7 блоків)
     for (const a of st.artifactCoords) {

@@ -5,8 +5,8 @@ import os
 import re
 import sys
 
-ROOT = '/home/antigravity/bur-titan'
-JS_FILES = ['js/i18n.js', 'js/assets.js', 'js/meta.js', 'js/mine.js', 'js/app.js']
+ROOT = os.path.dirname(os.path.abspath(__file__))
+JS_FILES = ['js/i18n.js', 'js/assets.js', 'js/rig.js', 'js/meta.js', 'js/mine.js', 'js/app.js']
 
 
 def to_data_uri(rel_path):

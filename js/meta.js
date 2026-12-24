@@ -167,7 +167,18 @@ window.formatTimeMMSS = function formatTimeMMSS(sec) {
 };
 
 // Візуальний рендер бура залежить СТРОГО від tier (1..6), щоб вигляд змінювався рівно кожні 5 рівнів усіх систем!
+// Якщо модульні спрайти (assets/rig/*.png) завантажені — бур збирається по якорях у js/rig.js,
+// інакше — запасний векторний рендер нижче.
 window.drawDrillRig = function drawDrillRig(ctx, opts) {
+  if (window.RIG && window.RIG.spritesReady()) {
+    window.RIG.draw(ctx, opts);
+    return;
+  }
+  if (opts.layers === 'ground') return;
+  window.drawDrillRigLegacy(ctx, opts);
+};
+
+window.drawDrillRigLegacy = function drawDrillRigLegacy(ctx, opts) {
   const {
     x, y, angle, turretAngle,
     tier = 1,
