@@ -522,18 +522,19 @@ window.AppUI = {
   },
 
   openPerkModal(lvl) {
-    const allPerks = ['shrapnel', 'rapid', 'repair', 'overdrive'];
-    const shuffled = [...allPerks].sort(() => Math.random() - 0.5).slice(0, 3);
-    window.AppState.perkChoices = shuffled;
+    const perks = window.MineGame.state ? window.MineGame.state.player.perks : {};
+    const offers = window.rollPerkChoices ? window.rollPerkChoices(perks, 3) : [];
+    window.AppState.perkChoices = offers;
     window.AppState.perkLvl = lvl;
     window.AppState.modal = 'perk';
     this.renderModalOnly();
   },
 
-  choosePerk(id) {
+  choosePerk(idx) {
+    const offer = window.AppState.perkChoices[idx];
     window.AppState.modal = null;
     this.renderModalOnly();
-    window.MineGame.applyPerk(id);
+    if (offer) window.MineGame.applyPerk(offer);
   },
 
   syncMineHUD(st, isStalling) {
@@ -1104,24 +1105,41 @@ window.AppUI = {
     }
 
     if (modal === 'perk') {
-      const cards = window.AppState.perkChoices.map(pid => `
+      const cards = window.AppState.perkChoices.map((offer, idx) => {
+        const rInfo = (window.PERK_RARITIES && window.PERK_RARITIES[offer.rarity]) || { border: 'border-stone-700', badge: 'bg-stone-700 text-stone-200', glow: '' };
+        const synHtml = (offer.newSynergies || []).map(sid => `
+          <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fuchsia-900/70 border border-fuchsia-400/70 text-[10px] font-black text-fuchsia-200">
+            ⚡ ${t('perk.synergy_unlock', { name: t('synergy.' + sid) })}
+          </div>
+        `).join('');
+        return `
         <button
           type="button"
-          onclick="AppUI.choosePerk('${pid}')"
-          class="w-full text-left p-3.5 rounded-xl bg-stone-950 border border-stone-700 hover:border-amber-400 transition cursor-pointer space-y-1">
-          <div class="text-sm font-extrabold text-amber-300">${t(`perk.${pid}.name`)}</div>
-          <div class="text-xs text-stone-400 leading-snug">${t(`perk.${pid}.desc`)}</div>
-        </button>
-      `).join('');
+          onclick="AppUI.choosePerk(${idx})"
+          class="w-full text-left p-3.5 rounded-xl bg-stone-950 border-2 ${rInfo.border} ${rInfo.glow} hover:brightness-110 transition cursor-pointer space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-sm font-extrabold text-amber-300 flex items-center gap-1.5">
+              <span>${offer.icon || '⚡'}</span>
+              <span>${t(`perk.${offer.id}.name`)}</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${rInfo.badge}">${t(`rarity.${offer.rarity}`)}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-stone-800 text-amber-200">${t('perk.lvl_badge', { lvl: offer.nextLvl })}</span>
+            </div>
+          </div>
+          <div class="text-xs text-stone-300 leading-snug">${t(`perk.${offer.id}.desc`)}</div>
+          ${synHtml ? `<div class="flex flex-wrap gap-1 pt-0.5">${synHtml}</div>` : ''}
+        </button>`;
+      }).join('');
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="fixed inset-0 z-30 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div class="w-full max-w-sm bg-stone-900 border-2 border-amber-500/60 rounded-2xl p-5 shadow-2xl space-y-3">
             <div>
               <h2 class="text-base font-black text-amber-400">⚡ ${t('perk.modal_title', { lvl: window.AppState.perkLvl })}</h2>
               <p class="text-xs text-stone-400">${t('perk.modal_sub')}</p>
             </div>
-            <div class="space-y-2">${cards}</div>
+            <div class="space-y-2.5">${cards}</div>
           </div>
         </div>
       `;
