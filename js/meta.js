@@ -354,6 +354,11 @@ window.createDefaultSave = function createDefaultSave() {
       drillSize: 0,
       turretDmg: 0
     },
+    tutorial: {
+      intro: false,
+      postRun: false,
+      smelter: false
+    },
     bestDepth: 0
   };
 };
@@ -380,6 +385,13 @@ window.loadSave = function loadSave() {
       hangar: (Array.isArray(parsed.unlockedRigs) && parsed.unlockedRigs.length > 1) ? 1 : 0,
       automine: 0
     };
+    const rawTut = parsed.tutorial && typeof parsed.tutorial === 'object' ? parsed.tutorial : null;
+    const runsDone = Math.max(0, Math.floor(parsed.runsCompleted || 0));
+    const tutorial = rawTut ? { ...def.tutorial, ...rawTut } : {
+      intro: runsDone >= 1,
+      postRun: runsDone >= 2 && buildings.smelter >= 1,
+      smelter: runsDone >= 2 && buildings.smelter >= 1
+    };
     return {
       ...def,
       ...parsed,
@@ -388,6 +400,7 @@ window.loadSave = function loadSave() {
       unlockedRigs: Array.isArray(parsed.unlockedRigs) && parsed.unlockedRigs.length ? parsed.unlockedRigs : ['standard'],
       ingots: Math.max(0, Math.floor(parsed.ingots || 0)),
       buildings,
+      tutorial,
       smelter: { jobs: rawJobs.filter(j => j && typeof j.startedAt === 'number') },
       lab: {
         reroll: Math.max(0, Math.min(4, Math.floor(rawLab.reroll || 0))),

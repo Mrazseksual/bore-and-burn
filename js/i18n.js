@@ -396,7 +396,29 @@ window.LOCALES = {
     'build.desc.automine': 'Автономна вишка пасивного видобутку золота в реальному часі (до 8 год сховища).',
     'workshop.cap_locked': 'Ліміт LV.{cap} · Покращ Майстерню',
     'workshop.upg_cap_btn': 'Апгрейд Майстерні LV.{lvl} → до LV.{cap} ({cost} зл.)',
-    'workshop.upg_unlim_btn': 'Апгрейд Майстерні LV.{lvl} → без ліміту ({cost} зл.)'
+    'workshop.upg_unlim_btn': 'Апгрейд Майстерні LV.{lvl} → без ліміту ({cost} зл.)',
+
+    // Навчання (Інструктаж бази)
+    'tut.badge': 'ІНСТРУКТАЖ {step}/3',
+    'tut.intro.title': 'Перший спуск у шахту',
+    'tut.intro.body': 'Під цією базою — поклади золота й давніх артефактів. Заводь бур, пробивайся крізь породу в будь-якому напрямку та збирай здобич — але стережися підземних істот, що прокидаються від шуму двигуна.',
+    'tut.intro.tip_title': 'Керування буром',
+    'tut.intro.tip_desc': 'Утримуй палець або мишу, щоб задавати напрямок. Автотурель веде вогонь сама. Тисни на «Спуск у шахту», щоб почати!',
+    'tut.intro.btn': 'Зрозуміло!',
+    'tut.post_lose.title': 'Втратив бур? Не біда',
+    'tut.post_lose.body': 'Це не перша машина, яку поглинула шахта — частину золота й усі артефакти все одно вдалося евакуювати. Саме час посилювати базу перед наступним заїздом.',
+    'tut.post_win.title': 'Перший спуск успішний!',
+    'tut.post_win.body': 'Ти прорвався крізь рій і вивіз першу здобич на поверхню. Вклади золото в базу, щоб витримати глибші й небезпечніші яруси.',
+    'tut.post.workshop_title': 'Майстерня',
+    'tut.post.workshop_desc': 'Постійна прокачка потужності бура, швидкості, розміру шнека та гармати.',
+    'tut.post.merchant_title': 'Торговець',
+    'tut.post.merchant_desc': 'Вигідно скуповує артефакти за золото й продає бойові підсилення на один спуск.',
+    'tut.post.btn': 'Далі',
+    'tut.smelter.title': 'Шлях до справжньої міці — Плавильня',
+    'tut.smelter.body': 'За звичайне золото можна прокачатися лише на старті. Щоб відкрити вищі рівні Майстерні, нові бурові машини в Ангарі, Радар і Лабораторію — збудуй Плавильню.',
+    'tut.smelter.tip_title': 'Злитки сплаву',
+    'tut.smelter.tip_desc': 'Плавильня переплавляє золото в рідкісні Злитки (їх також можна вибити з босів у шахті). Це ключ до найпотужніших апгрейдів бази.',
+    'tut.smelter.btn': 'До справи!'
   },
 
   en: {
@@ -792,7 +814,29 @@ window.LOCALES = {
     'build.desc.automine': 'Autonomous rig that passively extracts gold in real time (up to 8h storage).',
     'workshop.cap_locked': 'Cap LV.{cap} · Upgrade Workshop',
     'workshop.upg_cap_btn': 'Upgrade Workshop LV.{lvl} → LV.{cap} ({cost} ing.)',
-    'workshop.upg_unlim_btn': 'Upgrade Workshop LV.{lvl} → Unlimited ({cost} ing.)'
+    'workshop.upg_unlim_btn': 'Upgrade Workshop LV.{lvl} → Unlimited ({cost} ing.)',
+
+    // Onboarding Tutorial
+    'tut.badge': 'BRIEFING {step}/3',
+    'tut.intro.title': 'Your First Descent',
+    'tut.intro.body': 'Beneath this outpost lie rich veins of gold and ancient relics. Fire up the drill, carve in any direction, and haul out loot — but stay alert: the subterranean swarm awakens fast.',
+    'tut.intro.tip_title': 'Rig Controls',
+    'tut.intro.tip_desc': 'Hold touch or mouse to steer your drill. The auto-turret fires automatically. Tap the Mine Entrance to drop in!',
+    'tut.intro.btn': 'Got It!',
+    'tut.post_lose.title': 'Lost a Rig? Shake It Off',
+    'tut.post_lose.body': 'It won’t be the first drill the mine swallows — you still salvaged part of your gold and every artifact. Invest in your outpost before the next run.',
+    'tut.post_win.title': 'First Descent Complete!',
+    'tut.post_win.body': 'You survived the swarm and brought back your first haul. Upgrade your outpost now to handle deeper, deadlier strata.',
+    'tut.post.workshop_title': 'Workshop',
+    'tut.post.workshop_desc': 'Permanently upgrade drill power, engine speed, bore size, and turret firepower.',
+    'tut.post.merchant_title': 'Merchant',
+    'tut.post.merchant_desc': 'Buys recovered artifacts for gold and sells single-run tactical supplies.',
+    'tut.post.btn': 'Next',
+    'tut.smelter.title': 'Unlock Real Power — The Smelter',
+    'tut.smelter.body': 'Plain gold only takes you so far. To break Workshop level caps and unlock the Hangar rigs, Radar Tower, and Laboratory — build the Smelter.',
+    'tut.smelter.tip_title': 'Alloy Ingots',
+    'tut.smelter.tip_desc': 'The Smelter refines gold into Alloy Ingots (also dropped by mine bosses). They are the key to high-tier outpost upgrades.',
+    'tut.smelter.btn': 'Let’s Go!'
   }
 };
 

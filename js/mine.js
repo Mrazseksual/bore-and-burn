@@ -2832,20 +2832,20 @@ window.MineGame = {
       }
     }
 
-    // Спавн активного рою (рахуємо активних переслідувачів окремо від сплячих печерних жуків, щоб тиск був уже з перших секунд!)
+    // Спавн активного рою: плавний старт (до 7 жуків у перші секунди) з наростанням тиску до 28 у фіналі
     const progress = st.elapsed / st.totalDuration;
-    const isStalling = p.stallOnStoneSec > 2.0 || p.lowMoveSec > 5.0;
+    const isStalling = p.stallOnStoneSec > 2.5 || p.lowMoveSec > 6.0;
     let activeSwarmCount = 0;
     for (let i = 0; i < st.enemies.length; i++) {
       if (!st.enemies[i].sealed && !st.enemies[i].patrol) activeSwarmCount++;
     }
-    st.spawnTimer -= dt * (isStalling ? 3.0 : 1.65);
-    const maxActiveSwarm = isStalling ? 34 : Math.min(34, 18 + Math.floor(progress * 16));
-    if (st.spawnTimer <= 0 && activeSwarmCount < maxActiveSwarm && st.enemies.length < maxEnemiesGlobal && curDepthM >= 1 && st.elapsed > 2.0) {
+    st.spawnTimer -= dt * (isStalling ? 2.1 : 1.0);
+    const maxActiveSwarm = isStalling ? 28 : Math.min(28, 7 + Math.floor(progress * 21));
+    if (st.spawnTimer <= 0 && activeSwarmCount < maxActiveSwarm && st.enemies.length < maxEnemiesGlobal && curDepthM >= 1 && st.elapsed > 4.5) {
       this.spawnMonster(isStalling);
-      if (isStalling || progress > 0.05 || Math.random() < 0.78) this.spawnMonster(isStalling);
-      if (isStalling || progress > 0.35 || Math.random() < 0.32) this.spawnMonster(isStalling);
-      st.spawnTimer = Math.max(0.68, 1.55 - progress * 0.85);
+      if (isStalling || progress > 0.24 || (progress > 0.08 && Math.random() < 0.45)) this.spawnMonster(isStalling);
+      if (isStalling || (progress > 0.55 && Math.random() < 0.55)) this.spawnMonster(isStalling);
+      st.spawnTimer = Math.max(0.95, 2.55 - progress * 1.5);
     }
 
     // Рух ворогів + ТВЕРДЕ ВИШТОВХУВАННЯ з корпусу бура (жук ніколи не заїде всередину!)

@@ -97,12 +97,18 @@ window.AppUI = {
 
   goToTown() {
     this.stopEvoLoop();
-    window.AppState.save.hasStarted = true;
-    window.writeSave(window.AppState.save);
+    const save = window.AppState.save;
+    save.hasStarted = true;
+    if (!save.tutorial) save.tutorial = { intro: false, postRun: false, smelter: false };
+    window.writeSave(save);
     window.AppState.screen = 'town';
     window.AppState.modal = null;
     window.AppState.townCam = null;
     window.AppState.resetConfirmPending = false;
+    if (!save.tutorial.intro && (save.runsCompleted || 0) === 0) {
+      window.AppState.tutorialStep = 'intro';
+      window.AppState.modal = 'tutorial';
+    }
     this.render();
   },
 
@@ -331,9 +337,46 @@ window.AppUI = {
 
   returnFromMineToTown() {
     window.MineGame.stop();
+    const save = window.AppState.save;
+    if (!save.tutorial) save.tutorial = { intro: false, postRun: false, smelter: false };
     window.AppState.screen = 'town';
     window.AppState.modal = null;
     window.AppState.townCam = null;
+    if ((save.runsCompleted || 0) >= 1 && !save.tutorial.postRun) {
+      const wonFirst = Boolean(window.AppState.lastResult && window.AppState.lastResult.won);
+      window.AppState.tutorialStep = wonFirst ? 'post_win' : 'post_lose';
+      window.AppState.modal = 'tutorial';
+    }
+    this.render();
+  },
+
+  advanceTutorial() {
+    const save = window.AppState.save;
+    if (!save.tutorial) save.tutorial = { intro: false, postRun: false, smelter: false };
+    const step = window.AppState.tutorialStep;
+    window.MineGame.ensureAudio();
+    window.MineGame.beep(480, 0.08, 'triangle', 0.04, 120);
+    if (step === 'intro') {
+      save.tutorial.intro = true;
+      window.writeSave(save);
+      window.AppState.tutorialStep = null;
+      window.AppState.modal = null;
+    } else if (step === 'post_lose' || step === 'post_win') {
+      save.tutorial.postRun = true;
+      window.writeSave(save);
+      if (!save.tutorial.smelter) {
+        window.AppState.tutorialStep = 'smelter';
+        window.AppState.modal = 'tutorial';
+      } else {
+        window.AppState.tutorialStep = null;
+        window.AppState.modal = null;
+      }
+    } else {
+      save.tutorial.smelter = true;
+      window.writeSave(save);
+      window.AppState.tutorialStep = null;
+      window.AppState.modal = null;
+    }
     this.render();
   },
 
@@ -2641,6 +2684,111 @@ window.AppUI = {
               class="w-full py-3 rounded-xl bg-amber-500 text-stone-950 font-black text-sm hover:bg-amber-400 cursor-pointer">
               ${t('result.to_town')}
             </button>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'tutorial') {
+      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const cCommon = window.ASSET_PATHS.ui.cardCommon;
+      const cRare = window.ASSET_PATHS.ui.cardRare;
+      const cEpic = window.ASSET_PATHS.ui.cardEpic;
+      const bImgs = window.ASSET_PATHS.buildings || {};
+      const step = window.AppState.tutorialStep || 'intro';
+
+      let stepNum = 1;
+      let title = '';
+      let body = '';
+      let cardsHTML = '';
+      let btnLabel = '';
+      let headerImg = bImgs.mine || '';
+
+      if (step === 'intro') {
+        stepNum = 1;
+        headerImg = bImgs.mine || '';
+        title = t('tut.intro.title');
+        body = t('tut.intro.body');
+        btnLabel = t('tut.intro.btn');
+        cardsHTML = `
+          <div class="ui-card-rare flex items-center gap-2.5 text-left" style="background-image:url('${cRare}');">
+            ${headerImg ? `<img src="${headerImg}" alt="" class="w-12 h-12 object-contain shrink-0 rounded-lg bg-stone-950/80 border border-amber-400/40 p-1" />` : ''}
+            <div class="min-w-0 space-y-0.5">
+              <div class="inline-flex items-center gap-1 text-xs font-black uppercase tracking-wide text-amber-200">
+                ${window.UI_ICONS.coin}${window.UI_ICONS.relic}<span>${t('tut.intro.tip_title')}</span>
+              </div>
+              <div class="text-[11px] text-stone-200/90 leading-snug break-words">${t('tut.intro.tip_desc')}</div>
+            </div>
+          </div>
+        `;
+      } else if (step === 'post_lose' || step === 'post_win') {
+        stepNum = 2;
+        title = step === 'post_win' ? t('tut.post_win.title') : t('tut.post_lose.title');
+        body = step === 'post_win' ? t('tut.post_win.body') : t('tut.post_lose.body');
+        btnLabel = t('tut.post.btn');
+        cardsHTML = `
+          <div class="space-y-1.5 text-left">
+            <div class="ui-card-common flex items-center gap-2.5" style="background-image:url('${cCommon}');">
+              ${bImgs.workshop ? `<img src="${bImgs.workshop}" alt="" class="w-11 h-11 object-contain shrink-0 rounded-lg bg-stone-950/85 border border-amber-500/40 p-0.5" />` : ''}
+              <div class="min-w-0">
+                <div class="text-xs font-black uppercase tracking-wide text-amber-200">${t('tut.post.workshop_title')}</div>
+                <div class="text-[11px] text-stone-200/90 leading-snug break-words">${t('tut.post.workshop_desc')}</div>
+              </div>
+            </div>
+            <div class="ui-card-common flex items-center gap-2.5" style="background-image:url('${cCommon}');">
+              ${bImgs.merchant ? `<img src="${bImgs.merchant}" alt="" class="w-11 h-11 object-contain shrink-0 rounded-lg bg-stone-950/85 border border-amber-500/40 p-0.5" />` : ''}
+              <div class="min-w-0">
+                <div class="text-xs font-black uppercase tracking-wide text-amber-200">${t('tut.post.merchant_title')}</div>
+                <div class="text-[11px] text-stone-200/90 leading-snug break-words">${t('tut.post.merchant_desc')}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        stepNum = 3;
+        headerImg = bImgs.smelter || '';
+        title = t('tut.smelter.title');
+        body = t('tut.smelter.body');
+        btnLabel = t('tut.smelter.btn');
+        cardsHTML = `
+          <div class="ui-card-epic flex items-center gap-2.5 text-left" style="background-image:url('${cEpic}');">
+            ${headerImg ? `<img src="${headerImg}" alt="" class="w-12 h-12 object-contain shrink-0 rounded-lg bg-stone-950/85 border border-orange-400/60 p-1" />` : ''}
+            <div class="min-w-0 space-y-0.5">
+              <div class="inline-flex items-center gap-1 text-xs font-black uppercase tracking-wide text-orange-200">
+                ${window.UI_ICONS.ingot}<span>${t('tut.smelter.tip_title')}</span>
+              </div>
+              <div class="text-[11px] text-stone-200/90 leading-snug break-words">${t('tut.smelter.tip_desc')}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2.5">
+          <div class="ui-modal-frame w-full max-w-md space-y-3 text-center drop-shadow-[0_18px_42px_rgba(0,0,0,0.95)]" style="background-image:url('${mFrame}');">
+            <div class="space-y-1">
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-stone-950/90 border border-amber-400/50 text-[10px] font-mono font-black uppercase tracking-widest text-amber-300">
+                ${t('tut.badge', { step: stepNum })}
+              </div>
+              <h2 class="text-base sm:text-lg font-black uppercase tracking-wide text-amber-200 drop-shadow leading-tight">
+                ${title}
+              </h2>
+              <p class="text-xs text-stone-200/95 leading-relaxed break-words px-0.5">
+                ${body}
+              </p>
+            </div>
+
+            ${cardsHTML}
+
+            <div class="pt-0.5">
+              ${this.framedButtonHTML({
+                onClick: 'AppUI.advanceTutorial()',
+                label: btnLabel,
+                variant: 'primary',
+                heightClass: 'h-11',
+                textClass: 'text-xs sm:text-sm uppercase tracking-wider'
+              })}
+            </div>
           </div>
         </div>
       `;
