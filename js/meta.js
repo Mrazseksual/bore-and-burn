@@ -16,8 +16,8 @@ window.WORKSHOP_UPGRADES = [
     id: 'drillDmg',
     max: 999,
     icon: 'drillDmg',
-    baseCost: 55,
-    costMult: 1.32,
+    baseCost: 80,
+    costMult: 1.36,
     getValue(lvl) {
       const base = 10 + lvl * 4.5 + lvl * lvl * 0.12;
       const deepBoost = lvl > 10 ? Math.pow(1.19, lvl - 10) * 14 : 0;
@@ -31,8 +31,8 @@ window.WORKSHOP_UPGRADES = [
     id: 'speed',
     max: 35,
     icon: 'speed',
-    baseCost: 50,
-    costMult: 1.30,
+    baseCost: 75,
+    costMult: 1.34,
     getValue(lvl) {
       return Math.round((3.0 + lvl * 0.15) * 10) / 10;
     },
@@ -44,8 +44,8 @@ window.WORKSHOP_UPGRADES = [
     id: 'drillSize',
     max: 25,
     icon: 'drillSize',
-    baseCost: 65,
-    costMult: 1.32,
+    baseCost: 90,
+    costMult: 1.36,
     getValue(lvl) {
       return Math.round((1.0 + lvl * 0.034) * 100) / 100;
     },
@@ -57,8 +57,8 @@ window.WORKSHOP_UPGRADES = [
     id: 'turretDmg',
     max: 999,
     icon: 'turretDmg',
-    baseCost: 55,
-    costMult: 1.31,
+    baseCost: 80,
+    costMult: 1.35,
     getValue(lvl) {
       return Math.round(20 + lvl * 4 + lvl * lvl * 0.08);
     },

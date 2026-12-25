@@ -490,11 +490,12 @@ window.MineGame = {
         flash: 0
       });
       // Сундук із золотом + гарантований рідкісний/епічний перк усередині нори!
+      const lvlGoldMult = Math.pow(1.24, Math.max(0, (params.mineLevel || 1) - 1));
       chests.push({
         id: b,
         x: bx + 30,
         y: by,
-        gold: Math.round(18 + depthFactor * 32 + Math.random() * 8),
+        gold: Math.round((26 + depthFactor * 34 + Math.random() * 10) * lvlGoldMult),
         opened: false,
         burrowId: b,
         grantsPerk: true
@@ -563,9 +564,10 @@ window.MineGame = {
       }
     }
 
-    // Вбудовані золоті та янтарні жили прямо в товщі породи (збалансована щільність і нагороди!)
+    // Вбудовані золоті та янтарні жили прямо в товщі породи (головне джерело золота в шахті!)
     const veins = [];
-    const targetVeinCount = Math.max(16, Math.floor(playRows * 0.24));
+    const veinLvlMult = Math.pow(1.24, Math.max(0, (params.mineLevel || 1) - 1));
+    const targetVeinCount = Math.max(22, Math.floor(playRows * 0.30));
     for (let vi = 0; vi < targetVeinCount * 4 && veins.length < targetVeinCount; vi++) {
       const vr = surfaceOffset + 2 + Math.floor(Math.random() * Math.max(1, playRows - 5));
       const vc = 2 + Math.floor(Math.random() * Math.max(1, playCols - 2));
@@ -579,7 +581,7 @@ window.MineGame = {
       if (subHp[sr0 * subCols + sc0] <= 0) continue;
       let tooClose = false;
       for (let j = 0; j < veins.length; j++) {
-        if (Math.hypot(veins[j].x - vx, veins[j].y - vy) < TILE * 3.4) { tooClose = true; break; }
+        if (Math.hypot(veins[j].x - vx, veins[j].y - vy) < TILE * 3.0) { tooClose = true; break; }
       }
       if (tooClose) continue;
       const depthFactor = Math.max(0, Math.min(1, (vr - surfaceOffset) / Math.max(1, playRows)));
@@ -592,7 +594,7 @@ window.MineGame = {
         type: isAmber ? 'amber' : 'gold',
         hp: vHp,
         maxHp: vHp,
-        gold: Math.round((isAmber ? (12 + depthFactor * 16) : (5 + depthFactor * 10)) * (params.depthScale || 1)),
+        gold: Math.round((isAmber ? (16 + depthFactor * 16) : (8 + depthFactor * 10)) * veinLvlMult),
         rot: Math.random() * Math.PI * 2,
         flash: 0,
         collected: false
@@ -1670,20 +1672,12 @@ window.MineGame = {
         dmg: p.baseTurretDmg * (1.6 + dpwr * 0.5)
       });
     }
-    const blockGold = def ? (def.gold || 0) : 0;
-    if (blockGold > 0) {
-      const earnedGold = Math.max(1, Math.round(blockGold * this.getComboMult() * this.getGoldMult()));
-      st.runGold += earnedGold;
-      if (cell.type >= B_GRAVEL) {
-        this.spawnParticles(wx, wy, '#facc15', 8, 130, 3.6);
-        this.addFloater(wx, wy - 6, window.I18N.t('float.gold', { val: earnedGold }), '#fde047', 12);
-      }
-      // Бур-вампір: тверді породи (гравій і глибше) відновлюють міцність
-      if (p.perks.leech > 0 && cell.type >= B_GRAVEL) {
-        const heal = 4 + Math.round(this.getPerkPower('leech') * 2.5);
-        p.hp = Math.min(p.maxHp, p.hp + heal);
-        this.addFloater(p.x, p.y - 24, `+${heal} HP`, '#4ade80', 12);
-      }
+    // Звичайна порода дає лише досвід (XP) та імпульс; золото добувається ТІЛЬКИ із золотих/янтарних жил, сундуків, порталів і босів!
+    // Бур-вампір: тверді породи (гравій і глибше) відновлюють міцність
+    if (p.perks.leech > 0 && cell.type >= B_GRAVEL) {
+      const heal = 4 + Math.round(this.getPerkPower('leech') * 2.5);
+      p.hp = Math.min(p.maxHp, p.hp + heal);
+      this.addFloater(p.x, p.y - 24, `+${heal} HP`, '#4ade80', 12);
     }
 
     // Видача рідкісного артефакту!
@@ -3093,7 +3087,7 @@ window.MineGame = {
               this.spawnParticles(brw.x, brw.y, '#fb923c', 3, 90, 2.8);
               if (brw.hp <= 0) {
                 brw.alive = false;
-                const reward = Math.round(15 + brw.depthFactor * 25);
+                const reward = Math.round((15 + brw.depthFactor * 25) * Math.pow(1.24, Math.max(0, (st.mineLevel || 1) - 1)));
                 st.runGold += reward;
                 this.gainRunXp(8);
                 this.spawnParticles(brw.x, brw.y, '#a855f7', 20, 180, 5);
@@ -3188,7 +3182,7 @@ window.MineGame = {
             this.spawnParticles(brw.x, brw.y, '#c084fc', 4, 90, 2.8);
             if (brw.hp <= 0) {
               brw.alive = false;
-              const reward = Math.round(15 + brw.depthFactor * 25);
+              const reward = Math.round((15 + brw.depthFactor * 25) * Math.pow(1.24, Math.max(0, (st.mineLevel || 1) - 1)));
               st.runGold += reward;
               this.gainRunXp(8);
               this.spawnParticles(brw.x, brw.y, '#a855f7', 20, 180, 5);
@@ -3332,7 +3326,7 @@ window.MineGame = {
         brw.flash = 0.1;
         if (brw.hp <= 0) {
           brw.alive = false;
-          const reward = Math.round(15 + brw.depthFactor * 25);
+          const reward = Math.round((15 + brw.depthFactor * 25) * Math.pow(1.24, Math.max(0, (st.mineLevel || 1) - 1)));
           st.runGold += reward;
           this.gainRunXp(8);
           this.spawnParticles(brw.x, brw.y, '#a855f7', 22, 190, 5);
@@ -3444,9 +3438,10 @@ window.MineGame = {
         }
         // Бос-жук (Альфа-Копач / Королева) скидає золото і миттєвий рідкісний/епічний перк!
         if (e.boss) {
-          st.runGold += 45;
+          const bossGold = Math.round(50 * Math.pow(1.24, Math.max(0, (st.mineLevel || 1) - 1)));
+          st.runGold += bossGold;
           st.runIngots = (st.runIngots || 0) + 1;
-          this.addFloater(e.x, e.y - 18, window.I18N.t('float.boss_gold', { val: 45 }), '#facc15', 16);
+          this.addFloater(e.x, e.y - 18, window.I18N.t('float.boss_gold', { val: bossGold }), '#facc15', 16);
           this.addFloater(e.x, e.y - 38, window.I18N.t('float.boss_ingot', { val: 1 }), '#fb923c', 16);
           if (this.onPerkPrompt && !this.paused) {
             this.paused = true;
