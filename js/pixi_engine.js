@@ -1024,7 +1024,10 @@
           eh.lineStyle(0);
         }
 
-        // Emissive aura for elemental / kamikaze / boss bugs
+        // Emissive aura + crisp white hit-flash on bullet/drill impact
+        if (e.flash > 0) {
+          this._addLight(e.x, e.y, e.r * 1.9, 0xffffff, Math.min(0.85, e.flash * 7));
+        }
         if (e.type === 'pyro' || e.type === 'kamikaze' || e.burnTimer > 0) {
           this._addLight(e.x, e.y, e.r * 2.4, 0xf97316, e.type === 'kamikaze' ? 0.42 : 0.24);
         } else if (e.type === 'frost' || e.cryoTimer > 0) {

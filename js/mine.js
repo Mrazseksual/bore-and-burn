@@ -115,10 +115,9 @@ window.MineGame = {
 
   beep(freq, dur = 0.07, type = 'triangle', vol = 0.04, slide = 0) {
     if (!window.AppState || !window.AppState.save.soundOn) return;
-    if (window.GameAudio) {
+    if (window.GameAudio && typeof window.GameAudio.playLegacyBeep === 'function') {
       window.GameAudio.setMuted(false);
-      // Route legacy beep calls to procedural audio tones
-      window.GameAudio._playTone(type, freq, slide ? Math.max(30, freq + slide) : freq, dur, Math.min(0.16, vol * 1.6));
+      window.GameAudio.playLegacyBeep(freq, dur, type, vol, slide);
       return;
     }
     if (!this.audioCtx) return;
@@ -987,7 +986,8 @@ window.MineGame = {
   },
 
   addFloater(x, y, text, color = '#ffffff', size = 13) {
-    this.state.floaters.push({ x, y, text, color, size, life: 0.9, maxLife: 0.9, vy: -36 });
+    const vx = (Math.random() - 0.5) * 44;
+    this.state.floaters.push({ x, y, text, color, size, life: 0.78, maxLife: 0.78, vx, vy: -76, gy: 155 });
   },
 
   getComboMult() {
@@ -1182,6 +1182,8 @@ window.MineGame = {
     if (e.hp <= 0) {
       this.addScorchDecal(e.x, e.y, e.r * 1.15, e.fill || '#991b1b', 0.36);
       this.spawnParticles(e.x, e.y, e.fill || '#dc2626', e.heavy ? 12 : 7, e.heavy ? 170 : 130, e.heavy ? 4.4 : 3.4, 'shard');
+      if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.bugKill(e.heavy || e.boss);
+      if (window.GameHaptics) window.GameHaptics.enemyKill(e.heavy || e.boss);
       if (e.boss) {
         this.triggerShockwave(e.x, e.y, 1.1);
         this.triggerImpact(10, 0.028, 0.7);
@@ -3377,7 +3379,9 @@ window.MineGame = {
     }
     for (let i = st.floaters.length - 1; i >= 0; i--) {
       const fl = st.floaters[i];
+      if (fl.vx) fl.x += fl.vx * dt;
       fl.y += fl.vy * dt;
+      if (fl.gy) fl.vy += fl.gy * dt;
       fl.life -= dt;
       if (fl.life <= 0) st.floaters.splice(i, 1);
     }
