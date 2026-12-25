@@ -7,14 +7,16 @@ const TILE = 48;
 const B_EMPTY = 0;
 const B_SAND = 1;   // Пісок (10 HP)
 const B_CLAY = 2;   // Глина (20 HP)
-const B_GRAVEL = 3; // Гравій (50 HP — стартовий 3-й шар, камінь буде ще глибше далі)
+const B_GRAVEL = 3; // Гравій (50 HP, +5 зол.)
+const B_ROCK = 4;   // Камінь (100 HP, +10 зол. — глибокий шар з 2-го рівня!)
 const B_STONE = B_GRAVEL; // зворотна сумісність посилань у генераторі
 const B_WALL = 9;   // Незруйновні стіни шахти
 
 const BLOCK_DEFS = {
-  [B_SAND]:   { key: 'block.sand',   asset: 'blocks.sand',   hp: 10, fill: '#d6a15c', shade: '#b5803d', hi: '#eab975', chip: '#d8b47c', xp: 1, gold: 1 },
-  [B_CLAY]:   { key: 'block.clay',   asset: 'blocks.clay',   hp: 20, fill: '#9e583c', shade: '#7c3f28', hi: '#b86e50', chip: '#a86b4c', xp: 2, gold: 2 },
-  [B_GRAVEL]: { key: 'block.gravel', asset: 'blocks.gravel', hp: 50, fill: '#7c766e', shade: '#59544e', hi: '#9c968d', chip: '#918b82', xp: 4, gold: 5 }
+  [B_SAND]:   { key: 'block.sand',   asset: 'blocks.sand',   hp: 10,  fill: '#d6a15c', shade: '#b5803d', hi: '#eab975', chip: '#d8b47c', xp: 1, gold: 1 },
+  [B_CLAY]:   { key: 'block.clay',   asset: 'blocks.clay',   hp: 20,  fill: '#9e583c', shade: '#7c3f28', hi: '#b86e50', chip: '#a86b4c', xp: 2, gold: 2 },
+  [B_GRAVEL]: { key: 'block.gravel', asset: 'blocks.gravel', hp: 50,  fill: '#7c766e', shade: '#59544e', hi: '#9c968d', chip: '#918b82', xp: 4, gold: 5 },
+  [B_ROCK]:   { key: 'block.stone',  asset: 'blocks.stone',  hp: 100, fill: '#475569', shade: '#334155', hi: '#64748b', chip: '#94a3b8', xp: 6, gold: 10 }
 };
 
 // 8 типів підземних жуків + адаптивні контр-типи + Копач і Камікадзе
@@ -259,11 +261,14 @@ window.MineGame = {
           else if (ratio > 0.58 && rnd > 0.90) bType = B_STONE;
           else bType = B_CLAY;
         } else if (ratio < 0.74) {
-          // Перехід до каменю на глибині ~100..112 блоків
-          bType = rnd < (ratio - 0.67) / 0.07 ? B_STONE : B_CLAY;
+          // Перехід до гравію (або каменю на 2+ рівні)
+          bType = rnd < (ratio - 0.67) / 0.07 ? B_GRAVEL : B_CLAY;
+        } else if (params.level >= 2 && ratio >= 0.78) {
+          // З 2-го рівня (200м+): суцільний шар КАМЕНЮ (100 ХП, +10 золота)!
+          bType = rnd < 0.14 ? B_GRAVEL : B_ROCK;
         } else {
-          // Глибина 112..150+ блоків — масивний шар Каменю (50 ХП)!
-          bType = rnd < 0.06 ? B_CLAY : B_STONE;
+          // 1-й рівень: гравій (50 ХП) + рідкісні кам'яні валуни на самому дні
+          bType = (ratio > 0.88 && rnd < 0.22) ? B_ROCK : (rnd < 0.06 ? B_CLAY : B_GRAVEL);
         }
 
         const def = BLOCK_DEFS[bType];
@@ -473,7 +478,10 @@ window.MineGame = {
       distMap: null,
       shake: 0,
 
-      player: {
+      player: (() => {
+        const rigClass = window.getSelectedRigClass ? window.getSelectedRigClass(save) : { id: 'standard', drillCount: 1, weapon: 'turret', hpMult: 1, speedMult: 1, fireBonus: 1 };
+        const baseMaxHp = Math.round((100 + (window.getSkinTierInfo(save).tier - 1) * 25) * (rigClass.hpMult || 1));
+        return {
         x: startX,
         y: startY,
         vx: 0,
@@ -481,11 +489,15 @@ window.MineGame = {
         angle: Math.PI / 2,
         turretAngle: -Math.PI / 2,
         radius: 17,
+        rigId: rigClass.id,
+        drillCount: rigClass.drillCount || 1,
+        weapon: rigClass.weapon || 'turret',
+        fireBonus: rigClass.fireBonus || 1,
         skinTier: window.getSkinTierInfo(save).tier,
-        hp: 100 + (window.getSkinTierInfo(save).tier - 1) * 25,
-        maxHp: 100 + (window.getSkinTierInfo(save).tier - 1) * 25,
+        hp: baseMaxHp,
+        maxHp: baseMaxHp,
         baseDrillDps,
-        moveSpeedPx,
+        moveSpeedPx: moveSpeedPx * (rigClass.speedMult || 1),
         sizeScale,
         baseTurretDmg,
         totalLvl,
@@ -539,7 +551,8 @@ window.MineGame = {
         // Модульний рендер (js/rig.js)
         muzzleFlash: 0, // 0..1 спалах дула після пострілу
         heat: 0         // 0..1 перегрів бура від безперервного буріння
-      },
+        };
+      })(),
 
       runGold: 0,
       runArtifacts: [], // масив id знайдених у цьому рейді артефактів
@@ -1621,16 +1634,18 @@ window.MineGame = {
             this.spawnParticles(probeX, probeY, def ? def.chip : '#fff', 1, 75, 2.6);
           }
 
-          if (p.sizeScale >= 1.25) {
-            const perpX = -Math.sin(p.angle) * 14 * p.sizeScale;
-            const perpY = Math.cos(p.angle) * 14 * p.sizeScale;
-            for (const sgn of [-1, 1]) {
+          if (p.drillCount >= 2 || p.sizeScale >= 1.25) {
+            const perpX = -Math.sin(p.angle) * (p.drillCount >= 2 ? TILE * 0.82 : 14 * p.sizeScale);
+            const perpY = Math.cos(p.angle) * (p.drillCount >= 2 ? TILE * 0.82 : 14 * p.sizeScale);
+            const sideDpsMult = p.drillCount >= 2 ? 0.90 : 0.45;
+            const signs = p.drillCount >= 2 ? [1] : [-1, 1];
+            for (const sgn of signs) {
               const sr = Math.floor((probeY + perpY * sgn) / TILE);
               const sc = Math.floor((probeX + perpX * sgn) / TILE);
               if ((sr !== tr || sc !== tc) && st.grid[sr] && st.grid[sr][sc]) {
                 const sideCell = st.grid[sr][sc];
                 if (sideCell.type !== B_EMPTY && sideCell.type !== B_WALL) {
-                  sideCell.hp -= dps * 0.45 * dt;
+                  sideCell.hp -= dps * sideDpsMult * dt;
                   if (sideCell.hp <= 0) this.onBlockBroken(sr, sc, sideCell);
                 }
               }
@@ -2206,7 +2221,35 @@ window.MineGame = {
     }
 
     p.muzzleFlash = Math.max(0, p.muzzleFlash - dt * 14);
-    if (fireAngle !== null && p.fireCd <= 0) {
+    if (p.weapon === 'flamethrower') {
+      // Машина «Вогнеметник»: замість звичайної турелі — постійний ближній вогнемет навколо/поруч із собою!
+      if (p.fireCd <= 0) {
+        const rapidMult = 1 + p.perks.rapid * 0.30;
+        p.fireCd = 0.22 / (rapidMult * this.getBerserkMult());
+        const range = 128;
+        let hitAny = false;
+        for (const e of st.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - p.x, e.y - p.y) <= range + e.r) {
+            this.damageEnemy(e, p.baseTurretDmg * 0.62 * (p.fireBonus || 1), {
+              isFire: true,
+              burn: 3.0,
+              burnDps: 14 * (p.fireBonus || 1),
+              cryo: p.perks.cryo > 0
+            });
+            hitAny = true;
+          }
+        }
+        if (hitAny) {
+          p.muzzleFlash = 1;
+          for (let k = 0; k < 6; k++) {
+            const a = (fireAngle !== null ? fireAngle : p.turretAngle) + (Math.random() - 0.5) * 1.5;
+            this.spawnParticles(p.x + Math.cos(a) * 28, p.y + Math.sin(a) * 28, k % 2 === 0 ? '#fb923c' : '#fde047', 1, 180, 5);
+          }
+          this.beep(190, 0.05, 'sawtooth', 0.02, -50);
+        }
+      }
+    } else if (fireAngle !== null && p.fireCd <= 0) {
       const rapidMult = 1 + p.perks.rapid * 0.30;
       p.fireCd = 0.34 / (rapidMult * this.getBerserkMult());
       p.muzzleFlash = 1;

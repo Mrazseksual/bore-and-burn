@@ -93,6 +93,18 @@ window.LOCALES = {
     'evo.bonus': 'Бонус корпусу Mk.{tier}: +25 до міцності (ХП)',
     'evo.confirm': 'Прийняти модернізацію!',
 
+    // Класи машин бура
+    'rig.section_title': 'Машина бура',
+    'rig.standard.name': 'Стандартний прохідник',
+    'rig.standard.desc': '1 бур + авто-турель. Збалансована швидкість і маневреність.',
+    'rig.twin.name': 'Двошнековий (Twin-Bore)',
+    'rig.twin.desc': '2 бури одночасно (риє 2 блоки завширшки!), +20% ХП, −8% швидкості.',
+    'rig.pyro.name': 'Вогнеметник (Pyro-Rig)',
+    'rig.pyro.desc': 'Замість турелі — постійний ближній вогнемет, що підпалює все поруч (+15% вогню).',
+    'rig.equipped': 'Обрано ✓',
+    'rig.select': 'Обрати',
+    'rig.unlock': 'Купити ({cost} 🪙)',
+
     // 4 постійні покращення в Майстерні
     'upg.drillDmg.name': 'Потужність бура',
     'upg.drillDmg.stat': '{val} ХП/сек',
@@ -326,6 +338,18 @@ window.LOCALES = {
     'evo.after': 'After',
     'evo.bonus': 'Mk.{tier} Hull Bonus: +25 Max Hull HP',
     'evo.confirm': 'Equip New Hull!',
+
+    // Drill rig classes
+    'rig.section_title': 'Drill Rig Class',
+    'rig.standard.name': 'Standard Bore',
+    'rig.standard.desc': '1 drill + auto-turret. Balanced speed and handling.',
+    'rig.twin.name': 'Twin-Bore',
+    'rig.twin.desc': '2 parallel drills (mines 2 blocks wide!), +20% Hull HP, −8% speed.',
+    'rig.pyro.name': 'Pyro-Rig',
+    'rig.pyro.desc': 'Replaces bullet turret with a close-range flamethrower (+15% fire dmg).',
+    'rig.equipped': 'Active ✓',
+    'rig.select': 'Equip',
+    'rig.unlock': 'Unlock ({cost} 🪙)',
 
     // 4 Workshop Upgrades
     'upg.drillDmg.name': 'Drill Damage',

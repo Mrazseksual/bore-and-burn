@@ -159,8 +159,9 @@ window.AppUI = {
       save.justUnlockedTown = true;
     }
 
+    save.gold += result.goldEarned || 0;
     if (result.won) {
-      save.gold += result.goldEarned;
+      save.mineLevel = (save.mineLevel || 1) + 1;
     }
     if (result.artifactsFound.length > 0) {
       save.artifacts.push(...result.artifactsFound);
@@ -172,6 +173,26 @@ window.AppUI = {
     window.writeSave(save);
     window.AppState.lastResult = { ...result, newlyUnlocked: wasLocked };
     window.AppState.modal = 'result';
+    this.render();
+  },
+
+  selectOrBuyRig(rigId) {
+    const save = window.AppState.save;
+    const rig = (window.RIG_CLASSES || []).find(r => r.id === rigId);
+    if (!rig) return;
+    if (!Array.isArray(save.unlockedRigs)) save.unlockedRigs = ['standard'];
+    if (save.unlockedRigs.includes(rigId)) {
+      save.selectedRig = rigId;
+      window.writeSave(save);
+      this.render();
+      return;
+    }
+    if (save.gold < rig.cost) return;
+    save.gold -= rig.cost;
+    save.unlockedRigs.push(rigId);
+    save.selectedRig = rigId;
+    window.writeSave(save);
+    this.showToast(`🚜 ${window.I18N.t(`rig.${rigId}.name`)}`);
     this.render();
   },
 
@@ -1034,6 +1055,39 @@ window.AppUI = {
             </div>
 
             <div class="space-y-2 overflow-y-auto flex-1 pr-1">
+              <div class="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-2">
+                <div class="text-xs font-extrabold uppercase tracking-wider text-amber-300">🚜 ${t('rig.section_title')}</div>
+                <div class="grid grid-cols-1 gap-1.5">
+                  ${(window.RIG_CLASSES || []).map(r => {
+                    const unlocked = (save.unlockedRigs || ['standard']).includes(r.id);
+                    const equipped = (save.selectedRig || 'standard') === r.id;
+                    const canBuy = !unlocked && save.gold >= r.cost;
+                    return `
+                      <div class="flex items-center justify-between gap-2 p-2 rounded-lg border ${equipped ? 'bg-amber-500/15 border-amber-400/70' : 'bg-stone-900/90 border-stone-800'}">
+                        <div class="min-w-0">
+                          <div class="text-xs font-extrabold text-stone-100">${r.icon} ${t(`rig.${r.id}.name`)}</div>
+                          <div class="text-[11px] text-stone-400 leading-tight">${t(`rig.${r.id}.desc`)}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onclick="AppUI.selectOrBuyRig('${r.id}')"
+                          ${!unlocked && !canBuy ? 'disabled' : ''}
+                          class="shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold transition ${
+                            equipped
+                              ? 'bg-emerald-600/30 border border-emerald-400/60 text-emerald-200 cursor-default'
+                              : unlocked
+                                ? 'bg-stone-800 border border-amber-400/50 text-amber-200 hover:bg-amber-500/20 cursor-pointer'
+                                : canBuy
+                                  ? 'bg-amber-500 text-stone-950 hover:bg-amber-400 cursor-pointer'
+                                  : 'bg-stone-800 text-stone-500 border border-stone-700 cursor-not-allowed'
+                          }">
+                          ${equipped ? t('rig.equipped') : unlocked ? t('rig.select') : t('rig.unlock', { cost: r.cost })}
+                        </button>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
               ${upgHTML}
             </div>
 

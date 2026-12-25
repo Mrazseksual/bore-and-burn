@@ -66,10 +66,25 @@ window.WORKSHOP_UPGRADES = [
   }
 ];
 
+// Класи машин-бурів (фундамент під унікальні машини в Ангарі/Майстерні)
+window.RIG_CLASSES = [
+  { id: 'standard', icon: '🚜', cost: 0,   drillCount: 1, weapon: 'turret',       hpMult: 1.0, speedMult: 1.0,  fireBonus: 1.0 },
+  { id: 'twin',     icon: '⚒️', cost: 350, drillCount: 2, weapon: 'turret',       hpMult: 1.2, speedMult: 0.92, fireBonus: 1.0 },
+  { id: 'pyro',     icon: '🔥', cost: 500, drillCount: 1, weapon: 'flamethrower', hpMult: 1.1, speedMult: 1.04, fireBonus: 1.15 }
+];
+
+window.getSelectedRigClass = function getSelectedRigClass(save) {
+  const id = (save && save.selectedRig) || 'standard';
+  return window.RIG_CLASSES.find(r => r.id === id) || window.RIG_CLASSES[0];
+};
+
 window.createDefaultSave = function createDefaultSave() {
   return {
     hasStarted: false,
     runsCompleted: 0,
+    mineLevel: 1,
+    selectedRig: 'standard',
+    unlockedRigs: ['standard'],
     townUnlocked: false,
     justUnlockedTown: false,
     soundOn: true,
@@ -94,6 +109,9 @@ window.loadSave = function loadSave() {
     return {
       ...def,
       ...parsed,
+      mineLevel: Math.max(1, parsed.mineLevel || 1),
+      selectedRig: parsed.selectedRig || 'standard',
+      unlockedRigs: Array.isArray(parsed.unlockedRigs) && parsed.unlockedRigs.length ? parsed.unlockedRigs : ['standard'],
       upgrades: { ...def.upgrades, ...(parsed.upgrades || {}) },
       artifacts: Array.isArray(parsed.artifacts) ? parsed.artifacts : []
     };
@@ -152,11 +170,12 @@ window.getUpgradeCost = function getUpgradeCost(upgDef, currentLvl) {
 };
 
 window.getMineParams = function getMineParams(save) {
-  const totalUpgrades = window.getTotalDrillLevel(save);
+  const level = Math.max(1, (save && save.mineLevel) || 1);
   const cols = 25;
-  const rows = 150 + Math.floor(totalUpgrades / 4) * 15;
-  const surviveSec = 300 + Math.floor(totalUpgrades / 5) * 15;
-  return { cols, rows, surviveSec };
+  // Формула прогресії рівнів: строго +50м глибини і +30с часу за кожен рівень (стеля 8:00)
+  const rows = 150 + (level - 1) * 50;
+  const surviveSec = Math.min(480, 300 + (level - 1) * 30);
+  return { level, cols, rows, surviveSec };
 };
 
 window.formatTimeMMSS = function formatTimeMMSS(sec) {
