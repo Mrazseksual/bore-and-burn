@@ -803,11 +803,11 @@ window.AppUI = {
     const bgUrl = window.ASSET_PATHS.ui.townBg;
     const bPaths = window.ASSET_PATHS.buildings;
 
-    // 6 точних майданчиків на панорамній карті бази (відсоткові координати під town_bg.jpg 1920×824)
+    // 8 будівель на новій великій карті бази (13 майданчиків, 5 вільних у запасі на майбутнє)
     const buildings = [
       {
         id: 'mine',
-        x: 66.5, y: 31, w: 22,
+        x: 66.0, y: 19.0, w: 14.8,
         sprite: bPaths.mine,
         title: t('building.mine.name'),
         sub: `LV.${mineParams.level} · ${mineParams.displayDepth || mineParams.rows}m · ${window.formatTimeMMSS(mineParams.surviveSec)}`,
@@ -817,7 +817,7 @@ window.AppUI = {
       },
       {
         id: 'workshop',
-        x: 37, y: 35, w: 20,
+        x: 59.0, y: 37.5, w: 14.2,
         sprite: save.townUnlocked ? bPaths.workshop : bPaths.ruins,
         title: t('building.workshop.name'),
         sub: `Mk.${skin.tier} · ${totalLvl}`,
@@ -825,8 +825,17 @@ window.AppUI = {
         unlocked: save.townUnlocked
       },
       {
+        id: 'hangar',
+        x: 48.5, y: 48.5, w: 14.5,
+        sprite: save.townUnlocked ? bPaths.hangar : bPaths.ruins,
+        title: t('building.hangar.name'),
+        sub: save.townUnlocked ? t(`rig.${save.selectedRig || 'standard'}.name`) : t('building.locked'),
+        unlocked: save.townUnlocked,
+        highlight: save.townUnlocked && (save.ingots || 0) >= 3 && (save.unlockedRigs || ['standard']).length < (window.RIG_CLASSES || []).length
+      },
+      {
         id: 'merchant',
-        x: 42.5, y: 74, w: 19,
+        x: 41.5, y: 68.0, w: 14.0,
         sprite: save.townUnlocked ? bPaths.merchant : bPaths.ruins,
         title: t('building.merchant.name'),
         sub: save.townUnlocked ? t('building.merchant.badge', { n: save.artifacts.length }) : t('building.locked'),
@@ -836,7 +845,7 @@ window.AppUI = {
       },
       {
         id: 'smelter',
-        x: 19, y: 55, w: 19,
+        x: 30.8, y: 53.5, w: 14.2,
         sprite: save.townUnlocked ? bPaths.smelter : bPaths.ruins,
         title: t('building.smelter.name'),
         subId: 'townSmelterSub',
@@ -855,7 +864,7 @@ window.AppUI = {
       },
       {
         id: 'lab',
-        x: 57, y: 57, w: 18,
+        x: 37.5, y: 16.5, w: 13.8,
         sprite: save.townUnlocked ? bPaths.lab : bPaths.ruins,
         title: t('building.lab.name'),
         sub: t('building.coming_soon'),
@@ -863,13 +872,22 @@ window.AppUI = {
         comingSoon: true
       },
       {
-        id: 'hangar',
-        x: 84, y: 56, w: 18,
-        sprite: save.townUnlocked ? (bPaths.hangar || bPaths.ruins) : bPaths.ruins,
-        title: t('building.hangar.name'),
-        sub: save.townUnlocked ? t(`rig.${save.selectedRig || 'standard'}.name`) : t('building.locked'),
-        unlocked: save.townUnlocked,
-        highlight: save.townUnlocked && (save.ingots || 0) >= 3 && (save.unlockedRigs || ['standard']).length < (window.RIG_CLASSES || []).length
+        id: 'radar',
+        x: 82.0, y: 34.5, w: 10.6,
+        sprite: save.townUnlocked ? bPaths.radar : bPaths.ruins,
+        title: t('building.radar.name'),
+        sub: t('building.coming_soon'),
+        unlocked: false,
+        comingSoon: true
+      },
+      {
+        id: 'automine',
+        x: 74.5, y: 62.0, w: 14.4,
+        sprite: save.townUnlocked ? bPaths.automine : bPaths.ruins,
+        title: t('building.automine.name'),
+        sub: t('building.coming_soon'),
+        unlocked: false,
+        comingSoon: true
       }
     ];
 
@@ -882,7 +900,7 @@ window.AppUI = {
           type="button"
           data-building-id="${b.id}"
           data-clickable="${clickable ? '1' : '0'}"
-          style="left:${b.x}%; top:${b.y}%; width:${b.w}%; transform:translate(-50%,-58%);"
+          style="left:${b.x}%; top:${b.y}%; width:${b.w}%; transform:translate(-50%,-62%);"
           class="town-building-btn absolute flex flex-col items-center group transition-transform duration-150 select-none ${clickable ? 'cursor-pointer' : 'cursor-default'} ${dimClass}">
           <img
             src="${b.sprite}"
@@ -930,7 +948,7 @@ window.AppUI = {
 
         <!-- Вільна панорамна карта-база (свайп/перетягування в усі боки як у Clash of Clans) -->
         <div id="townViewport" class="relative flex-1 w-full overflow-hidden bg-stone-950 cursor-grab active:cursor-grabbing touch-none">
-          <div id="townWorld" class="relative origin-top-left will-change-transform" style="width:1580px; height:680px;">
+          <div id="townWorld" class="relative origin-top-left will-change-transform" style="width:2350px; height:1008px;">
             <img
               src="${bgUrl}"
               alt="${t('town.title')}"
@@ -950,10 +968,10 @@ window.AppUI = {
 
     const vw = vp.clientWidth || window.innerWidth;
     const vh = vp.clientHeight || (window.innerHeight - 52);
-    // Масштабуємо світ так, щоб по висоті він завжди перекривав екран без чорних смуг
-    const baseW = 1580;
-    const baseH = 680;
-    const scale = Math.max(vh / baseH, Math.min(1.15, (vw * 1.45) / baseW));
+    // Масштабуємо велику карту так, щоб будівлі залишались великими і можна було вільно свайпати в усі боки
+    const baseW = 2350;
+    const baseH = 1008;
+    const scale = Math.max(vh / baseH, Math.min(1.18, Math.max(0.86, (vw * 1.9) / baseW)));
     const worldW = Math.round(baseW * scale);
     const worldH = Math.round(baseH * scale);
     world.style.width = `${worldW}px`;
@@ -969,9 +987,9 @@ window.AppUI = {
     };
 
     if (!window.AppState.townCam) {
-      // Стартуємо з фокусом на центр-право (Шахта + Майстерня + Торговець одразу на екрані!)
+      // Стартуємо з фокусом на центр бази (Шахта, Майстерня, Ангар, Плавильня одразу перед очима)
       const initX = -(worldW * 0.54 - vw / 2);
-      const initY = -(worldH * 0.48 - vh / 2);
+      const initY = -(worldH * 0.42 - vh / 2);
       window.AppState.townCam = clamp(initX, initY);
     } else {
       window.AppState.townCam = clamp(window.AppState.townCam.x, window.AppState.townCam.y);

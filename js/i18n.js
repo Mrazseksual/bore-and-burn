@@ -274,6 +274,8 @@ window.LOCALES = {
 
     // Плавильня та Ангар (Злитки)
     'building.hangar.name': 'Ангар',
+    'building.radar.name': 'Радарна вишка',
+    'building.automine.name': 'Автошахта',
     'smelter.title': 'Плавильня сплавів',
     'smelter.subtitle': '{cost} G -> 1 злиток за 5 хв реального часу (до 3 тиглів).',
     'smelter.boss_tip': 'Злитки також падають прямо з босів у шахті (+1 за кожного боса).',
@@ -578,6 +580,8 @@ window.LOCALES = {
 
     // Smelter & Hangar (Ingots)
     'building.hangar.name': 'Hangar',
+    'building.radar.name': 'Radar Tower',
+    'building.automine.name': 'Auto-Mine',
     'smelter.title': 'Alloy Smelter',
     'smelter.subtitle': '{cost} G -> 1 Ingot in 5 min real time (up to 3 crucibles).',
     'smelter.boss_tip': 'Boss bugs in the mine also drop +1 Alloy Ingot directly.',

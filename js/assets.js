@@ -24,6 +24,9 @@ window.ASSET_PATHS = {
     smelterLocked: 'assets/town/ruins.png',
     lab: 'assets/town/lab.png',
     labLocked: 'assets/town/ruins.png',
+    hangar: 'assets/town/hangar.png',
+    radar: 'assets/town/radar.png',
+    automine: 'assets/town/automine.png',
     ruins: 'assets/town/ruins.png'
   },
   blocks: {
