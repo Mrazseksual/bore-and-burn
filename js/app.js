@@ -806,8 +806,17 @@ window.AppUI = {
     // 8 будівель на новій великій карті бази (13 майданчиків, 5 вільних у запасі на майбутнє)
     const buildings = [
       {
+        id: 'lab',
+        x: 37.5, y: 16.5, w: 11.4,
+        sprite: save.townUnlocked ? bPaths.lab : bPaths.ruins,
+        title: t('building.lab.name'),
+        sub: t('building.coming_soon'),
+        unlocked: false,
+        comingSoon: true
+      },
+      {
         id: 'mine',
-        x: 66.0, y: 19.0, w: 14.8,
+        x: 66.0, y: 19.0, w: 11.8,
         sprite: bPaths.mine,
         title: t('building.mine.name'),
         sub: `LV.${mineParams.level} · ${mineParams.displayDepth || mineParams.rows}m · ${window.formatTimeMMSS(mineParams.surviveSec)}`,
@@ -816,8 +825,17 @@ window.AppUI = {
         highlight: true
       },
       {
+        id: 'radar',
+        x: 82.0, y: 34.5, w: 8.6,
+        sprite: save.townUnlocked ? bPaths.radar : bPaths.ruins,
+        title: t('building.radar.name'),
+        sub: t('building.coming_soon'),
+        unlocked: false,
+        comingSoon: true
+      },
+      {
         id: 'workshop',
-        x: 59.0, y: 37.5, w: 14.2,
+        x: 59.0, y: 37.5, w: 11.8,
         sprite: save.townUnlocked ? bPaths.workshop : bPaths.ruins,
         title: t('building.workshop.name'),
         sub: `Mk.${skin.tier} · ${totalLvl}`,
@@ -826,7 +844,7 @@ window.AppUI = {
       },
       {
         id: 'hangar',
-        x: 48.5, y: 48.5, w: 14.5,
+        x: 48.5, y: 48.5, w: 12.2,
         sprite: save.townUnlocked ? bPaths.hangar : bPaths.ruins,
         title: t('building.hangar.name'),
         sub: save.townUnlocked ? t(`rig.${save.selectedRig || 'standard'}.name`) : t('building.locked'),
@@ -834,18 +852,8 @@ window.AppUI = {
         highlight: save.townUnlocked && (save.ingots || 0) >= 3 && (save.unlockedRigs || ['standard']).length < (window.RIG_CLASSES || []).length
       },
       {
-        id: 'merchant',
-        x: 41.5, y: 68.0, w: 14.0,
-        sprite: save.townUnlocked ? bPaths.merchant : bPaths.ruins,
-        title: t('building.merchant.name'),
-        sub: save.townUnlocked ? t('building.merchant.badge', { n: save.artifacts.length }) : t('building.locked'),
-        badge: save.townUnlocked && save.artifacts.length > 0 ? `+${save.artifacts.length}` : null,
-        unlocked: save.townUnlocked,
-        highlight: save.townUnlocked && save.artifacts.length > 0
-      },
-      {
         id: 'smelter',
-        x: 30.8, y: 53.5, w: 14.2,
+        x: 30.8, y: 53.5, w: 11.6,
         sprite: save.townUnlocked ? bPaths.smelter : bPaths.ruins,
         title: t('building.smelter.name'),
         subId: 'townSmelterSub',
@@ -863,53 +871,45 @@ window.AppUI = {
         highlight: save.townUnlocked && window.getSmelterStatus(save).readyCount > 0
       },
       {
-        id: 'lab',
-        x: 37.5, y: 16.5, w: 13.8,
-        sprite: save.townUnlocked ? bPaths.lab : bPaths.ruins,
-        title: t('building.lab.name'),
-        sub: t('building.coming_soon'),
-        unlocked: false,
-        comingSoon: true
-      },
-      {
-        id: 'radar',
-        x: 82.0, y: 34.5, w: 10.6,
-        sprite: save.townUnlocked ? bPaths.radar : bPaths.ruins,
-        title: t('building.radar.name'),
-        sub: t('building.coming_soon'),
-        unlocked: false,
-        comingSoon: true
-      },
-      {
         id: 'automine',
-        x: 74.5, y: 62.0, w: 14.4,
+        x: 74.5, y: 62.0, w: 11.8,
         sprite: save.townUnlocked ? bPaths.automine : bPaths.ruins,
         title: t('building.automine.name'),
         sub: t('building.coming_soon'),
         unlocked: false,
         comingSoon: true
+      },
+      {
+        id: 'merchant',
+        x: 41.5, y: 68.0, w: 11.6,
+        sprite: save.townUnlocked ? bPaths.merchant : bPaths.ruins,
+        title: t('building.merchant.name'),
+        sub: save.townUnlocked ? t('building.merchant.badge', { n: save.artifacts.length }) : t('building.locked'),
+        badge: save.townUnlocked && save.artifacts.length > 0 ? `+${save.artifacts.length}` : null,
+        unlocked: save.townUnlocked,
+        highlight: save.townUnlocked && save.artifacts.length > 0
       }
-    ];
+    ].sort((a, b) => a.y - b.y);
 
     const nodesHTML = buildings.map(b => {
       const clickable = b.unlocked;
-      const dimClass = !b.unlocked ? 'opacity-75 grayscale-[35%]' : 'hover:scale-105 active:scale-95';
-      const glowClass = b.highlight ? 'drop-shadow-[0_0_18px_rgba(251,191,36,0.55)]' : 'drop-shadow-[0_10px_14px_rgba(0,0,0,0.85)]';
+      const dimClass = !b.unlocked ? 'opacity-85' : 'hover:scale-105 active:scale-95';
+      const glowClass = b.highlight ? 'drop-shadow-[0_0_16px_rgba(251,191,36,0.55)]' : 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.8)]';
       return `
         <button
           type="button"
           data-building-id="${b.id}"
           data-clickable="${clickable ? '1' : '0'}"
-          style="left:${b.x}%; top:${b.y}%; width:${b.w}%; transform:translate(-50%,-62%);"
+          style="left:${b.x}%; top:${b.y}%; width:${b.w}%; z-index:${Math.round(b.y)}; transform:translate(-50%,-62%);"
           class="town-building-btn absolute flex flex-col items-center group transition-transform duration-150 select-none ${clickable ? 'cursor-pointer' : 'cursor-default'} ${dimClass}">
           <img
             src="${b.sprite}"
             alt="${b.title}"
             draggable="false"
             class="w-full h-auto pointer-events-none ${glowClass}" />
-          <div class="-mt-2 px-2.5 py-1 rounded bg-stone-950/92 border ${b.highlight ? 'border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.4)]' : 'border-stone-600/80'} text-center pointer-events-none whitespace-nowrap">
-            <div class="text-[11px] sm:text-xs font-black uppercase tracking-wider ${b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-400')}">${b.title}</div>
-            ${b.sub ? `<div ${b.subId ? `id="${b.subId}"` : ''} class="text-[10px] font-mono ${b.highlight ? 'text-amber-200/90' : 'text-stone-400'} leading-tight">${b.sub}</div>` : ''}
+          <div class="-mt-1.5 px-2.5 py-1 rounded-md bg-stone-950/95 border ${b.highlight ? 'border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.45)]' : 'border-stone-500/80 shadow-lg'} text-center pointer-events-none whitespace-nowrap">
+            <div class="text-[11px] sm:text-xs font-black uppercase tracking-wider ${b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-300')}">${b.title}</div>
+            ${b.sub ? `<div ${b.subId ? `id="${b.subId}"` : ''} class="text-[10px] font-mono ${b.highlight ? 'text-amber-200' : 'text-stone-300/90'} leading-tight">${b.sub}</div>` : ''}
           </div>
         </button>
       `;
@@ -918,7 +918,7 @@ window.AppUI = {
     return `
       <div class="relative w-full h-full flex flex-col bg-stone-950 overflow-hidden select-none">
         <!-- Компактний верхній індустріальний HUD -->
-        <header class="z-20 bg-stone-950/92 backdrop-blur border-b border-amber-500/30 px-3 py-2 flex items-center justify-between gap-2 shadow-lg">
+        <header class="z-20 bg-stone-950/95 backdrop-blur border-b border-amber-500/30 px-3 py-2 flex items-center justify-between gap-2 shadow-lg">
           <div class="flex items-center gap-2 min-w-0">
             <button
               type="button"
