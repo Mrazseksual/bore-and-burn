@@ -19,16 +19,33 @@ window.PERK_DEFS = [
   { id: 'sonic',    icon: '🔊', maxLvl: 5 },
   { id: 'flamethrower', icon: '🧯', maxLvl: 5 },
   { id: 'mines',    icon: '💣', maxLvl: 5 },
-  { id: 'magnet',   icon: '🧲', maxLvl: 5 },
-  { id: 'overload', icon: '☄️', maxLvl: 5 }
+  { id: 'magnet',       icon: '🧲', maxLvl: 5 },
+  { id: 'overload',     icon: '☄️', maxLvl: 5 },
+  { id: 'sentry',       icon: '🗼', maxLvl: 5 },
+  { id: 'tesla_pylon',  icon: '🔋', maxLvl: 5 },
+  { id: 'gravity',      icon: '🌀', maxLvl: 5 },
+  { id: 'boomerang',    icon: '🪃', maxLvl: 5 },
+  { id: 'laser',        icon: '🔦', maxLvl: 5 },
+  { id: 'missiles',     icon: '🚀', maxLvl: 5 },
+  { id: 'dynamite',     icon: '🧨', maxLvl: 5 },
+  { id: 'phase_dash',   icon: '💨', maxLvl: 5 },
+  { id: 'aegis',        icon: '🛡️', maxLvl: 5 },
+  { id: 'greed_engine', icon: '💰', maxLvl: 5 },
+  { id: 'gold_armor',   icon: '👑', maxLvl: 5 },
+  { id: 'berserk',      icon: '💢', maxLvl: 5 }
 ];
 
 window.SYNERGY_DEFS = [
-  { id: 'frost_shatter', pair: ['ricochet', 'cryo'] },
-  { id: 'hell_tunnel',   pair: ['magma', 'collapse'] },
-  { id: 'storm_core',    pair: ['arc', 'overheat'] },
-  { id: 'living_forge',  pair: ['shrapnel', 'sonic'] },
-  { id: 'blood_saw',     pair: ['drone', 'leech'] }
+  { id: 'frost_shatter',   pair: ['ricochet', 'cryo'] },
+  { id: 'hell_tunnel',     pair: ['magma', 'collapse'] },
+  { id: 'storm_core',      pair: ['arc', 'overheat'] },
+  { id: 'living_forge',    pair: ['shrapnel', 'sonic'] },
+  { id: 'blood_saw',       pair: ['drone', 'leech'] },
+  { id: 'fortress_line',   pair: ['sentry', 'tesla_pylon'] },
+  { id: 'void_shredder',   pair: ['gravity', 'boomerang'] },
+  { id: 'rail_barrage',    pair: ['laser', 'missiles'] },
+  { id: 'demolition_king', pair: ['dynamite', 'mines'] },
+  { id: 'midas_fury',      pair: ['greed_engine', 'gold_armor'] }
 ];
 
 window.getActiveSynergies = function(perks) {
@@ -70,7 +87,19 @@ window.rollPerkChoices = function(currentPerks, count = 3, opts = {}) {
   const copy = [...src];
   const picks = [];
   for (let i = 0; i < count && copy.length > 0; i++) {
-    const idx = Math.floor(Math.random() * copy.length);
+    // Легкий пріоритет для перків, які закривають синергію або вже є в білді (щоб із 26 перків реально збирати комбо!)
+    const weights = copy.map(d => {
+      const owned = (currentPerks[d.id] || 0) > 0;
+      const unlocksSyn = window.getUnlockedSynergiesIfPicked(currentPerks, d.id).length > 0;
+      return 1.0 + (owned ? 0.65 : 0) + (unlocksSyn ? 1.15 : 0);
+    });
+    const totalW = weights.reduce((s, w) => s + w, 0);
+    let r = Math.random() * totalW;
+    let idx = 0;
+    for (let k = 0; k < copy.length; k++) {
+      r -= weights[k];
+      if (r <= 0) { idx = k; break; }
+    }
     const def = copy.splice(idx, 1)[0];
     const rarity = window.rollPerkRarity(!!opts.boostedRarity);
     const curLvl = currentPerks[def.id] || 0;

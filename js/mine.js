@@ -502,18 +502,22 @@ window.MineGame = {
         // Польовий рівень всередині спуску
         runLvl: 1,
         xp: 0,
-        xpNeed: 18,
+        xpNeed: 14,
         momentum: 0,          // 0..100 шкала темпу (до x2.0 золота й досвіду за постійний рух!)
         perks: {
           ricochet: 0, magma: 0, shrapnel: 0, overheat: 0, drone: 0,
           arc: 0, collapse: 0, cryo: 0, leech: 0, sonic: 0,
           flamethrower: 0, mines: 0, magnet: 0, overload: 0,
+          sentry: 0, tesla_pylon: 0, gravity: 0, boomerang: 0,
+          laser: 0, missiles: 0, dynamite: 0, phase_dash: 0,
+          aegis: 0, greed_engine: 0, gold_armor: 0, berserk: 0,
           rapid: 0, overdrive: 0
         },
         perkPower: {},        // накопичений множник рарності по перку
         activeSynergies: new Set(),
         evolvedSynergies: new Set(),
         leechKills: 0,
+        blocksBrokenCount: 0,
         lastNovaHpRatio: 1.0,
         collapseCd: 0,
         sonicCd: 0,
@@ -522,6 +526,14 @@ window.MineGame = {
         flameCd: 0,
         mineCd: 0,
         magnetCd: 0,
+        sentryCd: 0,
+        pylonCd: 0,
+        gravityCd: 0,
+        boomerangCd: 0,
+        laserCd: 0,
+        missileCd: 0,
+        aegisCd: 0,
+        aegisReady: false,
         droneAngle: 0,
         droneHitCd: 0,
         // Модульний рендер (js/rig.js)
@@ -542,6 +554,13 @@ window.MineGame = {
       trackDecals: [], // шар 1: сліди гусениць на ґрунті
       magmaZones: [],  // розпечені колії від перку magma
       mines: [],       // сейсмо-міни в тунелі
+      sentries: [],    // міні-турелі в тунелі
+      pylons: [],      // тесла-кілки (електро-забор)
+      gravWells: [],   // граві-воронки (чорні діри)
+      boomerangs: [],  // бумеранг-пили
+      lasers: [],      // пробивні плазмові промені
+      missiles: [],    // самонавідні мікро-ракети
+      dynamites: [],   // динамітні заряди
       rings: [],       // ударні / звукові / вогняні кільця
       arcs: [],        // ланцюгові блискавки
       floaters: [],
@@ -613,13 +632,39 @@ window.MineGame = {
 
   triggerBoost() {
     if (!this.state || this.paused) return;
-    const p = this.state.player;
+    const st = this.state;
+    const p = st.player;
     if (p.boostCd > 0) return;
-    p.boostCd = 5.0;
-    p.boostTimer = 0.45;
-    p.invuln = Math.max(p.invuln, 0.35);
-    this.state.shake = Math.max(this.state.shake, 5);
-    this.beep(180, 0.14, 'sawtooth', 0.05, 110);
+    const hasPhase = p.perks.phase_dash > 0;
+    const phasePwr = hasPhase ? this.getPerkPower('phase_dash') : 0;
+    p.boostCd = hasPhase ? Math.max(2.0, 5.0 * (1 - Math.min(0.55, 0.28 + phasePwr * 0.06))) : 5.0;
+    p.boostTimer = hasPhase ? 0.55 : 0.45;
+    p.invuln = Math.max(p.invuln, hasPhase ? 0.5 : 0.35);
+    st.shake = Math.max(st.shake, hasPhase ? 8 : 5);
+    this.beep(hasPhase ? 260 : 180, 0.14, 'sawtooth', 0.05, 130);
+    if (hasPhase) {
+      const blastR = 78 + phasePwr * 10;
+      st.rings.push({ x: p.x, y: p.y, r: 12, maxR: blastR, color: '#22d3ee', life: 0.3, maxLife: 0.3, width: 6 });
+      const r0 = Math.max(1, Math.floor((p.y - blastR * 0.72) / TILE));
+      const r1 = Math.min(st.totalRows - 2, Math.floor((p.y + blastR * 0.72) / TILE));
+      const c0 = Math.max(1, Math.floor((p.x - blastR * 0.72) / TILE));
+      const c1 = Math.min(st.totalCols - 2, Math.floor((p.x + blastR * 0.72) / TILE));
+      for (let rr = r0; rr <= r1; rr++) {
+        for (let cc = c0; cc <= c1; cc++) {
+          const cell = st.grid[rr][cc];
+          if (!cell || cell.type === B_EMPTY || cell.type === B_WALL) continue;
+          if (Math.hypot(cc * TILE + TILE / 2 - p.x, rr * TILE + TILE / 2 - p.y) <= blastR * 0.72) {
+            this.onBlockBroken(rr, cc, cell, true);
+          }
+        }
+      }
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - p.x, e.y - p.y) <= blastR) {
+          this.damageEnemy(e, p.baseTurretDmg * (1.1 + phasePwr * 0.35), { isExplosion: true, stun: 0.9 });
+        }
+      }
+    }
   },
 
   // BFS по проритих тунелях (4000 клітинок = <0.1 мс), щоб рій біг за гравцем по його лабіринту без застрягань!
@@ -695,6 +740,53 @@ window.MineGame = {
     p.momentum = Math.min(100, (p.momentum || 0) + val);
   },
 
+  getGoldMult() {
+    const p = this.state && this.state.player;
+    if (!p) return 1;
+    return p.perks.greed_engine > 0 ? 1 + 0.6 * Math.min(2.5, this.getPerkPower('greed_engine')) : 1;
+  },
+
+  getDamageMult() {
+    const st = this.state;
+    const p = st && st.player;
+    if (!p || p.perks.gold_armor <= 0) return 1;
+    const stacks = Math.floor((st.runGold || 0) / 50);
+    const perStack = this.hasSynergy('midas_fury') ? 0.15 : 0.10;
+    const cap = this.hasEvolution('midas_fury') ? 1.4 : 0.8 + this.getPerkPower('gold_armor') * 0.15;
+    return 1 + Math.min(cap, stacks * perStack);
+  },
+
+  getBerserkMult() {
+    const p = this.state && this.state.player;
+    if (!p || p.perks.berserk <= 0) return 1;
+    const missing = Math.max(0, 1 - p.hp / Math.max(1, p.maxHp));
+    return 1 + missing * Math.min(0.85, 0.45 + this.getPerkPower('berserk') * 0.12);
+  },
+
+  absorbAegisHit() {
+    const st = this.state;
+    const p = st && st.player;
+    if (!p || !p.aegisReady) return false;
+    p.aegisReady = false;
+    p.aegisCd = Math.max(7, 14 - this.getPerkPower('aegis') * 1.4);
+    p.invuln = 0.7;
+    st.rings.push({ x: p.x, y: p.y, r: 16, maxR: 135, color: '#38bdf8', life: 0.35, maxLife: 0.35, width: 7 });
+    this.beep(420, 0.18, 'triangle', 0.07, -180);
+    this.addFloater(p.x, p.y - 24, '🛡️ AEGIS!', '#38bdf8', 14);
+    for (const e of st.enemies) {
+      if (e.hp <= 0) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d <= 145) {
+        const nx = d > 1 ? (e.x - p.x) / d : 1;
+        const ny = d > 1 ? (e.y - p.y) / d : 0;
+        e.knockVx = nx * 260;
+        e.knockVy = ny * 260;
+        this.damageEnemy(e, p.baseTurretDmg * 0.8, { isExplosion: true, stun: 1.5 });
+      }
+    }
+    return true;
+  },
+
   gainRunXp(amount) {
     const p = this.state.player;
     const driveXpMult = 1 + (Math.min(100, p.momentum || 0) / 100) * 0.45;
@@ -703,7 +795,7 @@ window.MineGame = {
     if (p.xp >= p.xpNeed && !this.paused) {
       p.xp -= p.xpNeed;
       p.runLvl += 1;
-      p.xpNeed = Math.round(p.xpNeed * 1.48 + 14);
+      p.xpNeed = Math.round(p.xpNeed * 1.38 + 12);
       if (this.onPerkPrompt) {
         this.paused = true;
         this.pointer.active = false;
@@ -773,7 +865,7 @@ window.MineGame = {
     const st = this.state;
     const p = st.player;
     e.patrol = false; // отримавши урон, жук одразу кидається на гравця
-    let dmg = rawDmg;
+    let dmg = rawDmg * this.getDamageMult();
 
     // Контр-опори та вразливості різних типів жуків
     if (opts.isBullet && e.bulletResist) {
@@ -1026,11 +1118,22 @@ window.MineGame = {
     this.spawnParticles(wx, wy, def ? def.chip : '#cbd5e1', 9, 130, 4);
     this.beep(cell.type === B_STONE ? 120 : 190, 0.05, 'square', 0.025, -40);
 
-    // Нарахування золота строго за кількість зруйнованих блоків (Пісок=1, Глина=2, Гравій=5) × Темп-комбо
+    // Нарахування золота строго за кількість зруйнованих блоків (Пісок=1, Глина=2, Гравій=5) × Темп-комбо × Жадібний двигун
     this.addMomentum(5);
+    p.blocksBrokenCount = (p.blocksBrokenCount || 0) + 1;
+    if (p.perks.dynamite > 0 && !fromSonic && p.blocksBrokenCount % 8 === 0) {
+      const dpwr = this.getPerkPower('dynamite');
+      st.dynamites.push({
+        x: wx, y: wy,
+        fuse: 1.2,
+        maxFuse: 1.2,
+        blastR: (this.hasSynergy('demolition_king') ? 102 : 84) + dpwr * 8,
+        dmg: p.baseTurretDmg * (1.6 + dpwr * 0.5)
+      });
+    }
     const blockGold = def ? (def.gold || 0) : 0;
     if (blockGold > 0) {
-      const earnedGold = Math.max(1, Math.round(blockGold * this.getComboMult()));
+      const earnedGold = Math.max(1, Math.round(blockGold * this.getComboMult() * this.getGoldMult()));
       st.runGold += earnedGold;
       if (cell.type === B_GRAVEL) {
         this.spawnParticles(wx, wy, '#facc15', 8, 130, 3.6);
@@ -1185,12 +1288,13 @@ window.MineGame = {
     const def = ENEMY_TYPES[typeId] || ENEMY_TYPES.rusher;
     const progress = st.elapsed / Math.max(1, st.totalDuration);
     const lvlScale = 1 + p.totalLvl * 0.045;
-    const perkScale = 1 + this.getTotalPerkPower() * 0.14;
+    const perkScale = 1 + this.getTotalPerkPower() * 0.17 + Math.max(0, progress - 0.35) * 0.6;
     const miniMult = opts.mini ? 0.55 : 1.0;
     const bossMult = opts.boss ? 3.4 : 1.0;
+    const greedSpdMult = p.perks.greed_engine > 0 ? 1.20 : 1.0;
 
     const baseHp = def.hp * (1 + progress * 1.15) * lvlScale * perkScale * miniMult * bossMult;
-    const baseSpd = (def.speed + progress * 24 + (aggressiveSurge ? 28 : 0)) * (opts.mini ? 1.15 : (opts.boss ? 0.92 : 1.0));
+    const baseSpd = (def.speed + progress * 24 + (aggressiveSurge ? 28 : 0)) * (opts.mini ? 1.15 : (opts.boss ? 0.92 : 1.0)) * greedSpdMult;
     const baseDmg = def.dmg * (1 + progress * 0.45 + this.getTotalPerkPower() * 0.04) * (opts.mini ? 0.65 : (opts.boss ? 1.35 : 1.0));
 
     st.enemies.push({
@@ -1504,7 +1608,7 @@ window.MineGame = {
           const overdriveMult = p.perks.overdrive > 0
             ? 1 + Math.min(1, p.continuousDrillSec / 2.5) * (0.25 * p.perks.overdrive)
             : 1;
-          const dps = p.baseDrillDps * overdriveMult * (p.boostTimer > 0 ? 1.35 : 1);
+          const dps = p.baseDrillDps * overdriveMult * (p.boostTimer > 0 ? 1.35 : 1) * this.getBerserkMult();
           target.hp -= dps * dt;
 
           if (target.type === B_STONE && dps < 22) {
@@ -1720,6 +1824,296 @@ window.MineGame = {
       }
     }
 
+    // Енерго-щит (aegis): заряджає щит на 1 удар
+    if (p.perks.aegis > 0 && !p.aegisReady) {
+      p.aegisCd -= dt;
+      if (p.aegisCd <= 0) {
+        p.aegisReady = true;
+        this.beep(580, 0.1, 'sine', 0.04, 180);
+      }
+    }
+
+    // Міні-турель (sentry): ставить у тунелі позаду стаціонарну гармату на 12с
+    if (p.sentryCd > 0) p.sentryCd -= dt;
+    if (p.perks.sentry > 0 && hasInput && p.sentryCd <= 0) {
+      const pwr = this.getPerkPower('sentry');
+      p.sentryCd = Math.max(4.5, 9.5 - pwr * 0.9);
+      st.sentries.push({
+        x: p.x - Math.cos(p.angle) * 28,
+        y: p.y - Math.sin(p.angle) * 28,
+        life: 12 + pwr * 1.5,
+        maxLife: 12 + pwr * 1.5,
+        fireCd: 0.2,
+        dmg: p.baseTurretDmg * (0.65 + pwr * 0.18),
+        angle: p.angle + Math.PI
+      });
+    }
+    for (let i = st.sentries.length - 1; i >= 0; i--) {
+      const s = st.sentries[i];
+      s.life -= dt;
+      if (s.life <= 0) { st.sentries.splice(i, 1); continue; }
+      s.fireCd -= dt;
+      if (s.fireCd <= 0) {
+        let best = null, bestD = 240;
+        for (const e of st.enemies) {
+          if (e.hp <= 0) continue;
+          const d = Math.hypot(e.x - s.x, e.y - s.y);
+          if (d < bestD && this.hasLineOfSight(s.x, s.y, e.x, e.y)) { bestD = d; best = e; }
+        }
+        if (best) {
+          s.angle = Math.atan2(best.y - s.y, best.x - s.x);
+          s.fireCd = this.hasSynergy('fortress_line') ? 0.28 : 0.44;
+          st.bullets.push({
+            x: s.x, y: s.y,
+            vx: Math.cos(s.angle) * 540,
+            vy: Math.sin(s.angle) * 540,
+            dmg: s.dmg,
+            r: 3.6,
+            color: '#fbbf24',
+            life: 0.7,
+            bouncesLeft: 0,
+            bounces: 0
+          });
+          if (this.hasSynergy('fortress_line')) {
+            this.triggerChainLightning(s.x, s.y, null, s.dmg * 0.5, 2);
+          }
+        } else {
+          s.fireCd = 0.2;
+        }
+      }
+    }
+
+    // Тесла-кілки (tesla_pylon): лишає електро-стовпи і тягне між сусідніми дугу струму!
+    if (p.pylonCd > 0) p.pylonCd -= dt;
+    if (p.perks.tesla_pylon > 0 && hasInput && p.pylonCd <= 0) {
+      const pwr = this.getPerkPower('tesla_pylon');
+      p.pylonCd = Math.max(2.2, 4.4 - pwr * 0.4);
+      st.pylons.push({
+        x: p.x - Math.cos(p.angle) * 24,
+        y: p.y - Math.sin(p.angle) * 24,
+        life: 14,
+        maxLife: 14,
+        dps: 22 + pwr * 12
+      });
+      if (st.pylons.length > 7) st.pylons.shift();
+    }
+    for (let i = st.pylons.length - 1; i >= 0; i--) {
+      st.pylons[i].life -= dt;
+      if (st.pylons[i].life <= 0) st.pylons.splice(i, 1);
+    }
+    for (let i = 0; i < st.pylons.length; i++) {
+      for (let j = i + 1; j < st.pylons.length; j++) {
+        const a = st.pylons[i], b = st.pylons[j];
+        if (Math.hypot(a.x - b.x, a.y - b.y) <= 210) {
+          for (const e of st.enemies) {
+            if (e.hp <= 0) continue;
+            if (this.pointToSegmentDist(e.x, e.y, a.x, a.y, b.x, b.y) <= e.r + 10) {
+              this.damageEnemy(e, a.dps * dt, { isExplosion: true });
+            }
+          }
+        }
+      }
+    }
+
+    // Граві-воронка (gravity): міні-чорна діра позаду, стягує жуків в одну точку
+    if (p.gravityCd > 0) p.gravityCd -= dt;
+    if (p.perks.gravity > 0 && hasInput && p.gravityCd <= 0) {
+      const pwr = this.getPerkPower('gravity');
+      p.gravityCd = Math.max(3.6, 7.2 - pwr * 0.65);
+      st.gravWells.push({
+        x: p.x - Math.cos(p.angle) * 58,
+        y: p.y - Math.sin(p.angle) * 58,
+        r: 95 + pwr * 14,
+        life: 4.0 + pwr * 0.4,
+        maxLife: 4.0 + pwr * 0.4,
+        dps: 8 + pwr * 5
+      });
+    }
+    for (let i = st.gravWells.length - 1; i >= 0; i--) {
+      const g = st.gravWells[i];
+      g.life -= dt;
+      if (g.life <= 0) { st.gravWells.splice(i, 1); continue; }
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        const dx = g.x - e.x, dy = g.y - e.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 6 && d <= g.r) {
+          const pull = (1 - d / g.r) * 210 * (1 - (e.kbResist || 0) * 0.5);
+          e.x += (dx / d) * pull * dt;
+          e.y += (dy / d) * pull * dt;
+          this.damageEnemy(e, g.dps * dt, { isExplosion: true });
+        }
+      }
+    }
+
+    // Бумеранг-пила (boomerang): пробиває всіх наскрізь і повертається назад!
+    if (p.boomerangCd > 0) p.boomerangCd -= dt;
+    if (p.perks.boomerang > 0 && p.boomerangCd <= 0 && st.enemies.length > 0) {
+      const pwr = this.getPerkPower('boomerang');
+      p.boomerangCd = Math.max(1.8, 3.6 - pwr * 0.35);
+      const ang = p.turretAngle;
+      st.boomerangs.push({
+        x: p.x, y: p.y,
+        vx: Math.cos(ang) * 440,
+        vy: Math.sin(ang) * 440,
+        dmg: p.baseTurretDmg * (1.2 + pwr * 0.35),
+        r: 14,
+        age: 0,
+        maxAge: 1.9,
+        spin: 0
+      });
+    }
+    for (let i = st.boomerangs.length - 1; i >= 0; i--) {
+      const bm = st.boomerangs[i];
+      bm.age += dt;
+      bm.spin += dt * 18;
+      if (bm.age >= bm.maxAge) { st.boomerangs.splice(i, 1); continue; }
+      if (bm.age > 0.65) {
+        const dx = p.x - bm.x, dy = p.y - bm.y;
+        const d = Math.hypot(dx, dy) || 1;
+        bm.vx += (dx / d) * 1150 * dt;
+        bm.vy += (dy / d) * 1150 * dt;
+        if (d < 22 && bm.age > 0.9) { st.boomerangs.splice(i, 1); continue; }
+      }
+      bm.x += bm.vx * dt;
+      bm.y += bm.vy * dt;
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - bm.x, e.y - bm.y) <= e.r + bm.r) {
+          this.damageEnemy(e, bm.dmg * dt * 5.5, { isExplosion: true });
+        }
+      }
+    }
+
+    // Пробивний лазер (laser): прошиває всіх жуків і пошкоджує блоки по лінії!
+    if (p.laserCd > 0) p.laserCd -= dt;
+    if (p.perks.laser > 0 && p.laserCd <= 0 && st.enemies.length > 0) {
+      const pwr = this.getPerkPower('laser');
+      p.laserCd = Math.max(1.7, 3.6 - pwr * 0.35);
+      const ang = p.turretAngle;
+      const len = 360 + pwr * 30;
+      const x2 = p.x + Math.cos(ang) * len;
+      const y2 = p.y + Math.sin(ang) * len;
+      st.lasers.push({ x1: p.x, y1: p.y, x2, y2, life: 0.22, maxLife: 0.22, width: 6 + pwr });
+      this.beep(620, 0.14, 'sawtooth', 0.05, -240);
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        if (this.pointToSegmentDist(e.x, e.y, p.x, p.y, x2, y2) <= e.r + 12) {
+          this.damageEnemy(e, p.baseTurretDmg * (1.5 + pwr * 0.45), { isExplosion: true, isFire: true });
+          if (this.hasSynergy('rail_barrage')) {
+            st.missiles.push({
+              x: p.x, y: p.y,
+              vx: Math.cos(ang + (Math.random() - 0.5)) * 280,
+              vy: Math.sin(ang + (Math.random() - 0.5)) * 280,
+              dmg: p.baseTurretDmg * 0.9,
+              life: 2.2
+            });
+          }
+        }
+      }
+      // Прорізає блоки вздовж променя
+      const steps = Math.ceil(len / 24);
+      for (let s = 1; s <= steps; s++) {
+        const px = p.x + Math.cos(ang) * s * 24;
+        const py = p.y + Math.sin(ang) * s * 24;
+        const rr = Math.floor(py / TILE), cc = Math.floor(px / TILE);
+        const cell = st.grid[rr] && st.grid[rr][cc];
+        if (cell && cell.type !== B_EMPTY && cell.type !== B_WALL) {
+          cell.hp -= 12 + pwr * 4;
+          if (cell.hp <= 0) this.onBlockBroken(rr, cc, cell, true);
+        }
+      }
+    }
+    for (let i = st.lasers.length - 1; i >= 0; i--) {
+      st.lasers[i].life -= dt;
+      if (st.lasers[i].life <= 0) st.lasers.splice(i, 1);
+    }
+
+    // Мікро-ракети (missiles): самонавідний залп, огинає кути тунелів!
+    if (p.missileCd > 0) p.missileCd -= dt;
+    if (p.perks.missiles > 0 && p.missileCd <= 0 && st.enemies.length > 0) {
+      const pwr = this.getPerkPower('missiles');
+      p.missileCd = Math.max(1.5, 3.2 - pwr * 0.3);
+      const count = Math.min(5, 2 + Math.floor(pwr * 0.7));
+      for (let k = 0; k < count; k++) {
+        const a = p.angle + Math.PI + (Math.random() - 0.5) * 1.8;
+        st.missiles.push({
+          x: p.x, y: p.y,
+          vx: Math.cos(a) * 260,
+          vy: Math.sin(a) * 260,
+          dmg: p.baseTurretDmg * (0.95 + pwr * 0.25),
+          life: 2.6
+        });
+      }
+    }
+    for (let i = st.missiles.length - 1; i >= 0; i--) {
+      const ms = st.missiles[i];
+      ms.life -= dt;
+      if (ms.life <= 0) { st.missiles.splice(i, 1); continue; }
+      let best = null, bestD = 380;
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        const d = Math.hypot(e.x - ms.x, e.y - ms.y);
+        if (d < bestD) { bestD = d; best = e; }
+      }
+      if (best) {
+        const a = Math.atan2(best.y - ms.y, best.x - ms.x);
+        ms.vx += Math.cos(a) * 950 * dt;
+        ms.vy += Math.sin(a) * 950 * dt;
+        const sp = Math.hypot(ms.vx, ms.vy) || 1;
+        const maxSp = 370;
+        if (sp > maxSp) { ms.vx = (ms.vx / sp) * maxSp; ms.vy = (ms.vy / sp) * maxSp; }
+      }
+      ms.x += ms.vx * dt;
+      ms.y += ms.vy * dt;
+      let hit = false;
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - ms.x, e.y - ms.y) <= e.r + 10) {
+          this.damageEnemy(e, ms.dmg, { isExplosion: true });
+          this.spawnParticles(ms.x, ms.y, '#fb923c', 6, 120, 3);
+          hit = true;
+          break;
+        }
+      }
+      if (hit) st.missiles.splice(i, 1);
+    }
+
+    // Динамітні заряди (dynamite): за 1.2с розносить кімнату 3x3 і б'є жуків!
+    for (let i = st.dynamites.length - 1; i >= 0; i--) {
+      const dy = st.dynamites[i];
+      dy.fuse -= dt;
+      if (dy.fuse <= 0) {
+        st.rings.push({ x: dy.x, y: dy.y, r: 10, maxR: dy.blastR, color: '#ef4444', life: 0.34, maxLife: 0.34, width: 7 });
+        this.spawnParticles(dy.x, dy.y, '#fb923c', 22, 220, 5);
+        st.shake = Math.max(st.shake, 7);
+        this.beep(100, 0.2, 'sawtooth', 0.07, -60);
+        const r0 = Math.max(1, Math.floor((dy.y - dy.blastR * 0.85) / TILE));
+        const r1 = Math.min(st.totalRows - 2, Math.floor((dy.y + dy.blastR * 0.85) / TILE));
+        const c0 = Math.max(1, Math.floor((dy.x - dy.blastR * 0.85) / TILE));
+        const c1 = Math.min(st.totalCols - 2, Math.floor((dy.x + dy.blastR * 0.85) / TILE));
+        for (let rr = r0; rr <= r1; rr++) {
+          for (let cc = c0; cc <= c1; cc++) {
+            const cell = st.grid[rr][cc];
+            if (!cell || cell.type === B_EMPTY || cell.type === B_WALL) continue;
+            if (Math.hypot(cc * TILE + TILE / 2 - dy.x, rr * TILE + TILE / 2 - dy.y) <= dy.blastR * 0.85) {
+              this.onBlockBroken(rr, cc, cell, true);
+            }
+          }
+        }
+        for (const e of st.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - dy.x, e.y - dy.y) <= dy.blastR) {
+            this.damageEnemy(e, dy.dmg, { isExplosion: true, isFire: true, stun: 0.8 });
+          }
+        }
+        if (this.hasSynergy('demolition_king')) {
+          st.runGold += 5;
+        }
+        st.dynamites.splice(i, 1);
+      }
+    }
+
     // Оновлення магматичних зон, кілець та блискавок
     for (const e of st.enemies) e.inMagma = false;
     for (let i = st.magmaZones.length - 1; i >= 0; i--) {
@@ -1803,7 +2197,7 @@ window.MineGame = {
     p.muzzleFlash = Math.max(0, p.muzzleFlash - dt * 14);
     if (fireAngle !== null && p.fireCd <= 0) {
       const rapidMult = 1 + p.perks.rapid * 0.30;
-      p.fireCd = 0.34 / rapidMult;
+      p.fireCd = 0.34 / (rapidMult * this.getBerserkMult());
       p.muzzleFlash = 1;
       // Виліт кулі з самого центру башти (відступ 3 px), щоб не існувало мертвої зони впритул!
       const bx = p.x + Math.cos(fireAngle) * 3;
@@ -1951,6 +2345,7 @@ window.MineGame = {
       }
       if (Math.hypot(eb.x - p.x, eb.y - p.y) <= bodyRadius + eb.r) {
         if (p.invuln <= 0) {
+          if (this.absorbAegisHit()) { st.enemyBullets.splice(i, 1); continue; }
           p.hp -= eb.dmg;
           p.invuln = 0.45;
           st.shake = Math.max(st.shake, 5);
@@ -2271,6 +2666,7 @@ window.MineGame = {
           this.spawnParticles(e.x, e.y, '#fde047', 6, 130, 3);
           this.beep(150, 0.07, 'sawtooth', 0.04, -40);
         } else if (e.atkCd <= 0 && p.invuln <= 0) {
+          if (this.absorbAegisHit()) { e.atkCd = 0.85; continue; }
           // Укус корпусу з відскоком жука назад і повноцінним вікном невразливості (0.65с)
           e.atkCd = 0.85;
           e.stunTimer = 0.4;
@@ -2562,6 +2958,147 @@ window.MineGame = {
       ctx.fillStyle = '#facc15';
       ctx.fillRect(-13, -2, 26, 3);
       ctx.fillRect(-3, -4, 6, 7);
+      ctx.restore();
+    }
+
+    // Граві-воронки (чорні діри)
+    for (const g of st.gravWells) {
+      const a = Math.max(0, Math.min(1, g.life / g.maxLife));
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(139, 92, 246, 0.22)';
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, g.r * (0.75 + Math.sin(st.elapsed * 8) * 0.1), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1e1b4b';
+      ctx.strokeStyle = '#a78bfa';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Тесла-кілки та електро-дуги між сусідніми
+    for (let i = 0; i < st.pylons.length; i++) {
+      for (let j = i + 1; j < st.pylons.length; j++) {
+        const a = st.pylons[i], b = st.pylons[j];
+        if (Math.hypot(a.x - b.x, a.y - b.y) <= 210) {
+          ctx.save();
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo((a.x + b.x) / 2 + (Math.random() - 0.5) * 14, (a.y + b.y) / 2 + (Math.random() - 0.5) * 14);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+    for (const py of st.pylons) {
+      ctx.save();
+      ctx.fillStyle = '#0ea5e9';
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(py.x, py.y, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Міні-турелі в тунелі
+    for (const s of st.sentries) {
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.fillStyle = '#44403c';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.rotate(s.angle);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(0, -2.5, 13, 5);
+      ctx.restore();
+    }
+
+    // Динамітні заряди
+    for (const dy of st.dynamites) {
+      const blink = Math.sin(st.elapsed * 22) > 0;
+      ctx.save();
+      ctx.fillStyle = blink ? '#ef4444' : '#991b1b';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2;
+      ctx.fillRect(dy.x - 6, dy.y - 9, 12, 18);
+      ctx.strokeRect(dy.x - 6, dy.y - 9, 12, 18);
+      ctx.restore();
+    }
+
+    // Бумеранг-пили
+    for (const bm of st.boomerangs) {
+      ctx.save();
+      ctx.translate(bm.x, bm.y);
+      ctx.rotate(bm.spin);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, bm.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Пробивні лазери
+    for (const lz of st.lasers) {
+      const a = Math.max(0, Math.min(1, lz.life / lz.maxLife));
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = lz.width + 5;
+      ctx.beginPath();
+      ctx.moveTo(lz.x1, lz.y1);
+      ctx.lineTo(lz.x2, lz.y2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(2, lz.width * 0.45);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Мікро-ракети
+    for (const ms of st.missiles) {
+      ctx.save();
+      ctx.translate(ms.x, ms.y);
+      ctx.rotate(Math.atan2(ms.vy, ms.vx));
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath();
+      ctx.moveTo(8, 0);
+      ctx.lineTo(-5, -4);
+      ctx.lineTo(-5, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Енерго-щит (Aegis) навколо бура
+    if (p.aegisReady) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
 
