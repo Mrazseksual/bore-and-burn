@@ -865,7 +865,8 @@ window.MineGame = {
         if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
         const nIdx = nr * cols + nc;
         if (dist[nIdx] !== -1) continue;
-        if (st.grid[nr][nc].type === B_EMPTY) {
+        const cell = st.grid[nr][nc];
+        if (cell.type === B_EMPTY || (cell.type !== B_WALL && (cell.carvedCount || 0) >= 4)) {
           dist[nIdx] = d + 1;
           q[tail++] = nIdx;
         }
@@ -1455,7 +1456,7 @@ window.MineGame = {
         for (let r = 1; r < rows - 1; r++) {
           for (let c = 1; c < cols - 1; c++) {
             const d = st.distMap[r * cols + c];
-            if (d >= 6 && d <= 16) {
+            if (d >= 4 && d <= 15) {
               candidates.push({ r, c, d });
             }
           }
@@ -1664,7 +1665,7 @@ window.MineGame = {
     }
   },
 
-  resolveSolidBlocks(entity, radius) {
+  resolveSolidBlocks(entity, radius, crushNubs = false) {
     const st = this.state;
     const subHp = st.subHp;
     const subCols = st.subCols;
@@ -1680,7 +1681,8 @@ window.MineGame = {
       const y0 = sr * SUB_CELL;
       const y1 = y0 + SUB_CELL;
       for (let sc = minSc; sc <= maxSc; sc++) {
-        if (subHp[rowOff + sc] === 0) continue;
+        const hp = subHp[rowOff + sc];
+        if (hp === 0) continue;
         const x0 = sc * SUB_CELL;
         const rx = Math.max(x0, Math.min(entity.x, x0 + SUB_CELL));
         const ry = Math.max(y0, Math.min(entity.y, y1));
@@ -1688,6 +1690,19 @@ window.MineGame = {
         const dy = entity.y - ry;
         const distSq = dx * dx + dy * dy;
         if (distSq < radius * radius) {
+          // Якщо жук зачепив крихітний виступаючий шматочок недокопаної породи (>= 2 порожніх сусіди) — жук збиває його лапами й не стопориться!
+          if (crushNubs && hp > 0 && sr > st.surfaceOffset * SUB && sr < subRows - SUB - 1 && sc > SUB && sc < subCols - SUB - 1) {
+            let emptyN = 0;
+            if (subHp[rowOff + sc - 1] === 0) emptyN++;
+            if (subHp[rowOff + sc + 1] === 0) emptyN++;
+            if (subHp[rowOff - subCols + sc] === 0) emptyN++;
+            if (subHp[rowOff + subCols + sc] === 0) emptyN++;
+            if (emptyN >= 2) {
+              subHp[rowOff + sc] = 0;
+              this.stampChunkCarve(x0 + SUB_CELL * 0.5, y0 + SUB_CELL * 0.5, 13.5);
+              continue;
+            }
+          }
           hitWall = true;
           const dist = Math.sqrt(distSq) || 0.001;
           const overlap = radius - dist;
@@ -2748,7 +2763,7 @@ window.MineGame = {
     }
 
     // Нори жуків: запечатані нори мовчать, поки гравець сам не прорубає стіну; сундуки дають золото + рідкісний перк!
-    const maxEnemiesGlobal = 30;
+    const maxEnemiesGlobal = 48;
     const colsB = st.totalCols;
     for (const brw of st.burrows) {
       if (!brw.alive) continue;
@@ -2817,15 +2832,20 @@ window.MineGame = {
       }
     }
 
-    // Спавн рою (агресивний уже з самого початку спуску!)
+    // Спавн активного рою (рахуємо активних переслідувачів окремо від сплячих печерних жуків, щоб тиск був уже з перших секунд!)
     const progress = st.elapsed / st.totalDuration;
     const isStalling = p.stallOnStoneSec > 2.0 || p.lowMoveSec > 5.0;
-    st.spawnTimer -= dt * (isStalling ? 3.0 : 1.45);
-    const maxEnemies = isStalling ? 28 : Math.min(26, 15 + Math.floor(progress * 11));
-    if (st.spawnTimer <= 0 && st.enemies.length < maxEnemies && curDepthM >= 1 && st.elapsed > 1.0) {
+    let activeSwarmCount = 0;
+    for (let i = 0; i < st.enemies.length; i++) {
+      if (!st.enemies[i].sealed && !st.enemies[i].patrol) activeSwarmCount++;
+    }
+    st.spawnTimer -= dt * (isStalling ? 3.0 : 1.65);
+    const maxActiveSwarm = isStalling ? 34 : Math.min(34, 18 + Math.floor(progress * 16));
+    if (st.spawnTimer <= 0 && activeSwarmCount < maxActiveSwarm && st.enemies.length < maxEnemiesGlobal && curDepthM >= 1 && st.elapsed > 2.0) {
       this.spawnMonster(isStalling);
-      if (isStalling || progress > 0.12 || Math.random() < 0.6) this.spawnMonster(isStalling);
-      st.spawnTimer = Math.max(0.9, 1.95 - progress * 1.0);
+      if (isStalling || progress > 0.05 || Math.random() < 0.78) this.spawnMonster(isStalling);
+      if (isStalling || progress > 0.35 || Math.random() < 0.32) this.spawnMonster(isStalling);
+      st.spawnTimer = Math.max(0.68, 1.55 - progress * 0.85);
     }
 
     // Рух ворогів + ТВЕРДЕ ВИШТОВХУВАННЯ з корпусу бура (жук ніколи не заїде всередину!)
@@ -2998,6 +3018,14 @@ window.MineGame = {
       let vx = (dx / d) * e.speed * spdMult + (e.knockVx || 0);
       let vy = (dy / d) * e.speed * spdMult + (e.knockVy || 0);
 
+      // Якщо жук щойно впирався у край тунелю — плавно ковзаємо вздовж дотичної, щоб обійти вигин!
+      if ((e.stuckTimer || 0) > 0.10 && !pauseForSpit) {
+        const sgn = e.slideSign || (e.slideSign = Math.random() < 0.5 ? 1 : -1);
+        const slideBoost = Math.min(1.0, e.stuckTimer * 2.5) * e.speed * spdMult * 0.85;
+        vx += (-dy / d) * sgn * slideBoost;
+        vy += (dx / d) * sgn * slideBoost;
+      }
+
       e.knockVx = (e.knockVx || 0) * Math.pow(0.05, dt);
       e.knockVy = (e.knockVy || 0) * Math.pow(0.05, dt);
 
@@ -3012,6 +3040,8 @@ window.MineGame = {
         }
       }
 
+      const prevEX = e.x;
+      const prevEY = e.y;
       e.x += vx * dt;
       e.y += vy * dt;
 
@@ -3056,7 +3086,20 @@ window.MineGame = {
         pd = Math.hypot(relX, relY) || minSep;
       }
 
-      this.resolveSolidBlocks(e, e.r * 0.8);
+      // Менший радіус колізії зі стіною (0.65) + crushNubs=true: жук збиває дрібні крихти породи й не стопориться!
+      const hitWall = this.resolveSolidBlocks(e, e.r * 0.65, true);
+      const actualMoved = Math.hypot(e.x - prevEX, e.y - prevEY);
+      if (hitWall && !pauseForSpit && actualMoved < e.speed * spdMult * dt * 0.35) {
+        e.stuckTimer = (e.stuckTimer || 0) + dt;
+        if (e.stuckTimer > 0.55 && !e.sealed) {
+          // Анти-застрягання: жук підгризає вузький край тунелю перед собою і міняє сторону обходу
+          this.carveSubCircle(e.x + (dx / d) * (e.r + 6), e.y + (dy / d) * (e.r + 6), 15);
+          e.slideSign = -(e.slideSign || 1);
+          e.stuckTimer = 0.15;
+        }
+      } else {
+        e.stuckTimer = Math.max(0, (e.stuckTimer || 0) - dt * 2.5);
+      }
 
       // Повторна перевірка після стіни: якщо жука затисло між буром і стіною — виштовхуємо вздовж дотичної, а не всередину бура!
       relX = e.x - p.x;

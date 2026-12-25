@@ -1,17 +1,17 @@
 // Offline-first Service Worker for BORE & BURN (caches entire game for instant offline load)
-const CACHE_NAME = 'bore-and-burn-v20261225w';
+const CACHE_NAME = 'bore-and-burn-v20261225x';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './js/i18n.js?v=20261225w',
-  './js/assets.js?v=20261225w',
-  './js/rig.js?v=20261225w',
-  './js/meta.js?v=20261225w',
-  './js/perks.js?v=20261225w',
-  './js/mine.js?v=20261225w',
-  './js/app.js?v=20261225w',
+  './js/i18n.js?v=20261225x',
+  './js/assets.js?v=20261225x',
+  './js/rig.js?v=20261225x',
+  './js/meta.js?v=20261225x',
+  './js/perks.js?v=20261225x',
+  './js/mine.js?v=20261225x',
+  './js/app.js?v=20261225x',
   './assets/ui/menu_bg.webp',
   './assets/ui/town_bg.webp',
   './assets/ui/town_hud.webp',
