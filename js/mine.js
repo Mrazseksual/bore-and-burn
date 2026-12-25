@@ -479,7 +479,7 @@ window.MineGame = {
         id: b,
         r: br,
         c: bc,
-        x: bx - 18,
+        x: bx - 30,
         y: by,
         radius: 18,
         hp: nestHp,
@@ -493,7 +493,7 @@ window.MineGame = {
       // Сундук із золотом + гарантований рідкісний/епічний перк усередині нори!
       chests.push({
         id: b,
-        x: bx + 20,
+        x: bx + 30,
         y: by,
         gold: Math.round(18 + depthFactor * 32 + Math.random() * 8),
         opened: false,
@@ -1363,8 +1363,10 @@ window.MineGame = {
       this.beep(cell.type === B_STONE ? 120 : 190, 0.05, 'square', 0.025, -40);
     }
     if (window.GameHaptics) window.GameHaptics.blockBreak(hardness >= 2);
-    st.shake = Math.max(st.shake, hardness >= 2 ? 2.6 : 1.4);
-    p.recoilOffset = Math.min(5, (p.recoilOffset || 0) + (hardness >= 2 ? 2.2 : 1.1));
+    if (hardness >= 2) {
+      st.shake = Math.max(st.shake, hardness >= 3 ? 2.2 : 1.1);
+      p.recoilOffset = Math.min(3.0, (p.recoilOffset || 0) + (hardness >= 3 ? 1.6 : 0.8));
+    }
 
     // Нарахування золота строго за кількість зруйнованих блоків (Пісок=1, Глина=2, Гравій=5) × Темп-комбо × Жадібний двигун
     this.addMomentum(11);
@@ -1924,20 +1926,21 @@ window.MineGame = {
       let diff = targetAngle - p.angle;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      // Плавна інерція повороту з живою вагою корпусу
-      const desiredAngVel = Math.max(-7.5, Math.min(7.5, diff * 11.5));
-      p.angVel = (p.angVel || 0) + (desiredAngVel - (p.angVel || 0)) * Math.min(1, dt * 16);
-      p.angle += p.angVel * dt;
-    } else {
-      p.angVel = (p.angVel || 0) * Math.max(0, 1 - dt * 14);
-      p.angle += p.angVel * dt;
+      // Плавний, але чіткий розворот без маятникового перельоту (0 болтанки)
+      const maxStep = 8.5 * dt;
+      const smoothStep = diff * Math.min(1, dt * 15);
+      if (Math.abs(diff) <= 0.005) {
+        p.angle = targetAngle;
+      } else {
+        p.angle += Math.max(-maxStep, Math.min(maxStep, smoothStep));
+      }
     }
 
     if (p.boostCd > 0) p.boostCd = Math.max(0, p.boostCd - dt);
     if (p.boostTimer > 0) p.boostTimer = Math.max(0, p.boostTimer - dt);
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
-    if (p.recoilOffset > 0) p.recoilOffset = Math.max(0, p.recoilOffset - dt * 28);
-    if (p.turretRecoil > 0) p.turretRecoil = Math.max(0, p.turretRecoil - dt * 9);
+    if (p.recoilOffset > 0) p.recoilOffset = Math.max(0, p.recoilOffset - dt * 26);
+    if (p.turretRecoil > 0) p.turretRecoil = Math.max(0, p.turretRecoil - dt * 10);
 
     const isBoosting = p.boostTimer > 0;
     const targetSpeed = isBoosting
@@ -1945,9 +1948,10 @@ window.MineGame = {
       : (hasInput ? p.moveSpeedPx * throttle : 0);
     const targetVx = Math.cos(p.angle) * targetSpeed;
     const targetVy = Math.sin(p.angle) * targetSpeed;
-    const accelRate = isBoosting ? 18 : (hasInput ? 11.5 : 9.5);
-    p.vx += (targetVx - p.vx) * Math.min(1, dt * accelRate);
-    p.vy += (targetVy - p.vy) * Math.min(1, dt * accelRate);
+    const accelRate = isBoosting ? 18 : (hasInput ? 13.5 : 12.0);
+    const velAlpha = 1 - Math.exp(-accelRate * dt);
+    p.vx += (targetVx - p.vx) * velAlpha;
+    p.vy += (targetVy - p.vy) * velAlpha;
 
     if (isBoosting && Math.random() < 0.8) {
       this.spawnParticles(p.x - Math.cos(p.angle) * 20, p.y - Math.sin(p.angle) * 20, p.perks.phase_dash > 0 ? '#22d3ee' : '#fb923c', 2, 135, 3.8, 'spark');
@@ -2068,7 +2072,8 @@ window.MineGame = {
         p.spinPhase += dt * (isBoosting ? 56 : 38);
         const drillHardness = drillingStone ? 3 : (p.drillingBlock && st.grid[p.drillingBlock.r] && st.grid[p.drillingBlock.r][p.drillingBlock.c] && st.grid[p.drillingBlock.r][p.drillingBlock.c].type >= B_GRAVEL ? 2 : 1);
         if (window.GameHaptics) window.GameHaptics.drillTick(drillHardness);
-        st.shake = Math.max(st.shake, isBoosting ? 2.4 : (drillHardness >= 2 ? 1.5 : 0.9));
+        if (isBoosting) st.shake = Math.max(st.shake, 1.5);
+        else if (drillHardness >= 3) st.shake = Math.max(st.shake, 0.9);
         if (Math.random() < 0.78) {
           this.spawnParticles(tipX + (Math.random() - 0.5) * 14, tipY + (Math.random() - 0.5) * 14, hitChipColor, 2, 115, 3.4, 'shard');
         }
@@ -3333,11 +3338,11 @@ window.MineGame = {
     st.camKickX = (st.camKickX || 0) * Math.max(0, 1 - dt * 14);
     st.camKickY = (st.camKickY || 0) * Math.max(0, 1 - dt * 14);
 
-    // Пружинна камера з плавним випередженням за вектором швидкості
+    // Плавна камера без підстрибування та коливань (критично-демпфоване слідування)
     const worldW = st.totalCols * TILE;
     const worldH = st.totalRows * TILE;
-    const leadX = Math.cos(p.angle) * 24 + (p.vx || 0) * 0.18;
-    const leadY = Math.sin(p.angle) * 34 + (p.vy || 0) * 0.18;
+    const leadX = Math.cos(p.angle) * 20 + (p.vx || 0) * 0.14;
+    const leadY = Math.sin(p.angle) * 28 + (p.vy || 0) * 0.14;
     let targetCamX = p.x + leadX;
     let targetCamY = p.y + leadY;
 
@@ -3350,13 +3355,9 @@ window.MineGame = {
     const halfH = this.viewH / 2;
     targetCamY = Math.max(halfH, Math.min(worldH - halfH, targetCamY));
 
-    // Критично-демпфована пружина камери (відчуття Unity/Godot)
-    const springK = 52;
-    const damp = 13.5;
-    st.camVx = ((st.camVx || 0) + (targetCamX - st.camX) * springK * dt) * Math.max(0, 1 - damp * dt);
-    st.camVy = ((st.camVy || 0) + (targetCamY - st.camY) * springK * dt) * Math.max(0, 1 - damp * dt);
-    st.camX += st.camVx * dt;
-    st.camY += st.camVy * dt;
+    const camAlpha = 1 - Math.exp(-8.5 * dt);
+    st.camX += (targetCamX - st.camX) * camAlpha;
+    st.camY += (targetCamY - st.camY) * camAlpha;
 
     if (window.AppUI) {
       window.AppUI.syncMineHUD(st, isStalling);

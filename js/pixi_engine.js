@@ -733,7 +733,7 @@
     _drawWorldProps(bg, st, minX, maxX, minY, maxY) {
       // Gold & Amber veins
       if (st.veins) {
-        const goldTex = this.getAssetTexture('blocks.goldVein');
+        const goldTex = this.getAssetTexture('blocks.goldOverlay');
         const amberTex = this.getAssetTexture('blocks.amberVein');
         for (let i = 0; i < st.veins.length; i++) {
           const v = st.veins[i];
@@ -744,7 +744,7 @@
           if (tex) {
             const sp = this.propPool.acquire(tex);
             sp.position.set(v.x, v.y);
-            const sz = v.r * 2.4 * pulse;
+            const sz = v.r * 2.5 * pulse;
             sp.width = sz;
             sp.height = sz;
             if (v.flash > 0) sp.tint = 0xffffff;
@@ -753,7 +753,33 @@
             bg.drawCircle(v.x, v.y, v.r * pulse);
             bg.endFill();
           }
-          this._addLight(v.x, v.y, v.r * 2.3, isAmber ? 0xfb923c : 0xfacc15, 0.28 + (v.flash > 0 ? 0.35 : 0));
+          this._addLight(v.x, v.y, v.r * 2.2, isAmber ? 0xfb923c : 0xfacc15, 0.28 + (v.flash > 0 ? 0.35 : 0));
+        }
+      }
+
+      // Buried rare artifacts + radar pulse
+      if (st.artifactCoords && st.artifactCoords.length) {
+        const p = st.player;
+        const radarRange = st.radarLvl > 0 ? (260 + st.radarLvl * 140) : 220;
+        for (let i = 0; i < st.artifactCoords.length; i++) {
+          const ac = st.artifactCoords[i];
+          if (ac.collected) continue;
+          const ax = ac.c * TILE + TILE * 0.5;
+          const ay = ac.r * TILE + TILE * 0.5;
+          if (ax < minX || ax > maxX || ay < minY || ay > maxY) continue;
+          const dist = Math.hypot(ax - p.x, ay - p.y);
+          if (dist > radarRange) continue;
+          const col = parseHex(ac.artDef && ac.artDef.color, 0x22d3ee);
+          const pulse = 0.5 + 0.5 * Math.sin(st.elapsed * 5.2 + i);
+          const ringR = 12 + ((st.elapsed * 26 + i * 11) % 24);
+          bg.lineStyle(2, col, (1 - (ringR - 12) / 24) * 0.75);
+          bg.drawCircle(ax, ay, ringR);
+          bg.lineStyle(1.5, 0xe0f2fe, 0.9);
+          bg.beginFill(col, 0.85);
+          bg.drawPolygon([ax, ay - 10, ax + 8, ay, ax, ay + 10, ax - 8, ay]);
+          bg.endFill();
+          bg.lineStyle(0);
+          this._addLight(ax, ay, 44 + pulse * 16, col, 0.38 + pulse * 0.22);
         }
       }
 
@@ -783,7 +809,7 @@
         const burTex = this.getAssetTexture('enemies.burrow');
         for (let i = 0; i < st.burrows.length; i++) {
           const b = st.burrows[i];
-          if (b.destroyed || b.x < minX || b.x > maxX || b.y < minY || b.y > maxY) continue;
+          if (b.alive === false || b.destroyed || b.x < minX || b.x > maxX || b.y < minY || b.y > maxY) continue;
           const pulse = 1 + Math.sin(st.elapsed * 3.2 + i) * 0.05;
           if (burTex) {
             const sp = this.propPool.acquire(burTex);
@@ -835,6 +861,7 @@
     },
 
     _drawEnemies(eh, st, minX, maxX, minY, maxY) {
+      const p = st.player;
       for (let i = 0; i < st.enemies.length; i++) {
         const e = st.enemies[i];
         if (e.hp <= 0 || e.x < minX || e.x > maxX || e.y < minY || e.y > maxY) continue;
@@ -846,13 +873,33 @@
         sh.height = e.r * 1.45;
         sh.alpha = 0.55;
 
-        // Living squash-and-stretch breathing & crawl wiggle
-        const phase = st.elapsed * (e.heavy ? 7.5 : 13.0) + (e._animSeed || i * 1.7);
-        const hitSquash = e.flash > 0 ? 0.20 : 0;
-        const stretchX = 1 + Math.sin(phase) * 0.08 + hitSquash;
-        const stretchY = 1 - Math.sin(phase) * 0.08 - hitSquash * 0.7;
-        const wiggle = Math.sin(phase * 1.2) * 0.12;
-        const faceAng = (e.faceAngle !== undefined ? e.faceAngle : Math.atan2(st.player.y - e.y, st.player.x - e.x));
+        // Kamikaze pulsing danger ring telegraph
+        if (e.type === 'kamikaze') {
+          const distP = Math.hypot(p.x - e.x, p.y - e.y);
+          const danger = Math.max(0, 1 - distP / 145);
+          if (danger > 0.05) {
+            const pulseA = (0.28 + Math.abs(Math.sin(st.elapsed * 20)) * 0.52) * danger;
+            eh.lineStyle(2.2, 0xf97316, pulseA);
+            eh.drawCircle(e.x, e.y, e.r * 3.3 * (0.88 + danger * 0.16));
+            eh.lineStyle(0);
+          }
+        }
+        // Boss golden aura ring
+        if (e.boss) {
+          eh.lineStyle(2.5, 0xfacc15, 0.8);
+          eh.drawCircle(e.x, e.y, e.r * 1.55);
+          eh.lineStyle(0);
+        }
+
+        // Living squash-and-stretch breathing & crawl wiggle (strictly head-forward: 0 rad = right)
+        const phase = st.elapsed * (e.heavy ? 7.5 : 12.0) + (e._animSeed || i * 1.7);
+        const hitSquash = e.flash > 0 ? 0.16 : 0;
+        const stretchX = 1 + Math.sin(phase) * 0.065 + hitSquash;
+        const stretchY = 1 - Math.sin(phase) * 0.065 - hitSquash * 0.6;
+        const wiggle = Math.sin(phase * 1.1) * (e.heavy ? 0.07 : 0.11);
+        const faceAng = typeof e.facing === 'number'
+          ? e.facing
+          : (e.faceAngle !== undefined ? e.faceAngle : Math.atan2(p.y - e.y, p.x - e.x));
 
         const tex = this.getAssetTexture(`enemies.${e.type}`);
         if (tex) {
@@ -861,7 +908,7 @@
           const sz = e.r * 2.55;
           sp.width = sz * stretchX;
           sp.height = sz * stretchY;
-          sp.rotation = faceAng + Math.PI / 2 + wiggle;
+          sp.rotation = faceAng + wiggle;
           if (e.flash > 0) sp.tint = 0xffffff;
           else if (e.cryoTimer > 0) sp.tint = 0x7dd3fc;
           else if (e.burnTimer > 0) sp.tint = 0xfdba74;
@@ -901,11 +948,10 @@
     _drawRig(st) {
       const p = st.player;
       const k = window.RIG ? window.RIG.unitScale({ scale: p.sizeScale, tier: p.skinTier }) : 0.22;
-      // Subtle hull recoil & drill vibration offset for physical weight
+      // Steady heavy hull (only brief recoil on hard rock/hits, zero constant vibration)
       const recoil = p.recoilOffset || 0;
-      const jolt = p.drillingBlock ? (Math.sin(st.elapsed * 75) * 1.35) : 0;
-      const rx = p.x - Math.cos(p.angle) * (recoil + jolt);
-      const ry = p.y - Math.sin(p.angle) * (recoil + jolt);
+      const rx = p.x - Math.cos(p.angle) * recoil;
+      const ry = p.y - Math.sin(p.angle) * recoil;
 
       this.rigRoot.position.set(rx, ry);
       this.rigRoot.rotation = p.angle;
@@ -916,6 +962,34 @@
       this.rigShadow.height = 165 * k;
       this.rigShadow.alpha = 0.65;
 
+      // Side modules (shield plates / tesla coils / saws)
+      const sg = this.rigSideGfx;
+      sg.clear();
+      if (p.perks) {
+        if (p.perks.aegis > 0 || p.perks.gold_armor > 0) {
+          sg.beginFill(0x38bdf8, 0.85);
+          sg.lineStyle(1.5, 0xe0f2fe, 0.9);
+          sg.drawRoundedRect(-52 * k, -68 * k, 104 * k, 14 * k, 4 * k);
+          sg.drawRoundedRect(-52 * k, 54 * k, 104 * k, 14 * k, 4 * k);
+          sg.endFill();
+          sg.lineStyle(0);
+        }
+        if (p.perks.arc > 0 || p.perks.tesla_pylon > 0) {
+          sg.beginFill(0x22d3ee, 0.9);
+          sg.drawCircle(-18 * k, -64 * k, 10 * k);
+          sg.drawCircle(-18 * k, 64 * k, 10 * k);
+          sg.endFill();
+        }
+        if (p.perks.boomerang > 0 || p.perks.shrapnel > 0) {
+          sg.lineStyle(2, 0xfbbf24, 0.95);
+          sg.beginFill(0x94a3b8, 0.95);
+          sg.drawCircle(26 * k, -66 * k, 14 * k);
+          sg.drawCircle(26 * k, 66 * k, 14 * k);
+          sg.endFill();
+          sg.lineStyle(0);
+        }
+      }
+
       // Chassis, Drill, Turret textures
       const chTex = this.getAssetTexture('rig.chassis');
       const drTex = this.getAssetTexture('rig.drill');
@@ -925,7 +999,7 @@
 
       if (drTex && sp) {
         const dScale = 1 + (p.sizeScale - 1) * 0.25;
-        const vibY = p.drillingBlock ? Math.sin(p.spinPhase * 1.4) * 2.8 : Math.sin(p.spinPhase) * 0.8;
+        const vibY = p.drillingBlock ? Math.sin(p.spinPhase * 1.1) * 0.9 : 0;
         const drillTint = p.heat > 0.35
           ? (p.heat > 0.75 ? 0xffa07a : 0xffd2a6)
           : 0xffffff;

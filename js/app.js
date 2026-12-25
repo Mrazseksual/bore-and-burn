@@ -1372,7 +1372,7 @@ window.AppUI = {
       },
       {
         id: 'workshop',
-        x: 41.8, y: 46.5, w: 11.8,
+        x: 48.5, y: 48.5, w: 11.8,
         sprite: bLvl('workshop') > 0 ? bPaths.workshop : bPaths.ruins,
         title: t('building.workshop.name'),
         unlocked: bLvl('workshop') > 0
@@ -1387,7 +1387,7 @@ window.AppUI = {
       },
       {
         id: 'mine',
-        x: 31.0, y: 53.5, w: 11.8,
+        x: 30.8, y: 53.5, w: 11.8,
         sprite: bPaths.mine,
         title: t('building.mine.name'),
         unlocked: true,
@@ -1403,7 +1403,7 @@ window.AppUI = {
       },
       {
         id: 'merchant',
-        x: 37.5, y: 66.8, w: 11.6,
+        x: 41.5, y: 68.0, w: 11.6,
         sprite: bLvl('merchant') > 0 ? bPaths.merchant : bPaths.ruins,
         title: t('building.merchant.name'),
         unlocked: bLvl('merchant') > 0,
@@ -1572,7 +1572,7 @@ window.AppUI = {
     // Масштабуємо велику карту так, щоб будівлі залишались великими і можна було вільно свайпати в усі боки
     const baseW = 2350;
     const baseH = 1008;
-    const scale = Math.max(vh / baseH, Math.min(1.18, Math.max(0.86, (vw * 1.9) / baseW)));
+    const scale = Math.max(vh / baseH, Math.min(1.12, Math.max(0.72, (vw * 1.72) / baseW)));
     const worldW = Math.round(baseW * scale);
     const worldH = Math.round(baseH * scale);
     world.style.width = `${worldW}px`;
@@ -1588,9 +1588,9 @@ window.AppUI = {
     };
 
     if (!window.AppState.townCam) {
-      // Відкриваємо камеру так, щоб одразу без свайпу було видно Спуск у шахту + Майстерню + Торговця!
-      const initX = -(worldW * 0.365 - vw / 2);
-      const initY = -(worldH * 0.53 - vh * 0.52);
+      // Відкриваємо камеру по центру між Спуском (30.8%) та Майстернею (48.5%), щоб обидві будівлі й Торговець були в кадрі без свайпу!
+      const initX = -(worldW * 0.372 - vw / 2);
+      const initY = -(worldH * 0.54 - vh * 0.52);
       window.AppState.townCam = clamp(initX, initY);
     } else {
       window.AppState.townCam = clamp(window.AppState.townCam.x, window.AppState.townCam.y);
