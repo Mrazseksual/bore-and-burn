@@ -745,14 +745,6 @@ window.AppUI = {
       radarEl.classList.add('hidden');
     }
 
-    const stallEl = document.getElementById('hudStall');
-    if (isStalling) {
-      stallEl.textContent = `⚠️ ${t('hud.stall_warn')}`;
-      stallEl.classList.remove('hidden');
-    } else {
-      stallEl.classList.add('hidden');
-    }
-
     const boostBtn = document.getElementById('hudBoostBtn');
     if (boostBtn) {
       boostBtn.style.opacity = p.boostCd <= 0 ? '1' : '0.5';
@@ -1204,8 +1196,6 @@ window.AppUI = {
             </span>
             <span id="hudRadar" class="hidden px-2.5 py-0.5 rounded-lg bg-cyan-950/90 border border-cyan-400/50 text-xs font-bold text-cyan-200 animate-pulse"></span>
           </div>
-
-          <div id="hudStall" class="hidden mx-auto max-w-xs text-center px-3 py-1 rounded-xl bg-red-950/90 border border-red-500/70 text-xs font-extrabold text-red-200 shadow"></div>
         </div>
 
         <div class="flex items-end justify-between gap-2">

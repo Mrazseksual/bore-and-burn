@@ -3175,25 +3175,6 @@ window.MineGame = {
           ctx.globalAlpha = 1;
         }
 
-        // Рельєфний зріз породи ТІЛЬКИ на межі з проритим тунелем (суцільна земля всередині!)
-        if (topEmpty || botEmpty || leftEmpty || rightEmpty) {
-          ctx.fillStyle = 'rgba(18, 13, 10, 0.85)';
-          if (topEmpty) ctx.fillRect(x, y, TILE, 3);
-          if (botEmpty) ctx.fillRect(x, y + TILE - 3, TILE, 3);
-          if (leftEmpty) ctx.fillRect(x, y, 3, TILE);
-          if (rightEmpty) ctx.fillRect(x + TILE - 3, y, 3, TILE);
-
-          ctx.fillStyle = def.hi;
-          ctx.globalAlpha = 0.22;
-          if (topEmpty) ctx.fillRect(x, y + 3, TILE, 2);
-          if (leftEmpty) ctx.fillRect(x + 3, y, 2, TILE);
-          ctx.fillStyle = def.shade;
-          ctx.globalAlpha = 0.35;
-          if (botEmpty) ctx.fillRect(x, y + TILE - 6, TILE, 3);
-          if (rightEmpty) ctx.fillRect(x + TILE - 6, y, 3, TILE);
-          ctx.globalAlpha = 1;
-        }
-
         // ВБУДОВАНЕ ЗОЛОТО прямо всередині блоку (піску, глини чи каменю)
         if (cell.gold > 0) {
           const goldImg = window.getLoadedImage('blocks.goldOverlay');
@@ -3233,7 +3214,7 @@ window.MineGame = {
           }
         }
 
-        // Органічні тріщини породи (без квадратних тіней та зайвих смужок на сусідніх блоках!)
+        // Органічні тріщини породи (без смужок ХП та геометричних ліній!)
         if (cell.hp < cell.maxHp) {
           const dmgRatio = 1 - Math.max(0, cell.hp) / cell.maxHp;
           const cx0 = x + TILE * 0.5;
@@ -3261,14 +3242,6 @@ window.MineGame = {
             ctx.lineTo(cx0 + 9, cy0 + 14);
           }
           ctx.stroke();
-
-          // Компактна смужка ХП показується ТІЛЬКИ на блоці, який бур гризе прямо зараз
-          if (p.drillingBlock && p.drillingBlock.r === r && p.drillingBlock.c === c) {
-            ctx.fillStyle = 'rgba(0,0,0,0.68)';
-            ctx.fillRect(x + 7, y + TILE - 8, TILE - 14, 4.5);
-            ctx.fillStyle = cell.type >= B_STONE ? '#38bdf8' : '#facc15';
-            ctx.fillRect(x + 8, y + TILE - 7, (TILE - 16) * Math.max(0, cell.hp / cell.maxHp), 2.5);
-          }
         }
       }
     }
