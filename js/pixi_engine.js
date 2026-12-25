@@ -19,6 +19,7 @@
     uniform float uBoost;      // 0..1 boost active
     uniform float uDepth;      // 0..1 depth progress
     uniform vec4 uShock;       // xy = center (0..1), z = radius (0..0.6), w = strength (0..1)
+    uniform float uLowHp;      // 0..1 low-HP danger pulse
 
     float luma(vec3 c) {
       return dot(c, vec3(0.299, 0.587, 0.114));
@@ -68,6 +69,12 @@
       float vig = smoothstep(0.38, 1.02, distCenter);
       vec3 caveDark = mix(vec3(0.05, 0.04, 0.04), vec3(0.03, 0.05, 0.09), uDepth);
       col = mix(col, col * 0.68 + caveDark * 0.16, vig * 0.45);
+
+      // Low-HP danger heartbeat pulse along screen edges
+      if (uLowHp > 0.01) {
+        float beat = 0.55 + 0.45 * sin(uTime * 6.5);
+        col += vec3(0.85, 0.08, 0.06) * vig * uLowHp * beat * 0.42;
+      }
 
       // Warm rim glow during boost or high drill heat
       float rimEnergy = max(uBoost * 0.75, max(0.0, uHeat - 0.55) * 0.9);
@@ -350,7 +357,19 @@
       this.bannerText.visible = false;
       this.screenHudLayer.addChild(this.bannerText);
 
-      // Custom GLSL atmosphere + bloom + shockwave + volumetric headlight shader
+      this.extDistText = new PIXI.Text('', {
+        fontFamily: 'system-ui, -apple-system, sans-serif',
+        fontSize: 11,
+        fontWeight: '900',
+        fill: '#6ee7b7',
+        stroke: '#0c0a09',
+        strokeThickness: 3.5
+      });
+      this.extDistText.anchor.set(0.5);
+      this.extDistText.visible = false;
+      this.screenHudLayer.addChild(this.extDistText);
+
+      // Custom GLSL atmosphere + bloom + shockwave + low-HP pulse shader
       try {
         this.filter = new PIXI.Filter(undefined, ATMOSPHERE_FRAG, {
           uRes: [1280, 720],
@@ -360,7 +379,8 @@
           uHeat: 0,
           uBoost: 0,
           uDepth: 0,
-          uShock: [0.5, 0.5, 0.0, 0.0]
+          uShock: [0.5, 0.5, 0.0, 0.0],
+          uLowHp: 0
         });
         this.world.filters = [this.filter];
       } catch (e) {
@@ -420,6 +440,8 @@
     },
 
     clearChunks() {
+      this._visX = undefined;
+      this._visY = undefined;
       for (const entry of this.chunkSprites.values()) {
         this.chunksLayer.removeChild(entry.sprite);
         entry.sprite.destroy({ texture: true, baseTexture: true });
@@ -642,6 +664,8 @@
         u.uHeat = p.heat || 0;
         u.uBoost = p.boostTimer > 0 ? Math.min(1, p.boostTimer * 2.5) : 0;
         u.uDepth = Math.min(1, (st.maxDepthReached || 0) / Math.max(1, st.playRows));
+        const hpRatio = p.hp / Math.max(1, p.maxHp);
+        u.uLowHp = hpRatio < 0.32 ? Math.min(1, (0.32 - hpRatio) / 0.25) : 0;
         if (st.shockwave) {
           const sw = st.shockwave;
           const prog = Math.min(1, sw.t / Math.max(0.01, sw.dur));
@@ -737,18 +761,19 @@
     },
 
     _drawWorldHazards(bg, fx, st, minX, maxX, minY, maxY) {
-      // Magma zones
+      // Magma zones (soft organic molten lava pools)
       for (let i = 0; i < st.magmaZones.length; i++) {
         const z = st.magmaZones[i];
         if (z.x < minX || z.x > maxX || z.y < minY || z.y > maxY) continue;
         const a = Math.min(1, z.life / Math.max(0.1, z.maxLife));
-        bg.beginFill(0xf97316, 0.35 * a);
-        bg.drawCircle(z.x, z.y, z.r);
-        bg.endFill();
-        bg.beginFill(0xfef08a, 0.5 * a);
-        bg.drawCircle(z.x, z.y, z.r * 0.48);
-        bg.endFill();
-        this._addLight(z.x, z.y, z.r * 1.85, 0xf97316, 0.36 * a);
+        const sp = this.debrisPool.acquire(this.glowTex);
+        sp.blendMode = PIXI.BLEND_MODES.NORMAL;
+        sp.position.set(z.x, z.y);
+        sp.width = z.r * 2.2;
+        sp.height = z.r * 2.2;
+        sp.tint = 0xea580c;
+        sp.alpha = 0.55 * a;
+        this._addLight(z.x, z.y, z.r * 1.55, 0xfb923c, 0.28 * a);
       }
 
       // Gravity wells
@@ -1468,7 +1493,8 @@
         g.endFill();
       }
 
-      // Off-screen Extraction Pod compass arrow
+      // Off-screen Extraction Pod compass arrow + distance in meters
+      let showExtDist = false;
       if (st.extraction) {
         const ext = st.extraction;
         const sx = ext.x + this.world.position.x;
@@ -1487,8 +1513,17 @@
           ]);
           g.endFill();
           g.lineStyle(0);
+          if (this.extDistText) {
+            const distM = Math.max(1, Math.round(Math.hypot(ext.x - p.x, ext.y - p.y) / TILE));
+            const unit = window.I18N && window.I18N.lang === 'en' ? 'm' : 'м';
+            this.extDistText.text = `${distM}${unit}`;
+            this.extDistText.position.set(ax, ay + 20);
+            this.extDistText.visible = true;
+            showExtDist = true;
+          }
         }
       }
+      if (!showExtDist && this.extDistText) this.extDistText.visible = false;
 
       // Event banner
       if (st.eventBanner && st.eventBanner.life > 0) {

@@ -853,9 +853,12 @@ window.MineGame = {
     p.boostCd = (hasPhase ? Math.max(2.0, 5.0 * (1 - Math.min(0.55, 0.28 + phasePwr * 0.06))) : 5.0) * nitroMult;
     p.boostTimer = hasPhase ? 0.58 : 0.48;
     p.invuln = Math.max(p.invuln, hasPhase ? 0.55 : 0.42);
-    st.shake = Math.max(st.shake, hasPhase ? 8 : 5);
+    this.triggerImpact(hasPhase ? 7 : 4.5, 0, hasPhase ? 0.45 : 0.22);
+    this.triggerShockwave(p.x, p.y, hasPhase ? 0.9 : 0.42);
     this.ensureAudio();
-    this.beep(hasPhase ? 260 : 180, 0.14, 'sawtooth', 0.05, 130);
+    if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.boost(hasPhase);
+    else this.beep(hasPhase ? 260 : 180, 0.14, 'sawtooth', 0.05, 130);
+    if (window.GameHaptics) window.GameHaptics.boost();
     st.rings.push({ x: p.x, y: p.y, r: 10, maxR: hasPhase ? 78 + phasePwr * 10 : 52, color: hasPhase ? '#22d3ee' : '#facc15', life: 0.28, maxLife: 0.28, width: 5 });
     this.spawnParticles(p.x - Math.cos(p.angle) * 18, p.y - Math.sin(p.angle) * 18, hasPhase ? '#22d3ee' : '#fb923c', 12, 190, 4.2);
     if (hasPhase) {
@@ -1867,7 +1870,11 @@ window.MineGame = {
   },
 
   update(dt) {
-    if (!this.active || this.paused || !this.state) return;
+    if (!this.active || !this.state) return;
+    if (this.paused) {
+      if (window.GameAudio) window.GameAudio.stopDrillLoop();
+      return;
+    }
     const st = this.state;
     const p = st.player;
 
@@ -1881,8 +1888,8 @@ window.MineGame = {
       if (t < 0.50) {
         st.doorOpen = smooth(t / 0.50);
         if (Math.random() < 0.35) {
-          this.spawnParticles(p.x - 24, 0.9 * TILE, '#cbd5e1', 1, 55, 4);
-          this.spawnParticles(p.x + 24, 0.9 * TILE, '#cbd5e1', 1, 55, 4);
+          this.spawnParticles(p.x - 24, 0.9 * TILE, '#cbd5e1', 1, 55, 4, 'smoke');
+          this.spawnParticles(p.x + 24, 0.9 * TILE, '#cbd5e1', 1, 55, 4, 'smoke');
         }
       } else if (t < 1.22) {
         st.doorOpen = 1;
@@ -1891,7 +1898,8 @@ window.MineGame = {
         if (!st.introSlamDone && st.doorOpen < 0.08) {
           st.introSlamDone = true;
           st.shake = 5;
-          this.beep(75, 0.16, 'sawtooth', 0.06, -30);
+          if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.doorSlam();
+          else this.beep(75, 0.16, 'sawtooth', 0.06, -30);
         }
       }
 

@@ -303,4 +303,13 @@
 
   window.GameHaptics = GameHaptics;
   window.GameAudio = GameAudio;
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) GameAudio.stopDrillLoop();
+    });
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', () => GameAudio.stopDrillLoop());
+  }
 })();
