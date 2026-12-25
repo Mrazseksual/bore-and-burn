@@ -1026,18 +1026,18 @@ window.AppUI = {
         const def = window.ARTIFACTS_CATALOG.find(a => a.id === artId) || window.ARTIFACTS_CATALOG[0];
         totalVal += def.value;
         return `
-          <div class="flex items-center justify-between gap-2 px-5 py-3.5" style="background-image:url('${cCommon}');background-size:100% 100%;background-repeat:no-repeat;">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <div class="w-8 h-8 rounded-lg bg-stone-950/90 border border-amber-500/40 flex items-center justify-center text-lg shrink-0">${def.icon}</div>
+          <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${cCommon}');">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="w-7 h-7 rounded bg-stone-950/90 border border-amber-500/40 flex items-center justify-center text-base shrink-0">${def.icon}</div>
               <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-extrabold text-amber-100 truncate">${t(`artifact.${def.id}`)}</div>
-                <div class="text-xs font-mono font-bold text-amber-300">+${def.value}</div>
+                <div class="text-xs font-extrabold text-amber-100 truncate">${t(`artifact.${def.id}`)}</div>
+                <div class="text-[11px] font-mono font-bold text-amber-300">+${def.value}</div>
               </div>
             </div>
             <button
               type="button"
               onclick="AppUI.sellArtifactAt(${idx})"
-              class="px-3 py-1.5 rounded-md bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/70 text-stone-950 font-black text-xs hover:brightness-110 cursor-pointer shrink-0">
+              class="px-2.5 py-1.5 rounded bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/70 text-stone-950 font-black text-[11px] hover:brightness-110 cursor-pointer shrink-0">
               ${t('merchant.sell_one', { val: def.value })}
             </button>
           </div>
@@ -1045,8 +1045,8 @@ window.AppUI = {
       }).join('');
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
-          <div class="w-full max-w-md px-8 py-9 space-y-3 max-h-[90vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');background-size:100% 100%;background-repeat:no-repeat;">
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
+          <div class="ui-modal-frame-tall w-full max-w-md space-y-2.5 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
             <div class="flex items-start justify-between gap-2">
               <div>
                 <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${t('merchant.title')}</h2>
@@ -1117,22 +1117,22 @@ window.AppUI = {
         const canAfford = save.gold >= cost && !isMax;
 
         return `
-          <div class="px-5 py-3.5 space-y-2" style="background-image:url('${cCommon}');background-size:100% 100%;background-repeat:no-repeat;">
+          <div class="ui-card-common space-y-1.5" style="background-image:url('${cCommon}');">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-xs sm:text-sm font-black uppercase tracking-wide text-amber-100">${t(`upg.${u.id}.name`)}</span>
-                  <span class="text-[11px] font-mono text-amber-300/90">LV.${cur}</span>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-xs font-black uppercase tracking-wide text-amber-100 leading-tight">${t(`upg.${u.id}.name`)}</span>
+                  <span class="text-[10px] font-mono text-amber-300/90">LV.${cur}</span>
                 </div>
-                <div class="text-[11px] text-stone-300/85 leading-snug mt-0.5">${t(`upg.${u.id}.desc`)}</div>
+                <div class="text-[11px] text-stone-300/85 leading-snug mt-0.5 break-words">${t(`upg.${u.id}.desc`)}</div>
               </div>
-              <span class="text-xs font-mono font-bold text-amber-300 shrink-0">${u.formatStat(cur)}</span>
+              <span class="text-[11px] font-mono font-bold text-amber-300 shrink-0">${u.formatStat(cur)}</span>
             </div>
             <button
               type="button"
               ${isMax || !canAfford ? 'disabled' : ''}
               onclick="AppUI.buyWorkshopUpgrade('${u.id}')"
-              class="w-full py-1.5 px-3 rounded-md text-xs font-black uppercase tracking-wider transition ${
+              class="w-full py-1.5 px-2.5 rounded text-[11px] font-black uppercase tracking-wider transition ${
                 isMax
                   ? 'bg-stone-900/90 text-emerald-400 border border-emerald-500/40 cursor-default'
                   : canAfford
@@ -1146,61 +1146,61 @@ window.AppUI = {
       }).join('');
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2.5">
-          <div class="w-full max-w-md px-7 py-8 space-y-2.5 max-h-[94vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');background-size:100% 100%;background-repeat:no-repeat;">
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
+          <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[94vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
             <div class="flex items-center justify-between gap-2">
-              <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${t('workshop.title')}</h2>
-              <span class="px-2.5 py-1 rounded bg-stone-950/90 border border-amber-500/50 text-xs font-mono font-black text-amber-300">
+              <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 drop-shadow truncate">${t('workshop.title')}</h2>
+              <span class="px-2 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-xs font-mono font-black text-amber-300 shrink-0">
                 ${save.gold} G
               </span>
             </div>
 
             <!-- Прев'ю поточного корпусу та прогрес по 5 рівнів кожного пункту -->
-            <div class="p-2.5 rounded-lg bg-stone-950/80 border border-stone-700/70 space-y-2">
-              <div class="flex items-center gap-3">
-                <canvas id="workshopDrillPreview" width="124" height="78" class="shrink-0 rounded bg-stone-900 border border-stone-700"></canvas>
+            <div class="p-2 rounded-lg bg-stone-950/80 border border-stone-700/70 space-y-1.5">
+              <div class="flex items-center gap-2.5">
+                <canvas id="workshopDrillPreview" width="110" height="68" class="shrink-0 rounded bg-stone-900 border border-stone-700"></canvas>
                 <div class="min-w-0 flex-1 space-y-1">
                   <div class="flex items-center justify-between gap-1">
-                    <span class="text-sm font-black uppercase text-amber-300 truncate">${t(skin.key)}</span>
+                    <span class="text-xs font-black uppercase text-amber-300 truncate">${t(skin.key)}</span>
                     ${skin.tier >= 2 ? `
                       <button
                         type="button"
                         onclick="AppUI.openEvolutionShowcase(${skin.tier - 1}, ${skin.tier})"
-                        class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold hover:bg-amber-500/30 cursor-pointer shrink-0">
+                        class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-bold hover:bg-amber-500/30 cursor-pointer shrink-0">
                         ${t('workshop.replay_evo')}
                       </button>
                     ` : ''}
                   </div>
-                  <div class="text-xs font-mono text-stone-300">${t('workshop.total_level', { tier: skin.tier, lvl: totalLvl })}</div>
+                  <div class="text-[11px] font-mono text-stone-300">${t('workshop.total_level', { tier: skin.tier, lvl: totalLvl })}</div>
                 </div>
               </div>
 
-              <div class="pt-1.5 border-t border-stone-800/80 space-y-1">
-                <div class="text-[11px] text-stone-400">
+              <div class="pt-1 border-t border-stone-800/80 space-y-1">
+                <div class="text-[10px] text-stone-400">
                   ${targetMilestone ? t('workshop.evo_rule', { target: targetMilestone }) : t('workshop.max_skin')}
                 </div>
                 ${targetMilestone ? `<div class="flex flex-wrap gap-1">${milestoneBadges}</div>` : ''}
               </div>
             </div>
 
-            <div class="space-y-2 overflow-y-auto flex-1 pr-1">
+            <div class="space-y-1.5 overflow-y-auto flex-1 pr-0.5">
               <div class="space-y-1.5">
-                <div class="text-[11px] font-black uppercase tracking-widest text-amber-300/90 px-1">${t('rig.section_title')}</div>
+                <div class="text-[10px] font-black uppercase tracking-widest text-amber-300/90 px-1">${t('rig.section_title')}</div>
                 ${(window.RIG_CLASSES || []).map(r => {
                   const unlocked = (save.unlockedRigs || ['standard']).includes(r.id);
                   const equipped = (save.selectedRig || 'standard') === r.id;
                   const canBuy = !unlocked && save.gold >= r.cost;
                   return `
-                    <div class="flex items-center justify-between gap-2 px-5 py-3" style="background-image:url('${equipped ? cRare : cCommon}');background-size:100% 100%;background-repeat:no-repeat;">
+                    <div class="${equipped ? 'ui-card-rare' : 'ui-card-common'} flex items-center justify-between gap-2" style="background-image:url('${equipped ? cRare : cCommon}');">
                       <div class="min-w-0">
-                        <div class="text-xs font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'}">${t(`rig.${r.id}.name`)}</div>
-                        <div class="text-[11px] text-stone-300/85 leading-tight mt-0.5">${t(`rig.${r.id}.desc`)}</div>
+                        <div class="text-[11px] font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'} leading-tight">${t(`rig.${r.id}.name`)}</div>
+                        <div class="text-[10px] text-stone-300/85 leading-tight mt-0.5 break-words">${t(`rig.${r.id}.desc`)}</div>
                       </div>
                       <button
                         type="button"
                         onclick="AppUI.selectOrBuyRig('${r.id}')"
                         ${!unlocked && !canBuy ? 'disabled' : ''}
-                        class="shrink-0 px-2.5 py-1.5 rounded-md text-[11px] font-black uppercase tracking-wide transition ${
+                        class="shrink-0 px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide transition ${
                           equipped
                             ? 'bg-sky-500/25 border border-sky-300/70 text-sky-200 cursor-default'
                             : unlocked
@@ -1297,6 +1297,13 @@ window.AppUI = {
             : offer.rarity === 'rare'
               ? window.ASSET_PATHS.ui.cardRare
               : window.ASSET_PATHS.ui.cardCommon;
+        const cardClass = hasSyn
+          ? 'ui-card-synergy'
+          : offer.rarity === 'epic'
+            ? 'ui-card-epic'
+            : offer.rarity === 'rare'
+              ? 'ui-card-rare'
+              : 'ui-card-common';
         const titleColor = hasSyn || offer.rarity === 'epic'
           ? 'text-fuchsia-200'
           : offer.rarity === 'rare'
@@ -1304,7 +1311,7 @@ window.AppUI = {
             : 'text-amber-200';
         const rInfo = (window.PERK_RARITIES && window.PERK_RARITIES[offer.rarity]) || { badge: 'bg-stone-800 text-stone-200' };
         const synHtml = (offer.newSynergies || []).map(sid => `
-          <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-fuchsia-950/90 border border-fuchsia-400/80 text-[10px] font-black uppercase tracking-wider text-fuchsia-200">
+          <div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-fuchsia-950/90 border border-fuchsia-400/80 text-[9px] font-black uppercase tracking-wider text-fuchsia-200">
             ${t('perk.synergy_unlock', { name: t('synergy.' + sid) })}
           </div>
         `).join('');
@@ -1312,32 +1319,32 @@ window.AppUI = {
         <button
           type="button"
           onclick="AppUI.choosePerk(${idx})"
-          class="w-full text-left px-6 py-4 hover:brightness-115 active:scale-[0.98] transition cursor-pointer space-y-1.5 drop-shadow-[0_6px_14px_rgba(0,0,0,0.75)]"
-          style="background-image:url('${cardBg}');background-size:100% 100%;background-repeat:no-repeat;">
-          <div class="flex items-center justify-between gap-2">
-            <div class="text-sm font-black uppercase tracking-wide ${titleColor} drop-shadow">
+          class="${cardClass} w-full text-left hover:brightness-115 active:scale-[0.98] transition cursor-pointer space-y-1 drop-shadow-[0_6px_14px_rgba(0,0,0,0.75)]"
+          style="background-image:url('${cardBg}');">
+          <div class="flex items-center justify-between gap-1.5 min-w-0">
+            <div class="text-xs sm:text-[13px] font-black uppercase tracking-wide ${titleColor} drop-shadow truncate min-w-0">
               ${t(`perk.${offer.id}.name`)}
             </div>
             <div class="flex items-center gap-1 shrink-0">
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-black uppercase ${rInfo.badge}">${t(`rarity.${offer.rarity}`)}</span>
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-stone-950/90 border border-amber-500/40 text-amber-200">${t('perk.lvl_badge', { lvl: offer.nextLvl })}</span>
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${rInfo.badge}">${t(`rarity.${offer.rarity}`)}</span>
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-stone-950/90 border border-amber-500/40 text-amber-200">${t('perk.lvl_badge', { lvl: offer.nextLvl })}</span>
             </div>
           </div>
-          <div class="text-xs text-stone-200/90 leading-snug">${t(`perk.${offer.id}.desc`)}</div>
+          <div class="text-[11px] text-stone-200/90 leading-snug break-words">${t(`perk.${offer.id}.desc`)}</div>
           ${synHtml ? `<div class="flex flex-wrap gap-1 pt-0.5">${synHtml}</div>` : ''}
         </button>`;
       }).join('');
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
-          <div class="w-full max-w-md px-8 py-9 space-y-3 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');background-size:100% 100%;background-repeat:no-repeat;">
-            <div class="text-center">
-              <h2 class="text-base font-black uppercase tracking-widest ${window.AppState.perkFromChest ? 'text-yellow-300' : 'text-amber-300'} drop-shadow">
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
+          <div class="ui-modal-frame w-full max-w-md space-y-2 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
+            <div class="text-center pb-0.5">
+              <h2 class="text-sm sm:text-base font-black uppercase tracking-wider ${window.AppState.perkFromChest ? 'text-yellow-300' : 'text-amber-300'} drop-shadow">
                 ${window.AppState.perkFromChest ? t('perk.chest_title') : t('perk.modal_title', { lvl: window.AppState.perkLvl })}
               </h2>
               <p class="text-[11px] text-stone-300/85 mt-0.5">${window.AppState.perkFromChest ? t('perk.chest_sub') : t('perk.modal_sub')}</p>
             </div>
-            <div class="space-y-2.5">${cards}</div>
+            <div class="space-y-1.5">${cards}</div>
           </div>
         </div>
       `;
@@ -1347,10 +1354,10 @@ window.AppUI = {
       const mFrame = window.ASSET_PATHS.ui.modalFrame;
       const res = window.AppState.lastResult;
       return `
-        <div class="fixed inset-0 z-30 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
-          <div class="w-full max-w-sm px-8 py-9 space-y-4 text-center drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');background-size:100% 100%;background-repeat:no-repeat;">
+        <div class="fixed inset-0 z-30 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2">
+          <div class="ui-modal-frame w-full max-w-sm space-y-3 text-center drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
             <div class="space-y-1">
-              <h2 class="text-xl font-black uppercase tracking-wider ${res.won ? 'text-emerald-300' : 'text-red-400'} drop-shadow">
+              <h2 class="text-lg font-black uppercase tracking-wider ${res.won ? 'text-emerald-300' : 'text-red-400'} drop-shadow">
                 ${res.won ? t('result.win_title') : t('result.lose_title')}
               </h2>
               <p class="text-xs text-stone-300 leading-snug">
