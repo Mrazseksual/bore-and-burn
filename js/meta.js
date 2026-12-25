@@ -19,7 +19,9 @@ window.WORKSHOP_UPGRADES = [
     baseCost: 35,
     costMult: 1.24,
     getValue(lvl) {
-      return Math.round((10 + lvl * 4.5 + lvl * lvl * 0.12) * 10) / 10;
+      const base = 10 + lvl * 4.5 + lvl * lvl * 0.12;
+      const deepBoost = lvl > 10 ? Math.pow(1.19, lvl - 10) * 14 : 0;
+      return Math.round((base + deepBoost) * 10) / 10;
     },
     formatStat(lvl) {
       return window.I18N.t('upg.drillDmg.stat', { val: this.getValue(lvl) });

@@ -5,24 +5,45 @@
 const TILE = 48;
 
 const B_EMPTY = 0;
-const B_SAND = 1;   // Пісок (10 HP)
-const B_CLAY = 2;   // Глина (20 HP)
-const B_GRAVEL = 3;   // Гравій (50 HP, +5 зол.)
-const B_ROCK = 4;     // Камінь (100 HP, +10 зол. — з 2-го рівня)
-const B_SLATE = 5;    // Сланець (180 HP, +18 зол. — з 3-го рівня)
-const B_BASALT = 6;   // Базальт (300 HP, +30 зол. — з 4-го рівня)
-const B_OBSIDIAN = 7; // Обсидіан (500 HP, +50 зол. — з 5+ рівня)
-const B_STONE = B_GRAVEL; // зворотна сумісність посилань у генераторі
-const B_WALL = 9;     // Незруйновні стіни шахти
+const B_SAND = 1;
+const B_CLAY = 2;
+const B_GRAVEL = 3;
+const B_ROCK = 4;
+const B_STONE = B_GRAVEL; // зворотна сумісність
+const B_WALL = 99;        // Незруйновні стіни шахти (вище за 30 порід)
 
+// 30 унікальних порід із плавним зростанням ХП, золота, досвіду та візуальної палітри
 const BLOCK_DEFS = {
-  [B_SAND]:     { key: 'block.sand',     asset: 'blocks.sand',     hp: 10,  fill: '#d6a15c', shade: '#b5803d', hi: '#eab975', chip: '#d8b47c', xp: 1,  gold: 1 },
-  [B_CLAY]:     { key: 'block.clay',     asset: 'blocks.clay',     hp: 20,  fill: '#9e583c', shade: '#7c3f28', hi: '#b86e50', chip: '#a86b4c', xp: 2,  gold: 2 },
-  [B_GRAVEL]:   { key: 'block.gravel',   asset: 'blocks.gravel',   hp: 50,  fill: '#7c766e', shade: '#59544e', hi: '#9c968d', chip: '#918b82', xp: 4,  gold: 5 },
-  [B_ROCK]:     { key: 'block.stone',    asset: 'blocks.stone',    hp: 100, fill: '#475569', shade: '#334155', hi: '#64748b', chip: '#94a3b8', xp: 6,  gold: 10 },
-  [B_SLATE]:    { key: 'block.slate',    asset: 'blocks.stone',    hp: 180, fill: '#334155', shade: '#1e293b', hi: '#60a5fa', chip: '#93c5fd', xp: 9,  gold: 18 },
-  [B_BASALT]:   { key: 'block.basalt',   asset: 'blocks.stone',    hp: 300, fill: '#292524', shade: '#1c1917', hi: '#f97316', chip: '#fb923c', xp: 13, gold: 30 },
-  [B_OBSIDIAN]: { key: 'block.obsidian', asset: 'blocks.stone',    hp: 500, fill: '#1e1b4b', shade: '#0f0a2a', hi: '#a855f7', chip: '#c084fc', xp: 18, gold: 50 }
+  1:  { key: 'block.sand',      asset: 'blocks.sand',   hp: 10,     fill: '#d6a15c', shade: '#b5803d', hi: '#eab975', chip: '#d8b47c', xp: 1,   gold: 1 },
+  2:  { key: 'block.clay',      asset: 'blocks.clay',   hp: 20,     fill: '#9e583c', shade: '#7c3f28', hi: '#b86e50', chip: '#a86b4c', xp: 2,   gold: 2 },
+  3:  { key: 'block.gravel',    asset: 'blocks.gravel', hp: 50,     fill: '#7c766e', shade: '#59544e', hi: '#9c968d', chip: '#918b82', xp: 4,   gold: 5 },
+  4:  { key: 'block.stone',     asset: 'blocks.stone',  hp: 100,    fill: '#57534e', shade: '#3f3b37', hi: '#78716c', chip: '#a8a29e', xp: 6,   gold: 10 },
+  5:  { key: 'block.limestone', asset: null,            hp: 145,    fill: '#c2b99f', shade: '#9e9478', hi: '#e2dac4', chip: '#d6ceba', xp: 8,   gold: 14 },
+  6:  { key: 'block.slate',     asset: null,            hp: 210,    fill: '#475569', shade: '#334155', hi: '#64748b', chip: '#94a3b8', xp: 10,  gold: 20 },
+  7:  { key: 'block.granite',   asset: null,            hp: 300,    fill: '#6d5d63', shade: '#4e4146', hi: '#927e85', chip: '#b09ba2', xp: 13,  gold: 28 },
+  8:  { key: 'block.basalt',    asset: null,            hp: 420,    fill: '#292524', shade: '#1c1917', hi: '#57534e', chip: '#78716c', xp: 16,  gold: 38 },
+  9:  { key: 'block.copper',    asset: null,            hp: 580,    fill: '#9a4d2e', shade: '#6e341d', hi: '#ea8c55', chip: '#f59e0b', xp: 20,  gold: 52 },
+  10: { key: 'block.iron',      asset: null,            hp: 780,    fill: '#525b66', shade: '#373e47', hi: '#94a3b8', chip: '#cbd5e1', xp: 24,  gold: 70 },
+  11: { key: 'block.quartzite', asset: null,            hp: 1050,   fill: '#cbd5e1', shade: '#94a3b8', hi: '#f8fafc', chip: '#e2e8f0', xp: 29,  gold: 92 },
+  12: { key: 'block.obsidian',  asset: null,            hp: 1400,   fill: '#1e1b4b', shade: '#0f0a2a', hi: '#6366f1', chip: '#818cf8', xp: 35,  gold: 120 },
+  13: { key: 'block.sulfur',    asset: null,            hp: 1850,   fill: '#856d1b', shade: '#5c4b10', hi: '#eab308', chip: '#fde047', xp: 42,  gold: 155 },
+  14: { key: 'block.malachite', asset: null,            hp: 2400,   fill: '#115e59', shade: '#0a3d3a', hi: '#2dd4bf', chip: '#5eead4', xp: 50,  gold: 200 },
+  15: { key: 'block.cobalt',    asset: null,            hp: 3100,   fill: '#1e3a8a', shade: '#172554', hi: '#3b82f6', chip: '#60a5fa', xp: 59,  gold: 260 },
+  16: { key: 'block.titanium',  asset: null,            hp: 4000,   fill: '#64748b', shade: '#334155', hi: '#cbd5e1', chip: '#f1f5f9', xp: 70,  gold: 330 },
+  17: { key: 'block.tungsten',  asset: null,            hp: 5200,   fill: '#3f3f46', shade: '#27272a', hi: '#a1a1aa', chip: '#d4d4d8', xp: 82,  gold: 420 },
+  18: { key: 'block.amethyst',  asset: null,            hp: 6700,   fill: '#581c87', shade: '#3b0764', hi: '#c084fc', chip: '#e9d5ff', xp: 96,  gold: 540 },
+  19: { key: 'block.ruby',      asset: null,            hp: 8600,   fill: '#881337', shade: '#4c0519', hi: '#fb7185', chip: '#fda4af', xp: 112, gold: 690 },
+  20: { key: 'block.emerald',   asset: null,            hp: 11000,  fill: '#065f46', shade: '#022c22', hi: '#34d399', chip: '#6ee7b7', xp: 130, gold: 880 },
+  21: { key: 'block.sapphire',  asset: null,            hp: 14000,  fill: '#075985', shade: '#0c4a6e', hi: '#38bdf8', chip: '#7dd3fc', xp: 150, gold: 1120 },
+  22: { key: 'block.diamond',   asset: null,            hp: 18000,  fill: '#155e75', shade: '#083344', hi: '#67e8f9', chip: '#cffafe', xp: 175, gold: 1450 },
+  23: { key: 'block.gabbro',    asset: null,            hp: 23000,  fill: '#431407', shade: '#270a03', hi: '#f97316', chip: '#fdba74', xp: 205, gold: 1850 },
+  24: { key: 'block.uranium',   asset: null,            hp: 29500,  fill: '#365314', shade: '#1a2e05', hi: '#a3e635', chip: '#bef264', xp: 240, gold: 2350 },
+  25: { key: 'block.mythril',   asset: null,            hp: 38000,  fill: '#1d4ed8', shade: '#1e3a8a', hi: '#93c5fd', chip: '#dbeafe', xp: 280, gold: 3000 },
+  26: { key: 'block.adamantite',asset: null,            hp: 49000,  fill: '#701a75', shade: '#4a044e', hi: '#e879f9', chip: '#f5d0fe', xp: 325, gold: 3850 },
+  27: { key: 'block.abyssal',   asset: null,            hp: 63000,  fill: '#312e81', shade: '#1e1b4b', hi: '#818cf8', chip: '#c7d2fe', xp: 380, gold: 4950 },
+  28: { key: 'block.iridium',   asset: null,            hp: 81000,  fill: '#4c1d95', shade: '#2e1065', hi: '#f472b6', chip: '#fbcfe8', xp: 445, gold: 6400 },
+  29: { key: 'block.neutron',   asset: null,            hp: 105000, fill: '#0f172a', shade: '#020617', hi: '#22d3ee', chip: '#67e8f9', xp: 520, gold: 8300 },
+  30: { key: 'block.titancore', asset: null,            hp: 140000, fill: '#7c2d12', shade: '#431407', hi: '#facc15', chip: '#fef08a', xp: 620, gold: 11000 }
 };
 
 // 8 типів підземних жуків + адаптивні контр-типи + Копач і Камікадзе
@@ -250,38 +271,31 @@ window.MineGame = {
         }
 
         // Визначення породи за глибиною (пропорційно від 0 до playRows)
-        // Для 150 блоків:
-        // 0..50 — Пісок (10 ХП)
-        // 50..105 — Глина (20 ХП) з піщаними кишенями зверху і кам'яними валунами знизу
-        // 105..150 — суцільний Камінь (50 ХП), об який розіб'ється непрокачаний бур!
+        // Кожен новий рівень відкриває нову найглибшу породу з 30-рівневої шкали (ковзне вікно з 4 шарів!)
+        // Рів.1: 1..3 (+рідкісний 4) | Рів.2: 1..4 | Рів.3: 2..5 | ... | Рів.28+: 27..30 (+depthScale)
+        const baseTier = params.level <= 2 ? 1 : Math.min(27, params.level - 1);
+        const t0 = baseTier;
+        const t1 = Math.min(30, baseTier + 1);
+        const t2 = Math.min(30, baseTier + 2);
+        const t3 = Math.min(30, baseTier + 3);
         const ratio = depthIdx / playRows;
-        let bType = B_SAND;
+        let bType = t0;
         const rnd = Math.random();
 
-        if (ratio < 0.30) {
-          bType = rnd < 0.08 && depthIdx > 10 ? B_CLAY : B_SAND;
-        } else if (ratio < 0.42) {
-          bType = rnd < (ratio - 0.30) / 0.12 ? B_CLAY : B_SAND;
-        } else if (ratio < 0.67) {
-          if (rnd < 0.12) bType = B_SAND;
-          else if (ratio > 0.58 && rnd > 0.90) bType = B_STONE;
-          else bType = B_CLAY;
-        } else if (ratio < 0.74) {
-          bType = rnd < (ratio - 0.67) / 0.07 ? B_GRAVEL : B_CLAY;
-        } else if (params.level >= 5 && ratio >= 0.86) {
-          bType = rnd < 0.15 ? B_BASALT : B_OBSIDIAN;
-        } else if (params.level >= 4 && ratio >= 0.82) {
-          bType = rnd < 0.15 ? B_SLATE : B_BASALT;
-        } else if (params.level >= 3 && ratio >= 0.78) {
-          bType = rnd < 0.15 ? B_ROCK : B_SLATE;
-        } else if (params.level >= 2 && ratio >= 0.74) {
-          bType = rnd < 0.14 ? B_GRAVEL : B_ROCK;
+        if (params.level === 1) {
+          if (ratio < 0.30) bType = (rnd < 0.08 && depthIdx > 10) ? t1 : t0;
+          else if (ratio < 0.42) bType = rnd < (ratio - 0.30) / 0.12 ? t1 : t0;
+          else if (ratio < 0.67) bType = rnd < 0.12 ? t0 : (ratio > 0.58 && rnd > 0.90 ? t2 : t1);
+          else if (ratio < 0.74) bType = rnd < (ratio - 0.67) / 0.07 ? t2 : t1;
+          else bType = (ratio > 0.88 && rnd < 0.22) ? t3 : (rnd < 0.06 ? t1 : t2);
         } else {
-          // 1-й рівень: гравій (50 ХП) + рідкісні кам'яні валуни на самому дні
-          bType = (ratio > 0.88 && rnd < 0.22) ? B_ROCK : (rnd < 0.06 ? B_CLAY : B_GRAVEL);
+          if (ratio < 0.24) bType = rnd < 0.12 ? t1 : t0;
+          else if (ratio < 0.50) bType = rnd < 0.12 ? t0 : (rnd > 0.88 ? t2 : t1);
+          else if (ratio < 0.76) bType = rnd < 0.12 ? t1 : (rnd > 0.88 ? t3 : t2);
+          else bType = rnd < 0.12 ? t2 : t3;
         }
 
-        const def = BLOCK_DEFS[bType];
+        const def = BLOCK_DEFS[bType] || BLOCK_DEFS[1];
         const scaledHp = Math.round(def.hp * (params.depthScale || 1));
         row.push({
           type: bType,
@@ -1172,12 +1186,12 @@ window.MineGame = {
     if (blockGold > 0) {
       const earnedGold = Math.max(1, Math.round(blockGold * this.getComboMult() * this.getGoldMult()));
       st.runGold += earnedGold;
-      if (cell.type === B_GRAVEL) {
+      if (cell.type >= B_GRAVEL) {
         this.spawnParticles(wx, wy, '#facc15', 8, 130, 3.6);
         this.addFloater(wx, wy - 6, window.I18N.t('float.gold', { val: earnedGold }), '#fde047', 12);
       }
-      // Бур-вампір: гравійний блок відновлює міцність
-      if (p.perks.leech > 0 && cell.type === B_GRAVEL) {
+      // Бур-вампір: тверді породи (гравій і глибше) відновлюють міцність
+      if (p.perks.leech > 0 && cell.type >= B_GRAVEL) {
         const heal = 4 + Math.round(this.getPerkPower('leech') * 2.5);
         p.hp = Math.min(p.maxHp, p.hp + heal);
         this.addFloater(p.x, p.y - 24, `+${heal} HP`, '#4ade80', 12);
