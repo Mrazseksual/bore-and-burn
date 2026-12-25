@@ -3326,6 +3326,7 @@ window.MineGame = {
     }
 
     // Сундуки із золотом усередині нір
+    const chestImg = window.getLoadedImage('blocks.chest');
     for (const ch of st.chests) {
       if (ch.opened) continue;
       const glow = 0.55 + Math.sin(st.elapsed * 5 + ch.id) * 0.25;
@@ -3333,18 +3334,23 @@ window.MineGame = {
       ctx.translate(ch.x, ch.y);
       ctx.fillStyle = `rgba(250, 204, 21, ${glow * 0.35})`;
       ctx.beginPath();
-      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
       ctx.fill();
-      // Корпус сундука
-      ctx.fillStyle = '#92400e';
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 2.5;
-      ctx.fillRect(-13, -10, 26, 20);
-      ctx.strokeRect(-13, -10, 26, 20);
-      // Золота смуга і замок
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(-13, -2, 26, 3);
-      ctx.fillRect(-3, -4, 6, 7);
+      if (chestImg) {
+        const sc = 1 + Math.sin(st.elapsed * 4 + ch.id) * 0.04;
+        const cw = 38 * sc;
+        const chH = cw * (chestImg.naturalHeight / (chestImg.naturalWidth || 1));
+        ctx.drawImage(chestImg, -cw / 2, -chH / 2, cw, chH);
+      } else {
+        ctx.fillStyle = '#92400e';
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(-13, -10, 26, 20);
+        ctx.strokeRect(-13, -10, 26, 20);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(-13, -2, 26, 3);
+        ctx.fillRect(-3, -4, 6, 7);
+      }
       ctx.restore();
     }
 
@@ -3911,13 +3917,19 @@ window.MineGame = {
       ctx.stroke();
 
       // Корпус капсули в центрі
-      ctx.fillStyle = '#064e3b';
-      ctx.strokeStyle = '#6ee7b7';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(ext.x, ext.y, 18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      const podImg = window.getLoadedImage('blocks.extractionPod');
+      if (podImg) {
+        const psz = 64 * (0.97 + pulse * 0.05);
+        ctx.drawImage(podImg, ext.x - psz / 2, ext.y - psz / 2, psz, psz);
+      } else {
+        ctx.fillStyle = '#064e3b';
+        ctx.strokeStyle = '#6ee7b7';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(ext.x, ext.y, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
 
       // Кільце прогресу евакуації (4.0с)
       if (ext.holdSec > 0) {

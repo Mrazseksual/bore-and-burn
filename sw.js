@@ -1,19 +1,22 @@
 // Offline-first Service Worker for BORE & BURN (caches entire game for instant offline load)
-const CACHE_NAME = 'bore-and-burn-v20261225r';
+const CACHE_NAME = 'bore-and-burn-v20261225s';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './js/i18n.js?v=20261225r',
-  './js/assets.js?v=20261225r',
-  './js/rig.js?v=20261225r',
-  './js/meta.js?v=20261225r',
-  './js/perks.js?v=20261225r',
-  './js/mine.js?v=20261225r',
-  './js/app.js?v=20261225r',
+  './js/i18n.js?v=20261225s',
+  './js/assets.js?v=20261225s',
+  './js/rig.js?v=20261225s',
+  './js/meta.js?v=20261225s',
+  './js/perks.js?v=20261225s',
+  './js/mine.js?v=20261225s',
+  './js/app.js?v=20261225s',
   './assets/ui/menu_bg.webp',
   './assets/ui/town_bg.webp',
+  './assets/ui/town_hud.webp',
+  './assets/ui/mine_hud.webp',
+  './assets/ui/boost_btn.webp',
   './assets/ui/button_frame.webp',
   './assets/ui/modal_frame.webp',
   './assets/ui/card_common.webp',
@@ -46,7 +49,9 @@ const CORE_ASSETS = [
   './assets/blocks/gravel.jpg',
   './assets/blocks/tunnel_floor.webp',
   './assets/blocks/shaft_wall.webp',
-  './assets/blocks/launch_bay.webp'
+  './assets/blocks/launch_bay.webp',
+  './assets/blocks/chest.webp',
+  './assets/blocks/extraction_pod.webp'
 ];
 
 self.addEventListener('install', event => {

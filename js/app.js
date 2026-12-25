@@ -747,10 +747,15 @@ window.AppUI = {
 
     const boostBtn = document.getElementById('hudBoostBtn');
     if (boostBtn) {
-      boostBtn.style.opacity = p.boostCd <= 0 ? '1' : '0.5';
+      boostBtn.style.opacity = p.boostCd <= 0 ? '1' : '0.62';
       const cdEl = document.getElementById('hudBoostLabel');
       if (cdEl) {
-        cdEl.textContent = p.boostCd > 0 ? `${Math.ceil(p.boostCd)}s` : t('hud.boost_btn');
+        if (p.boostCd > 0) {
+          cdEl.textContent = `${Math.ceil(p.boostCd)}s`;
+          cdEl.classList.remove('hidden');
+        } else {
+          cdEl.classList.add('hidden');
+        }
       }
     }
   },
@@ -1021,27 +1026,38 @@ window.AppUI = {
       `;
     }).join('');
 
+    const townHudUrl = window.ASSET_PATHS.ui.townHud;
     return `
       <div class="relative w-full h-full flex flex-col bg-stone-950 overflow-hidden select-none">
-        <!-- Компактний верхній індустріальний HUD -->
-        <header class="z-20 bg-stone-950/95 backdrop-blur border-b border-amber-500/30 px-3 py-2 flex items-center justify-between gap-2 shadow-lg">
-          <div class="flex items-center gap-2 min-w-0">
+        <!-- Дизельпанк верхній HUD городка поверх карти -->
+        <header class="z-20 bg-stone-950 px-1.5 py-1.5 flex items-center justify-center shadow-2xl border-b border-stone-800/80">
+          <div class="relative w-full max-w-[460px] aspect-[5.8/1] min-h-[54px] max-h-[68px]" style="background-image:url('${townHudUrl}'); background-size:100% 100%; background-repeat:no-repeat;">
+            <!-- Ліва кнопка повернення в меню -->
             <button
               type="button"
               onclick="AppUI.goToMenu()"
-              class="px-2.5 py-1.5 rounded bg-stone-900 border border-stone-600 text-xs font-extrabold uppercase tracking-wider text-stone-200 hover:border-amber-400 cursor-pointer shrink-0">
-              ← ${t('town.to_menu')}
+              aria-label="${t('town.to_menu')}"
+              style="left:4.2%; top:18%; width:8.6%; height:64%;"
+              class="absolute flex items-center justify-center text-amber-200 hover:text-amber-300 active:scale-95 font-black text-base cursor-pointer">
+              ←
             </button>
-            <div class="min-w-0">
-              <div class="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-300 truncate leading-tight">${t('town.title')}</div>
-              <div class="text-[10px] sm:text-xs text-stone-400 truncate">Mk.${skin.tier} ${t(skin.key)} · LV.${mineParams.level}</div>
-            </div>
-          </div>
 
-          <div class="flex items-center gap-1 text-[11px] sm:text-xs font-mono font-black shrink-0">
-            <span class="px-2 py-1 rounded bg-stone-900 border border-amber-500/50 text-amber-300">${save.gold} G</span>
-            <span class="px-2 py-1 rounded bg-stone-900 border border-orange-500/60 text-orange-300">🔶 ${save.ingots || 0}</span>
-            <span class="px-2 py-1 rounded bg-stone-900 border border-cyan-500/50 text-cyan-300">${save.artifacts.length} ART</span>
+            <!-- Центральна табличка назви та рівня -->
+            <div style="left:16.5%; top:20%; width:38.5%; height:60%;" class="absolute flex flex-col justify-center px-1.5 min-w-0 pointer-events-none">
+              <div class="text-[10px] sm:text-xs font-black uppercase tracking-wider text-amber-300 truncate leading-tight drop-shadow">${t('town.title')}</div>
+              <div class="text-[9px] sm:text-[10px] text-stone-300/90 truncate leading-tight">Mk.${skin.tier} · LV.${mineParams.level}</div>
+            </div>
+
+            <!-- 3 вбудовані капсули ресурсів (Золото / Злитки / Артефакти) -->
+            <div style="left:58.2%; top:24%; width:10.6%; height:52%;" class="absolute flex items-center justify-center pointer-events-none">
+              <span class="text-[10px] sm:text-[11px] font-mono font-black text-amber-300 truncate px-0.5">${save.gold}</span>
+            </div>
+            <div style="left:70.2%; top:24%; width:10.6%; height:52%;" class="absolute flex items-center justify-center pointer-events-none">
+              <span class="text-[10px] sm:text-[11px] font-mono font-black text-orange-300 truncate px-0.5">🔶${save.ingots || 0}</span>
+            </div>
+            <div style="left:82.2%; top:24%; width:10.6%; height:52%;" class="absolute flex items-center justify-center pointer-events-none">
+              <span class="text-[10px] sm:text-[11px] font-mono font-black text-cyan-300 truncate px-0.5">${save.artifacts.length}</span>
+            </div>
           </div>
         </header>
 
@@ -1164,42 +1180,46 @@ window.AppUI = {
   renderMineScreenHUD() {
     const t = (k, p) => window.I18N.t(k, p);
     const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || window.innerWidth < 768;
+    const mineHudUrl = window.ASSET_PATHS.ui.mineHud;
+    const boostBtnUrl = window.ASSET_PATHS.ui.boostBtn;
 
     return `
-      <div class="pointer-events-none absolute inset-0 flex flex-col justify-between p-2.5 sm:p-3.5 z-10">
-        <div class="space-y-1.5">
-          <div class="flex items-center justify-between gap-2 bg-stone-950/85 backdrop-blur border border-stone-700/80 rounded-2xl px-3 py-2 shadow-lg">
-            <div class="min-w-[110px]">
-              <div class="flex justify-between text-xs font-bold text-stone-300 mb-0.5">
-                <span>${t('hud.hull')}</span>
-                <span id="hudHpText" class="font-mono">100/100</span>
+      <div class="pointer-events-none absolute inset-0 flex flex-col justify-between p-2 sm:p-3 z-10">
+        <div class="space-y-1 flex flex-col items-center">
+          <div class="relative w-full max-w-[440px] aspect-[4.9/1] min-h-[60px] max-h-[76px] drop-shadow-[0_6px_16px_rgba(0,0,0,0.85)]" style="background-image:url('${mineHudUrl}'); background-size:100% 100%; background-repeat:no-repeat;">
+            <!-- Ліве вікно: Корпус / ХП -->
+            <div style="left:9.5%; top:27%; width:35.5%; height:46%;" class="absolute flex flex-col justify-center px-1.5">
+              <div class="flex justify-between text-[10px] font-black text-stone-200 leading-none mb-1">
+                <span class="truncate">${t('hud.hull')}</span>
+                <span id="hudHpText" class="font-mono text-amber-200">100/100</span>
               </div>
-              <div class="w-full h-2 rounded-full bg-stone-800 overflow-hidden">
-                <div id="hudHpBar" class="h-full bg-red-500 transition-all duration-100" style="width:100%"></div>
+              <div class="w-full h-2 rounded-sm bg-stone-900 border border-stone-700/80 overflow-hidden">
+                <div id="hudHpBar" class="h-full bg-gradient-to-r from-red-600 to-rose-400 transition-all duration-100" style="width:100%"></div>
               </div>
             </div>
 
-            <div class="text-center px-2">
-              <div class="text-xs text-stone-400 uppercase font-semibold leading-none">${t('hud.survive')}</div>
-              <div id="hudTimer" class="text-lg sm:text-xl font-mono font-black text-amber-400 leading-tight">05:00</div>
+            <!-- Центральне шестикутне вікно: Таймер -->
+            <div style="left:49.5%; top:20%; width:20.5%; height:60%;" class="absolute flex flex-col items-center justify-center">
+              <div id="hudTimer" class="text-base sm:text-lg font-mono font-black text-amber-300 leading-none drop-shadow">05:00</div>
             </div>
 
-            <div class="text-right text-xs font-mono space-y-0.5">
-              <div id="hudGold" class="font-bold text-amber-300">🪙 0</div>
-              <div id="hudArt" class="font-bold text-cyan-300">🏺 0</div>
+            <!-- Праве вікно: Золото та Артефакти -->
+            <div style="left:74.5%; top:24%; width:16.5%; height:52%;" class="absolute flex flex-col items-center justify-center text-[10px] sm:text-[11px] font-mono leading-tight">
+              <div id="hudGold" class="font-black text-amber-300 truncate">🪙 0</div>
+              <div id="hudArt" class="font-black text-cyan-300 truncate">🏺 0</div>
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-1.5 px-1">
-            <span id="hudDepth" class="px-2.5 py-0.5 rounded-lg bg-stone-950/80 border border-stone-800 text-xs font-mono text-stone-200">
+          <div class="w-full max-w-[440px] flex flex-wrap items-center justify-between gap-1.5 px-1">
+            <span id="hudDepth" class="px-2.5 py-0.5 rounded bg-stone-950/85 border border-stone-700/80 text-[11px] font-mono font-bold text-stone-200">
               ${t('hud.depth', { d: 0, max: 150 })}
             </span>
-            <span id="hudRadar" class="hidden px-2.5 py-0.5 rounded-lg bg-cyan-950/90 border border-cyan-400/50 text-xs font-bold text-cyan-200 animate-pulse"></span>
+            <span id="hudRadar" class="hidden px-2.5 py-0.5 rounded bg-cyan-950/90 border border-cyan-400/50 text-[11px] font-bold text-cyan-200 animate-pulse"></span>
           </div>
         </div>
 
         <div class="flex items-end justify-between gap-2">
-          <div class="bg-stone-950/75 backdrop-blur border border-stone-800 rounded-xl px-2.5 py-1.5 text-xs text-stone-300 max-w-[72%]">
+          <div class="bg-stone-950/75 backdrop-blur border border-stone-800 rounded-xl px-2.5 py-1.5 text-[11px] text-stone-300 max-w-[68%]">
             ${isTouch ? t('hud.controls_mobile') : t('hud.controls_pc')}
           </div>
           <button
@@ -1207,9 +1227,9 @@ window.AppUI = {
             type="button"
             ontouchstart="event.preventDefault(); event.stopPropagation(); MineGame.triggerBoost()"
             onclick="MineGame.triggerBoost()"
-            class="pointer-events-auto w-16 h-16 rounded-full bg-amber-500 border-2 border-amber-200 text-stone-950 font-black text-xs shadow-xl flex flex-col items-center justify-center active:scale-95 transition cursor-pointer">
-            <span class="text-base leading-none">⚡</span>
-            <span id="hudBoostLabel">${t('hud.boost_btn')}</span>
+            class="pointer-events-auto relative w-[74px] h-[74px] flex items-center justify-center active:scale-90 transition cursor-pointer select-none">
+            <img src="${boostBtnUrl}" alt="${t('hud.boost_btn')}" draggable="false" class="w-full h-full object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)] pointer-events-none" />
+            <span id="hudBoostLabel" class="hidden absolute inset-0 flex items-center justify-center rounded-full bg-stone-950/65 text-amber-200 font-mono font-black text-base drop-shadow"></span>
           </button>
         </div>
       </div>

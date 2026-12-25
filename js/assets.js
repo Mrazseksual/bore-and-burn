@@ -12,7 +12,10 @@ window.ASSET_PATHS = {
     cardEpic: 'assets/ui/card_epic.webp',       // рамка епічного перку
     cardSynergy: 'assets/ui/card_synergy.webp', // рамка синергії / еволюції
     modalFrame: 'assets/ui/modal_frame.webp',   // металева панель для модальних вікон
-    townBg: 'assets/ui/town_bg.webp'            // панорамна карта шахтарської бази
+    townBg: 'assets/ui/town_bg.webp',           // панорамна карта шахтарської бази
+    townHud: 'assets/ui/town_hud.webp',         // верхній дизельпанк-HUD городка
+    mineHud: 'assets/ui/mine_hud.webp',         // верхній бойовий HUD шахти
+    boostBtn: 'assets/ui/boost_btn.webp'        // кругла кнопка ривка / форсажу
   },
   buildings: {
     mine: 'assets/town/mine.webp',
@@ -37,6 +40,8 @@ window.ASSET_PATHS = {
     tunnelFloor: 'assets/blocks/tunnel_floor.webp', // Безшовна текстура проритого дна тунелю
     shaftWall: 'assets/blocks/shaft_wall.webp',     // Сталеві клепані боки шахти
     launchBay: 'assets/blocks/launch_bay.webp',     // Стартовий шлюз із броневоротами
+    chest: 'assets/blocks/chest.webp',              // Сундук із золотом у норах жуків
+    extractionPod: 'assets/blocks/extraction_pod.webp', // Капсула евакуації
     goldOverlay: null,                  // 'assets/blocks/gold_vein.png' — вкраплення золота поверх блоку
     artifactOverlay: null               // 'assets/blocks/artifact_glow.png' — мерехтіння артефакту в блоці
   },
