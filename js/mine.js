@@ -780,12 +780,15 @@ window.MineGame = {
         this.spawnMonster(false, { x: gx, y: gy, type: gType, patrol: true, homeX: b.x, homeY: b.y, burrowId: b.id, sealed: b.sealed });
       }
     }
-    const maxPatrols = Math.min(14, patrolSpots.length);
+    const isLv1 = (params.level || 1) === 1;
+    const maxPatrols = Math.min(isLv1 ? 9 : 14, patrolSpots.length);
     for (let i = 0; i < maxPatrols; i++) {
       const spot = patrolSpots[Math.floor((i / maxPatrols) * patrolSpots.length)];
       const px = spot.c * TILE + TILE / 2;
       const py = spot.r * TILE + TILE / 2;
-      const pType = i % 4 === 0 ? 'spitter' : (i % 5 === 0 ? 'armored' : 'rusher');
+      const pType = isLv1
+        ? (i >= 5 && i % 4 === 0 ? 'spitter' : 'rusher')
+        : (i % 4 === 0 ? 'spitter' : (i % 5 === 0 ? 'armored' : 'rusher'));
       this.spawnMonster(false, { x: px, y: py, type: pType, patrol: true, homeX: px, homeY: py });
     }
 
@@ -1068,6 +1071,11 @@ window.MineGame = {
       p.xp -= p.xpNeed;
       p.runLvl += 1;
       p.xpNeed = Math.round(p.xpNeed * 1.38 + 12);
+      const lvlHeal = Math.max(8, Math.round(p.maxHp * 0.15));
+      if (p.hp < p.maxHp) {
+        p.hp = Math.min(p.maxHp, p.hp + lvlHeal);
+        this.addFloater(p.x, p.y - 26, `+${lvlHeal} HP`, '#4ade80', 13);
+      }
       if (this.onPerkPrompt) {
         this.paused = true;
         this.pointer.active = false;
@@ -1604,10 +1612,14 @@ window.MineGame = {
     const greedSpdMult = p.perks.greed_engine > 0 ? 1.20 : 1.0;
 
     const lvlMult = (st.enemyScale || 1) * (st.mutator ? (st.mutator.enemyHpMult || 1) : 1);
-    const earlyLv1Mult = (st.mineLevel === 1) ? (st.elapsed < 75 ? 0.80 : 0.90) : 1.0;
-    const baseHp = def.hp * (1 + progress * 1.15) * lvlScale * perkScale * miniMult * bossMult * lvlMult * earlyLv1Mult;
-    const baseSpd = (def.speed + progress * 24 + (aggressiveSurge ? 28 : 0)) * (opts.mini ? 1.15 : (opts.boss ? 0.92 : 1.0)) * greedSpdMult;
-    const baseDmg = def.dmg * (1 + progress * 0.45 + this.getTotalPerkPower() * 0.04) * (opts.mini ? 0.65 : (opts.boss ? 1.35 : 1.0)) * (1 + ((st.mineLevel || 1) - 1) * 0.12);
+    const isLv1 = (st.mineLevel || 1) === 1;
+    const isNewbie = isLv1 && st.bestiarySave && (st.bestiarySave.runsCompleted || 0) < 2;
+    const earlyHpMult = isLv1 ? (st.elapsed < 90 ? 0.62 : 0.78) : 1.0;
+    const earlySpdMult = isLv1 ? (st.elapsed < 60 ? 0.72 : (st.elapsed < 120 ? 0.84 : 0.92)) : 1.0;
+    const earlyDmgMult = isNewbie ? 0.55 : (isLv1 ? (st.elapsed < 90 ? 0.62 : 0.75) : 1.0);
+    const baseHp = def.hp * (1 + progress * 1.15) * lvlScale * perkScale * miniMult * bossMult * lvlMult * earlyHpMult;
+    const baseSpd = (def.speed + progress * 24 + (aggressiveSurge ? 28 : 0)) * (opts.mini ? 1.15 : (opts.boss ? 0.92 : 1.0)) * greedSpdMult * earlySpdMult;
+    const baseDmg = def.dmg * (1 + progress * 0.45 + this.getTotalPerkPower() * 0.04) * (opts.mini ? 0.65 : (opts.boss ? 1.35 : 1.0)) * (1 + ((st.mineLevel || 1) - 1) * 0.12) * earlyDmgMult;
 
     st.enemies.push({
       type: typeId,
@@ -2806,7 +2818,7 @@ window.MineGame = {
       }
     } else if (fireAngle !== null && p.fireCd <= 0) {
       const rapidMult = 1 + p.perks.rapid * 0.30;
-      p.fireCd = 0.34 / (rapidMult * this.getBerserkMult());
+      p.fireCd = 0.28 / (rapidMult * this.getBerserkMult());
       p.muzzleFlash = 1;
       p.turretRecoil = 1;
       this.spawnCasing(p.x, p.y, fireAngle);
@@ -3044,20 +3056,26 @@ window.MineGame = {
       }
     }
 
-    // Спавн активного рою: плавний старт (до 7 жуків у перші секунди) з наростанням тиску до 28 у фіналі
+    // Спавн активного рою: на 1-му рівні м'який розгін (до 4 жуків на старті), на 2+ рівні — хардкор!
     const progress = st.elapsed / st.totalDuration;
-    const isStalling = p.stallOnStoneSec > 2.5 || p.lowMoveSec > 6.0;
+    const isLv1Swarm = (st.mineLevel || 1) === 1;
+    const isStalling = p.stallOnStoneSec > 2.5 || p.lowMoveSec > 6.5;
     let activeSwarmCount = 0;
     for (let i = 0; i < st.enemies.length; i++) {
       if (!st.enemies[i].sealed && !st.enemies[i].patrol) activeSwarmCount++;
     }
-    st.spawnTimer -= dt * (isStalling ? 2.1 : 1.0);
-    const maxActiveSwarm = isStalling ? 28 : Math.min(28, 7 + Math.floor(progress * 21));
-    if (st.spawnTimer <= 0 && activeSwarmCount < maxActiveSwarm && st.enemies.length < maxEnemiesGlobal && curDepthM >= 1 && st.elapsed > 4.5) {
+    st.spawnTimer -= dt * (isStalling ? 1.85 : 1.0);
+    const maxActiveSwarm = isStalling
+      ? (isLv1Swarm ? 16 : 28)
+      : (isLv1Swarm ? Math.min(18, 4 + Math.floor(progress * 14)) : Math.min(28, 7 + Math.floor(progress * 21)));
+    const startDelay = isLv1Swarm ? 8.5 : 4.5;
+    if (st.spawnTimer <= 0 && activeSwarmCount < maxActiveSwarm && st.enemies.length < maxEnemiesGlobal && curDepthM >= 1 && st.elapsed > startDelay) {
       this.spawnMonster(isStalling);
-      if (isStalling || progress > 0.24 || (progress > 0.08 && Math.random() < 0.45)) this.spawnMonster(isStalling);
-      if (isStalling || (progress > 0.55 && Math.random() < 0.55)) this.spawnMonster(isStalling);
-      st.spawnTimer = Math.max(0.95, 2.55 - progress * 1.5);
+      if (isStalling || (isLv1Swarm ? progress > 0.38 : (progress > 0.24 || (progress > 0.08 && Math.random() < 0.45)))) this.spawnMonster(isStalling);
+      if (isStalling || (!isLv1Swarm && progress > 0.55 && Math.random() < 0.55)) this.spawnMonster(isStalling);
+      st.spawnTimer = isLv1Swarm
+        ? Math.max(1.35, 3.6 - progress * 2.0)
+        : Math.max(0.95, 2.55 - progress * 1.5);
     }
 
     // Рух ворогів + ТВЕРДЕ ВИШТОВХУВАННЯ з корпусу бура (жук ніколи не заїде всередину!)
