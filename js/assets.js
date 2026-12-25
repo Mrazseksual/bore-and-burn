@@ -116,11 +116,11 @@ window.UI_ICONS = {
   depth: `<svg viewBox="0 0 16 16" class="w-3.5 h-3.5 shrink-0 inline-block" aria-hidden="true"><path d="M8 2v12M4.5 10.5L8 14l3.5-3.5" fill="none" stroke="#d6d3d1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 
   // 5 унікальних висококонтрастних артефактів-реліквій
-  amber_fossil: `<svg viewBox="0 0 24 24" class="w-6 h-6 shrink-0 inline-block" aria-hidden="true"><polygon points="12,2 20,7 19,17 12,22 5,17 4,7" fill="#d97706" stroke="#fef3c7" stroke-width="1.4"/><polygon points="12,5 17,8.5 16.2,15.5 12,18.8 7.8,15.5 7,8.5" fill="#fbbf24"/><circle cx="12" cy="12" r="2.6" fill="#78350f"/><path d="M12 8.5v7M9.5 11l5 2M14.5 11l-5 2" stroke="#fef3c7" stroke-width="0.9"/></svg>`,
-  ancient_gear: `<svg viewBox="0 0 24 24" class="w-6 h-6 shrink-0 inline-block" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="#0369a1" stroke="#bae6fd" stroke-width="1.6" stroke-dasharray="3.2 2.2"/><circle cx="12" cy="12" r="5.8" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="1.2"/><circle cx="12" cy="12" r="2.5" fill="#1c1917" stroke="#fbbf24" stroke-width="1.2"/></svg>`,
-  obsidian_idol: `<svg viewBox="0 0 24 24" class="w-6 h-6 shrink-0 inline-block" aria-hidden="true"><polygon points="12,2 18,6 17,21 7,21 6,6" fill="#4c1d95" stroke="#e9d5ff" stroke-width="1.3"/><polygon points="12,4.5 15.5,7.2 14.8,19 9.2,19 8.5,7.2" fill="#7e22ce"/><circle cx="10" cy="10.5" r="1.4" fill="#f0abfc"/><circle cx="14" cy="10.5" r="1.4" fill="#f0abfc"/><path d="M9.5 15h5" stroke="#e9d5ff" stroke-width="1.3" stroke-linecap="round"/></svg>`,
-  core_shard: `<svg viewBox="0 0 24 24" class="w-6 h-6 shrink-0 inline-block" aria-hidden="true"><polygon points="12,1.5 19.5,10 12,22.5 4.5,10" fill="#0891b2" stroke="#cffafe" stroke-width="1.4"/><polygon points="12,4 16.5,10 12,19 7.5,10" fill="#22d3ee"/><polygon points="12,6.5 14.2,10 12,14.8 9.8,10" fill="#ecfeff"/></svg>`,
-  star_compass: `<svg viewBox="0 0 24 24" class="w-6 h-6 shrink-0 inline-block" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="#292524" stroke="#facc15" stroke-width="1.6"/><polygon points="12,3 14.2,10 21,12 14.2,14 12,21 9.8,14 3,12 9.8,10" fill="#fbbf24" stroke="#fef9c3" stroke-width="0.9"/><circle cx="12" cy="12" r="2.2" fill="#38bdf8"/></svg>`
+  amber_fossil: `<svg viewBox="0 0 24 24" class="w-6 h-6 shrink-0 inline-block" aria-hidden="true"><polygon points="12,1.5 20.5,6.5 19.5,17.5 12,22.5 4.5,17.5 3.5,6.5" fill="#b45309" stroke="#fef3c7" stroke-width="1.3"/><polygon points="12,3.8 18,7.5 17.2,16.2 12,19.8 6.8,16.2 6,7.5" fill="#f59e0b"/><polygon points="12,3.8 18,7.5 12,11 6,7.5" fill="#fde68a" fill-opacity="0.55"/><path d="M12 12.2a1.4 1.4 0 1 1 1.4-1.4 2.4 2.4 0 1 1-2.8 2.4 3.4 3.4 0 1 1 3.9-3.2" fill="none" stroke="#451a03" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  ancient_gear: `<svg viewBox="0 0 24 24" class="w-6 h-6 shrink-0 inline-block" aria-hidden="true"><path d="M10.4 2h3.2l.6 2.5a7.6 7.6 0 0 1 2 .8l2.2-1.3 2.3 2.3-1.3 2.2c.35.63.63 1.3.8 2l2.5.6v3.2l-2.5.6a7.6 7.6 0 0 1-.8 2l1.3 2.2-2.3 2.3-2.2-1.3a7.6 7.6 0 0 1-2 .8l-.6 2.5h-3.2l-.6-2.5a7.6 7.6 0 0 1-2-.8l-2.2 1.3-2.3-2.3 1.3-2.2a7.6 7.6 0 0 1-.8-2L2 13.6v-3.2l2.5-.6a7.6 7.6 0 0 1 .8-2L4 5.6 6.3 3.3l2.2 1.3a7.6 7.6 0 0 1 2-.8z" fill="#0284c7" stroke="#e0f2fe" stroke-width="1.1" stroke-linejoin="round"/><circle cx="12" cy="12" r="4.8" fill="#1c1917" stroke="#fbbf24" stroke-width="1.4"/><circle cx="12" cy="12" r="2.4" fill="#38bdf8"/><circle cx="11.3" cy="11.3" r="0.9" fill="#ffffff"/></svg>`,
+  obsidian_idol: `<svg viewBox="0 0 24 24" class="w-6 h-6 shrink-0 inline-block" aria-hidden="true"><polygon points="12,1.5 18.5,5.8 17.4,19.8 14.5,22.2 9.5,22.2 6.6,19.8 5.5,5.8" fill="#3b0764" stroke="#e9d5ff" stroke-width="1.25"/><polygon points="12,4 16,7 15.2,18.5 8.8,18.5 8,7" fill="#6b21a8"/><path d="M8 7.8L12 5.6l4 2.2" fill="none" stroke="#facc15" stroke-width="1.3" stroke-linecap="round"/><polygon points="8.3,10.5 11,9.7 10.6,12.2" fill="#f0abfc"/><polygon points="15.7,10.5 13,9.7 13.4,12.2" fill="#f0abfc"/><path d="M9.2 15.8l1.6-.9h2.4l1.6.9" fill="none" stroke="#d8b4fe" stroke-width="1.3" stroke-linecap="round"/></svg>`,
+  core_shard: `<svg viewBox="0 0 24 24" class="w-6 h-6 shrink-0 inline-block" aria-hidden="true"><polygon points="6.5,7.5 10,12 8,19.5 4.2,16.5" fill="#0369a1" stroke="#bae6fd" stroke-width="1"/><polygon points="17.5,7.5 19.8,16.5 16,19.5 14,12" fill="#0891b2" stroke="#bae6fd" stroke-width="1"/><polygon points="12,1.5 17,9.5 15.2,19 12,22.5 8.8,19 7,9.5" fill="#22d3ee" stroke="#ecfeff" stroke-width="1.2"/><polygon points="12,4 14.3,10 12,17.5 9.7,10" fill="#ecfeff" fill-opacity="0.7"/></svg>`,
+  star_compass: `<svg viewBox="0 0 24 24" class="w-6 h-6 shrink-0 inline-block" aria-hidden="true"><circle cx="12" cy="12" r="9.6" fill="#1c1917" stroke="#facc15" stroke-width="1.6"/><polygon points="12,2.5 14.1,9.9 21.5,12 14.1,14.1 12,21.5 9.9,14.1 2.5,12 9.9,9.9" fill="#fbbf24" stroke="#fef9c3" stroke-width="0.9"/><polygon points="12,6.2 13.4,10.6 17.8,12 13.4,13.4 12,17.8 10.6,13.4 6.2,12 10.6,10.6" fill="#fef08a"/><circle cx="12" cy="12" r="2.6" fill="#38bdf8" stroke="#e0f2fe" stroke-width="0.8"/></svg>`
 };
 
 window.getIconSVG = function getIconSVG(id, sizeClass = 'w-4 h-4') {
@@ -129,38 +129,59 @@ window.getIconSVG = function getIconSVG(id, sizeClass = 'w-4 h-4') {
   }
   const map = {
     // Майстерня
-    drillDmg:   { c: '#fbbf24', d: 'M12 2L19 10L12 22L5 10Z' },
-    speed:      { c: '#38bdf8', d: 'M4 17l5-5-3-3 10-4-4 10-3-3-5 5z' },
-    drillSize:  { c: '#f97316', d: 'M4 12h16M12 4v16M7 7l10 10M17 7L7 17' },
-    turretDmg:  { c: '#f43f5e', d: 'M12 3v18M3 12h18M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10z' },
+    drillDmg:    { c: '#fbbf24', d: 'M12 2L19 10L12 22L5 10Z' },
+    speed:       { c: '#38bdf8', d: 'M4 17l5-5-3-3 10-4-4 10-3-3-5 5z' },
+    drillSize:   { c: '#f97316', d: 'M4 12h16M12 4v16M7 7l10 10M17 7L7 17' },
+    turretDmg:   { c: '#f43f5e', d: 'M12 3v18M3 12h18M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10z' },
     // Класи машин
-    standard:   { c: '#fbbf24', d: 'M4 8h11l5 4-5 4H4z' },
-    twin:       { c: '#fb923c', d: 'M4 6h10l6 3-6 3H4zm0 6h10l6 3-6 3H4z' },
-    pyro:       { c: '#ef4444', d: 'M12 2c3 4 6 6.5 6 11a6 6 0 1 1-12 0c0-2.5 1.5-4.5 3-6 0 2 1 3 2 3.5-1-2.5 0-5.5 1-8.5z' },
+    standard:    { c: '#fbbf24', d: 'M4 8h11l5 4-5 4H4z' },
+    twin:        { c: '#fb923c', d: 'M4 6h10l6 3-6 3H4zm0 6h10l6 3-6 3H4z' },
+    pyro:        { c: '#ef4444', d: 'M12 2c3 4 6 6.5 6 11a6 6 0 1 1-12 0c0-2.5 1.5-4.5 3-6 0 2 1 3 2 3.5-1-2.5 0-5.5 1-8.5z' },
     // Витратники
-    repair_kit: { c: '#34d399', d: 'M9 4h6v5h5v6h-5v5H9v-5H4V9h5z' },
-    nitro_pack: { c: '#facc15', d: 'M13 2L4 14h6l-1 8 9-12h-6z' },
-    gold_magnet:{ c: '#fbbf24', d: 'M6 4v8a6 6 0 0 0 12 0V4h-3v8a3 3 0 0 1-6 0V4z' },
+    repair_kit:  { c: '#34d399', d: 'M9 4h6v5h5v6h-5v5H9v-5H4V9h5z' },
+    nitro_pack:  { c: '#facc15', d: 'M13 2L4 14h6l-1 8 9-12h-6z' },
+    gold_magnet: { c: '#fbbf24', d: 'M6 4v8a6 6 0 0 0 12 0V4h-3v8a3 3 0 0 1-6 0V4z' },
     // Мутатори
-    magma_vein: { c: '#f97316', d: 'M12 3l8 16H4z' },
-    permafrost: { c: '#38bdf8', d: 'M12 2v20M2 12h20M5 5l14 14M19 5L5 19' },
-    unstable:   { c: '#ef4444', d: 'M12 2l2.5 6.5L21 9l-5 4.5 1.5 6.5L12 16.5 6.5 20 8 13.5 3 9l6.5-.5z' },
-    digger_nest:{ c: '#eab308', d: 'M12 2L20 12L12 22L4 12Z' },
-    elite_swarm:{ c: '#c084fc', d: 'M3 18L5 7l4.5 4.5L12 4l2.5 7.5L19 7l2 11z' }
+    magma_vein:  { c: '#f97316', d: 'M12 3l8 16H4z' },
+    permafrost:  { c: '#38bdf8', d: 'M12 2v20M2 12h20M5 5l14 14M19 5L5 19' },
+    unstable:    { c: '#ef4444', d: 'M12 2l2.5 6.5L21 9l-5 4.5 1.5 6.5L12 16.5 6.5 20 8 13.5 3 9l6.5-.5z' },
+    digger_nest: { c: '#eab308', d: 'M12 2L20 12L12 22L4 12Z' },
+    elite_swarm: { c: '#c084fc', d: 'M3 18L5 7l4.5 4.5L12 4l2.5 7.5L19 7l2 11z' },
+    // Бойові перки (унікальні силуети для кожного посилення)
+    cryo:        { c: '#38bdf8', d: 'M12 2l1.5 4.2L17 4l-1.5 4.2L20 9.5l-4 2.5 4 2.5-4.5 1.3L17 20l-3.5-2.2L12 22l-1.5-4.2L7 20l1.5-4.2L4 14.5l4-2.5-4-2.5 4.5-1.3L7 4l3.5 2.2z' },
+    flamethrower:{ c: '#fb923c', d: 'M12.5 2c2.5 3.6 6 6.2 6 10.6a6.5 6.5 0 1 1-13 0c0-2.6 1.2-4.8 3-6.5.2 1.8 1 3 2.2 3.4-.6-2.4-.1-5 1.8-7.5z' },
+    magma:       { c: '#f97316', d: 'M4 18c1.5-4 3.5-8 8-14 4.5 6 6.5 10 8 14-2.5 2-5.2 3-8 3s-5.5-1-8-3z' },
+    overheat:    { c: '#ef4444', d: 'M12 2l3 7h5l-4 4 2 8-6-4-6 4 2-8-4-4h5z' },
+    arc:         { c: '#38bdf8', d: 'M14 2L5 13h6l-2 9 10-12h-6z' },
+    tesla_pylon: { c: '#22d3ee', d: 'M12 2a3 3 0 0 1 2 5.2V11h4l-6 11-6-11h4V7.2A3 3 0 0 1 12 2z' },
+    laser:       { c: '#67e8f9', d: 'M2 12h14M13 6l8 6-8 6v-4H2v-4h11z' },
+    aegis:       { c: '#38bdf8', d: 'M12 2l8 4v6c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6z' },
+    phase_dash:  { c: '#22d3ee', d: 'M3 7l7 5-7 5V7zm9 0l9 5-9 5V7z' },
+    gravity:     { c: '#c084fc', d: 'M12 3a9 9 0 1 0 9 9 6 6 0 1 1-6-6 3 3 0 1 0 3 3' },
+    sonic:       { c: '#a855f7', d: 'M4 12a8 8 0 0 1 8-8v3a5 5 0 0 0 0 10v3a8 8 0 0 1-8-8zm9-5a5 5 0 0 1 0 10V7zm4-3a9 9 0 0 1 0 16v-3a6 6 0 0 0 0-10V4z' },
+    overload:    { c: '#e879f9', d: 'M12 2l2.5 6.5L21 9l-5 4.5 1.5 6.5L12 16.5 6.5 20 8 13.5 3 9l6.5-.5z' },
+    drone:       { c: '#38bdf8', d: 'M12 3l9 7-4 2 2 8-7-4-7 4 2-8-4-2z' },
+    boomerang:   { c: '#fbbf24', d: 'M12 2l2.5 5.5 6-1.5-2.5 5.5 4.5 4-6 .5L15 22l-3-5-3 5-1.5-6-6-.5 4.5-4L3.5 6l6 1.5z' },
+    missiles:    { c: '#f43f5e', d: 'M19 5l-5 1-8 8 4 4 8-8 1-5zM6 14l-3 5 5-3z' },
+    dynamite:    { c: '#ef4444', d: 'M8 7h8v14H8zM12 7V4l3-2' },
+    mines:       { c: '#f97316', d: 'M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2.5 2.5m9 9L19 19m0-14l-2.5 2.5m-9 9L5 19M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z' },
+    shrapnel:    { c: '#fb923c', d: 'M12 2l2 7 7-2-5 5 5 5-7-2-2 7-2-7-7 2 5-5-5-5 7 2z' },
+    rapid:       { c: '#facc15', d: 'M4 6h10l3 2-3 2H4zm4 5h10l3 2-3 2H8zm-4 5h10l3 2-3 2H4z' },
+    multi:       { c: '#fbbf24', d: 'M3 12l8-7v4h10v6H11v4z' },
+    pierce:      { c: '#e2e8f0', d: 'M2 12h15m-4-5l8 5-8 5' },
+    ricochet:    { c: '#38bdf8', d: 'M4 18L12 6l4 7 4-5' },
+    sentry:      { c: '#38bdf8', d: 'M6 18h12l-2-7H8zm4-7V6h4v5z' },
+    greed_engine:{ c: '#facc15', d: 'M12 2l7 6-3 12H8L5 8z' },
+    gold_armor:  { c: '#fbbf24', d: 'M12 2l8 3.5v6c0 4.8-3.2 8-8 10.5-4.8-2.5-8-5.7-8-10.5v-6z' },
+    magnet:      { c: '#facc15', d: 'M6 4v8a6 6 0 0 0 12 0V4h-3.5v8a2.5 2.5 0 0 1-5 0V4z' },
+    leech:       { c: '#f43f5e', d: 'M12 21s-7.5-4.8-7.5-10.2A4.5 4.5 0 0 1 12 7.4a4.5 4.5 0 0 1 7.5 3.4C19.5 16.2 12 21 12 21z' },
+    berserk:     { c: '#ef4444', d: 'M4 20L15 9l-2-5 7 7-5-2-11 11z' }
   };
   const m = map[id];
   if (m) {
-    return `<svg viewBox="0 0 24 24" class="${sizeClass} shrink-0 inline-block" aria-hidden="true"><path d="${m.d}" fill="${m.c}" stroke="#1c1917" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
+    return `<svg viewBox="0 0 24 24" class="${sizeClass} shrink-0 inline-block" aria-hidden="true"><path d="${m.d}" fill="${m.c}" stroke="#1c1917" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
   }
-  // Для всіх 26 перків — чіткий індустріальний гексагон-емблема за типом перку
-  const perkColors = {
-    magma: '#f97316', overheat: '#ef4444', flamethrower: '#fb923c', dynamite: '#f97316', mines: '#ef4444', missiles: '#f43f5e',
-    arc: '#38bdf8', tesla_pylon: '#22d3ee', laser: '#38bdf8', cryo: '#67e8f9', aegis: '#38bdf8', phase_dash: '#22d3ee',
-    gravity: '#c084fc', sonic: '#a855f7', overload: '#e879f9',
-    greed_engine: '#facc15', gold_armor: '#fbbf24', magnet: '#facc15',
-    leech: '#f43f5e', berserk: '#ef4444'
-  };
-  const col = perkColors[id] || '#fbbf24';
+  const col = '#fbbf24';
   return `<svg viewBox="0 0 24 24" class="${sizeClass} shrink-0 inline-block" aria-hidden="true"><polygon points="12,2 21,7 21,17 12,22 3,17 3,7" fill="${col}" fill-opacity="0.22" stroke="${col}" stroke-width="1.8"/><polygon points="12,6.5 16.5,12 12,17.5 7.5,12" fill="${col}"/></svg>`;
 };
 

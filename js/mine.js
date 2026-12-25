@@ -2714,11 +2714,11 @@ window.MineGame = {
     }
     // Авто-наведення також на відкриті портали / нори жуків (щоб не доводилось таранити їх буром!)
     if (!nearestVisible && st.burrows) {
-      let bestBrwDist = 340;
+      let bestBrwDist = 360;
       for (const brw of st.burrows) {
-        if (!brw.alive || !brw.breached) continue;
+        if (!brw.alive || brw.sealed) continue;
         const d = Math.hypot(brw.x - p.x, brw.y - p.y);
-        if (d < bestBrwDist && (d < bodyRadius + brw.radius + 26 || this.hasLineOfSight(p.x, p.y, brw.x, brw.y))) {
+        if (d < bestBrwDist && (d < bodyRadius + brw.radius + 32 || this.hasLineOfSight(p.x, p.y, brw.x, brw.y))) {
           bestBrwDist = d;
           nearestVisible = brw;
         }
@@ -2745,9 +2745,9 @@ window.MineGame = {
       }
       if (fireAngle === null && st.burrows) {
         for (const brw of st.burrows) {
-          if (!brw.alive || !brw.breached) continue;
+          if (!brw.alive || brw.sealed) continue;
           const d = Math.hypot(brw.x - p.x, brw.y - p.y);
-          if (d > 340) continue;
+          if (d > 360) continue;
           let diff = Math.atan2(brw.y - p.y, brw.x - p.x) - p.turretAngle;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
@@ -2787,7 +2787,7 @@ window.MineGame = {
         }
         if (st.burrows) {
           for (const brw of st.burrows) {
-            if (!brw.alive || !brw.breached) continue;
+            if (!brw.alive || brw.sealed) continue;
             if (Math.hypot(brw.x - p.x, brw.y - p.y) <= range + brw.radius) {
               brw.hp -= p.baseTurretDmg * 0.65 * (p.fireBonus || 1);
               brw.flash = 0.12;
@@ -2996,8 +2996,8 @@ window.MineGame = {
       const connected = st.distMap && st.distMap[brw.r * colsB + brw.c] !== -1;
 
       if (brw.sealed) {
-        // Якщо гравець прокопав прохід до запечатаної нори — РОЗКРИТТЯ!
-        if (connected || dToP < TILE * 3.1) {
+        // Запечатана нора мовчить, поки гравець САМ не прорубає тунель або пряму видимість у її камеру!
+        if (connected || (dToP < TILE * 6.5 && this.hasLineOfSight(p.x, p.y, brw.x, brw.y))) {
           brw.sealed = false;
           st.shake = Math.max(st.shake, 9);
           this.beep(130, 0.28, 'sawtooth', 0.08, -70);
@@ -3043,9 +3043,9 @@ window.MineGame = {
         this.spawnParticles(ch.x, ch.y, '#facc15', 26, 220, 5.0);
         this.beep(720, 0.18, 'triangle', 0.08, 340);
         this.addFloater(ch.x, ch.y - 12, window.I18N.t('float.chest_gold', { val: ch.gold }), '#fde047', 16);
-        // Відкриття сундука тривожить найближчих жуків
+        // Відкриття сундука тривожить лише жуків у цій самій камері (а не через глуху стіну в іншій норі)
         for (const e of st.enemies) {
-          if (Math.hypot(e.x - ch.x, e.y - ch.y) < TILE * 9) { e.sealed = false; e.patrol = false; }
+          if (Math.hypot(e.x - ch.x, e.y - ch.y) < TILE * 5.2) { e.sealed = false; e.patrol = false; }
         }
         // Сундук із нори одразу дає вибір рідкісного/епічного перку!
         if (ch.grantsPerk && this.onPerkPrompt && !this.paused) {
@@ -3292,10 +3292,39 @@ window.MineGame = {
         while (adiff < -Math.PI) adiff += Math.PI * 2;
         e.facing += adiff * Math.min(1, dt * 11);
       }
-      if (e.type === 'pyro' && Math.random() < dt * 3.5) {
-        this.spawnParticles(e.x, e.y, '#fb923c', 1, 35, 2.2);
-      } else if (e.type === 'frost' && Math.random() < dt * 2.5) {
-        this.spawnParticles(e.x, e.y, '#bae6fd', 1, 28, 2.0);
+      if (e.type === 'pyro' || e.burnTimer > 0) {
+        if (Math.random() < dt * (e.burnTimer > 0 ? 7.5 : 3.5)) {
+          const ox = (Math.random() - 0.5) * e.r * 1.1;
+          const oy = (Math.random() - 0.5) * e.r * 0.7;
+          st.particles.push({
+            x: e.x + ox, y: e.y + oy - e.r * 0.2,
+            vx: (Math.random() - 0.5) * 24,
+            vy: -38 - Math.random() * 48,
+            life: 0.28 + Math.random() * 0.22,
+            maxLife: 0.5,
+            size: 2.2 + Math.random() * 1.8,
+            color: Math.random() < 0.45 ? '#fef08a' : '#f97316',
+            kind: 'spark',
+            drag: 0.94
+          });
+        }
+      }
+      if (e.type === 'frost' || e.cryoTimer > 0) {
+        if (Math.random() < dt * (e.cryoTimer > 0 ? 6.0 : 2.5)) {
+          const ang = Math.random() * Math.PI * 2;
+          const rad = e.r * (0.45 + Math.random() * 0.55);
+          st.particles.push({
+            x: e.x + Math.cos(ang) * rad, y: e.y + Math.sin(ang) * rad,
+            vx: (Math.random() - 0.5) * 16,
+            vy: 14 + Math.random() * 22,
+            life: 0.35 + Math.random() * 0.25,
+            maxLife: 0.6,
+            size: 1.8 + Math.random() * 1.4,
+            color: Math.random() < 0.5 ? '#e0f2fe' : '#38bdf8',
+            kind: 'spark',
+            drag: 0.95
+          });
+        }
       }
 
       // 1) Тверде фізичне виштовхування жука за межі корпусу бура (minDist = bodyRadius + e.r)
@@ -3316,8 +3345,9 @@ window.MineGame = {
         pd = Math.hypot(relX, relY) || minSep;
       }
 
-      // Менший радіус колізії зі стіною (0.65) + crushNubs=true: жук збиває дрібні крихти породи й не стопориться!
-      const hitWall = this.resolveSolidBlocks(e, e.r * 0.65, true);
+      // Звичайні жуки НЕ прогризають породу (лише Копач з e.canDig може гризти стіни й виступи!)
+      const canChewRock = Boolean(e.canDig && !e.sealed);
+      const hitWall = this.resolveSolidBlocks(e, e.r * 0.65, canChewRock);
       this.clampToMineBounds(e, e.r * 0.65);
       const actualMoved = Math.hypot(e.x - prevEX, e.y - prevEY);
       if (actualMoved > 0.25) {
@@ -3329,11 +3359,14 @@ window.MineGame = {
       }
       if (hitWall && !pauseForSpit && actualMoved < e.speed * spdMult * dt * 0.35) {
         e.stuckTimer = (e.stuckTimer || 0) + dt;
-        if (e.stuckTimer > 0.55 && !e.sealed) {
-          // Анти-застрягання: жук підгризає вузький край тунелю перед собою і міняє сторону обходу
-          this.carveSubCircle(e.x + (dx / d) * (e.r + 6), e.y + (dy / d) * (e.r + 6), 15);
+        if (e.stuckTimer > 0.50) {
+          if (canChewRock) {
+            // Лише Жук-Копач може прогризати шлях крізь породу
+            this.carveSubCircle(e.x + (dx / d) * (e.r + 6), e.y + (dy / d) * (e.r + 6), 14);
+          }
+          // Звичайний жук просто міняє напрям ковзання вздовж існуючого тунелю
           e.slideSign = -(e.slideSign || 1);
-          e.stuckTimer = 0.15;
+          e.stuckTimer = 0.12;
         }
       } else {
         e.stuckTimer = Math.max(0, (e.stuckTimer || 0) - dt * 2.5);

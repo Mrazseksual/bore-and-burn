@@ -216,6 +216,208 @@
     };
   }
 
+  function makeArtifactTexture(id) {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    ctx.translate(32, 32);
+
+    // Subtle dark drop-backing for crisp contrast against rock
+    const backG = ctx.createRadialGradient(0, 0, 6, 0, 0, 29);
+    backG.addColorStop(0, 'rgba(12,10,9,0.55)');
+    backG.addColorStop(1, 'rgba(12,10,9,0)');
+    ctx.fillStyle = backG;
+    ctx.beginPath();
+    ctx.arc(0, 0, 29, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (id === 'amber_fossil') {
+      // Translucent faceted amber gem with fossilized spiral core
+      const g = ctx.createLinearGradient(-18, -22, 18, 22);
+      g.addColorStop(0, '#fef08a');
+      g.addColorStop(0.35, '#f59e0b');
+      g.addColorStop(0.8, '#b45309');
+      g.addColorStop(1, '#78350f');
+      ctx.beginPath();
+      ctx.moveTo(0, -24); ctx.lineTo(19, -11); ctx.lineTo(17, 13);
+      ctx.lineTo(0, 24); ctx.lineTo(-17, 13); ctx.lineTo(-19, -11);
+      ctx.closePath();
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = '#fef3c7';
+      ctx.stroke();
+      // Inner facet highlight
+      ctx.beginPath();
+      ctx.moveTo(0, -19); ctx.lineTo(13, -9); ctx.lineTo(0, -2); ctx.lineTo(-13, -9);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255,251,235,0.42)';
+      ctx.fill();
+      // Fossilized ancient bug / spiral inside amber
+      ctx.strokeStyle = '#451a03';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let t = 0; t < 18; t++) {
+        const a = t * 0.55;
+        const r = 1.2 + t * 0.52;
+        if (t === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r + 2);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r + 2);
+      }
+      ctx.stroke();
+    } else if (id === 'ancient_gear') {
+      // Detailed 8-tooth bronze & cyan steampunk cogwheel
+      const teeth = 8;
+      ctx.beginPath();
+      for (let i = 0; i < teeth; i++) {
+        const a0 = (i / teeth) * Math.PI * 2;
+        const a1 = a0 + 0.14, a2 = a0 + 0.32, a3 = a0 + 0.46;
+        const rIn = 17, rOut = 24;
+        if (i === 0) ctx.moveTo(Math.cos(a0) * rIn, Math.sin(a0) * rIn);
+        else ctx.lineTo(Math.cos(a0) * rIn, Math.sin(a0) * rIn);
+        ctx.lineTo(Math.cos(a1) * rOut, Math.sin(a1) * rOut);
+        ctx.lineTo(Math.cos(a2) * rOut, Math.sin(a2) * rOut);
+        ctx.lineTo(Math.cos(a3) * rIn, Math.sin(a3) * rIn);
+      }
+      ctx.closePath();
+      const g = ctx.createLinearGradient(-22, -22, 22, 22);
+      g.addColorStop(0, '#bae6fd');
+      g.addColorStop(0.45, '#0284c7');
+      g.addColorStop(1, '#0c4a6e');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.stroke();
+      // Brass ring & glowing cyan hub
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fillStyle = '#1c1917';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#fbbf24';
+      ctx.stroke();
+      const cg = ctx.createRadialGradient(0, 0, 1, 0, 0, 7);
+      cg.addColorStop(0, '#ffffff');
+      cg.addColorStop(0.55, '#38bdf8');
+      cg.addColorStop(1, '#0369a1');
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = cg;
+      ctx.fill();
+    } else if (id === 'obsidian_idol') {
+      // Carved obsidian totem mask with glowing violet rune eyes
+      const g = ctx.createLinearGradient(-16, -24, 16, 24);
+      g.addColorStop(0, '#7e22ce');
+      g.addColorStop(0.5, '#3b0764');
+      g.addColorStop(1, '#1e1b4b');
+      ctx.beginPath();
+      ctx.moveTo(0, -25); ctx.lineTo(16, -15); ctx.lineTo(14, 19);
+      ctx.lineTo(8, 24); ctx.lineTo(-8, 24); ctx.lineTo(-14, 19); ctx.lineTo(-16, -15);
+      ctx.closePath();
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#e9d5ff';
+      ctx.stroke();
+      // Engraved golden brow crown
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-10, -10); ctx.lineTo(0, -15); ctx.lineTo(10, -10);
+      ctx.stroke();
+      // Glowing magenta eyes
+      ctx.fillStyle = '#f0abfc';
+      ctx.beginPath();
+      ctx.moveTo(-9, -2); ctx.lineTo(-3, -4); ctx.lineTo(-4, 2); ctx.closePath();
+      ctx.moveTo(9, -2); ctx.lineTo(3, -4); ctx.lineTo(4, 2); ctx.closePath();
+      ctx.fill();
+      // Rune mouth
+      ctx.strokeStyle = '#d8b4fe';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-7, 11); ctx.lineTo(-3, 9); ctx.lineTo(3, 9); ctx.lineTo(7, 11);
+      ctx.stroke();
+    } else if (id === 'star_compass') {
+      // Ornate golden astrolabe compass with sapphire core
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fillStyle = '#1c1917';
+      ctx.fill();
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = '#facc15';
+      ctx.stroke();
+      // 8-point compass rose
+      const pts = 8;
+      ctx.beginPath();
+      for (let i = 0; i < pts * 2; i++) {
+        const a = (i / (pts * 2)) * Math.PI * 2 - Math.PI / 2;
+        const r = i % 2 === 0 ? (i % 4 === 0 ? 21 : 14) : 5.5;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      const g = ctx.createLinearGradient(-18, -18, 18, 18);
+      g.addColorStop(0, '#fef9c3');
+      g.addColorStop(0.5, '#fbbf24');
+      g.addColorStop(1, '#b45309');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = '#fefce8';
+      ctx.stroke();
+      // Sapphire jewel center
+      const jg = ctx.createRadialGradient(-1, -1, 1, 0, 0, 6);
+      jg.addColorStop(0, '#ffffff');
+      jg.addColorStop(0.45, '#38bdf8');
+      jg.addColorStop(1, '#1d4ed8');
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = jg;
+      ctx.fill();
+    } else {
+      // core_shard & fallback: jagged plasma crystal cluster
+      const shards = [
+        { x: -9, y: 4, ang: -0.35, w: 6, h: 17, col: '#0891b2' },
+        { x: 9, y: 5, ang: 0.38, w: 6, h: 16, col: '#0284c7' },
+        { x: 0, y: 0, ang: 0, w: 9, h: 25, col: '#22d3ee' }
+      ];
+      for (const s of shards) {
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.ang);
+        ctx.beginPath();
+        ctx.moveTo(0, -s.h);
+        ctx.lineTo(s.w, -s.h * 0.25);
+        ctx.lineTo(s.w * 0.7, s.h * 0.65);
+        ctx.lineTo(0, s.h * 0.85);
+        ctx.lineTo(-s.w * 0.7, s.h * 0.65);
+        ctx.lineTo(-s.w, -s.h * 0.25);
+        ctx.closePath();
+        const cg = ctx.createLinearGradient(-s.w, -s.h, s.w, s.h);
+        cg.addColorStop(0, '#ecfeff');
+        cg.addColorStop(0.4, s.col);
+        cg.addColorStop(1, '#155e75');
+        ctx.fillStyle = cg;
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#cffafe';
+        ctx.stroke();
+        // Specular center ridge
+        ctx.beginPath();
+        ctx.moveTo(0, -s.h * 0.85);
+        ctx.lineTo(s.w * 0.35, 0);
+        ctx.lineTo(0, s.h * 0.5);
+        ctx.lineTo(-s.w * 0.35, 0);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(255,255,255,0.48)';
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    return PIXI.Texture.from(c);
+  }
+
   const MinePixiEngine = {
     app: null,
     ready: false,
@@ -283,6 +485,13 @@
       this.coneTex = makeHeadlightConeTexture();
       this.shardTex = makeShardTexture();
       this.fallbackFloorTex = makeFallbackFloorTexture();
+      this.artifactTextures = {
+        amber_fossil: makeArtifactTexture('amber_fossil'),
+        ancient_gear: makeArtifactTexture('ancient_gear'),
+        obsidian_idol: makeArtifactTexture('obsidian_idol'),
+        core_shard: makeArtifactTexture('core_shard'),
+        star_compass: makeArtifactTexture('star_compass')
+      };
 
       // World layers (bottom to top)
       this.floorSprite = new PIXI.TilingSprite(this.fallbackFloorTex, 1280, 1280);
@@ -776,19 +985,39 @@
         this._addLight(z.x, z.y, z.r * 1.55, 0xfb923c, 0.28 * a);
       }
 
-      // Gravity wells
+      // Gravity wells (swirling singularity vortex with rotating curved arms)
       for (let i = 0; i < st.gravWells.length; i++) {
         const g = st.gravWells[i];
         if (g.x < minX || g.x > maxX || g.y < minY || g.y > maxY) continue;
-        const pulse = 0.85 + Math.sin(st.elapsed * 9 + i) * 0.15;
-        bg.lineStyle(2, 0xa855f7, 0.65);
-        bg.beginFill(0x2e1065, 0.45);
-        bg.drawCircle(g.x, g.y, g.r * 0.45 * pulse);
+        const spin = st.elapsed * 4.2 + i * 1.7;
+        const pulse = 0.88 + Math.sin(st.elapsed * 8 + i) * 0.12;
+        // Outer distortion arcs
+        bg.lineStyle(1.4, 0xc084fc, 0.28);
+        for (let a = 0; a < 3; a++) {
+          const sa = spin * 0.65 + a * (Math.PI * 2 / 3);
+          bg.arc(g.x, g.y, g.r * 0.94, sa, sa + 1.15);
+        }
+        // 4 swirling inward spiral arms
+        for (let arm = 0; arm < 4; arm++) {
+          const baseA = spin + arm * (Math.PI * 0.5);
+          bg.lineStyle(2.2, arm % 2 === 0 ? 0xa855f7 : 0xe879f9, 0.68);
+          for (let s = 0; s <= 6; s++) {
+            const frac = s / 6;
+            const rr = g.r * (0.85 - frac * 0.68);
+            const aa = baseA + frac * 1.95;
+            const vx = g.x + Math.cos(aa) * rr;
+            const vy = g.y + Math.sin(aa) * rr;
+            if (s === 0) bg.moveTo(vx, vy);
+            else bg.lineTo(vx, vy);
+          }
+        }
+        // Dark singularity event horizon + bright violet rim
+        bg.lineStyle(2, 0xe879f9, 0.9);
+        bg.beginFill(0x0f051d, 0.92);
+        bg.drawCircle(g.x, g.y, Math.max(8, g.r * 0.22 * pulse));
         bg.endFill();
-        bg.lineStyle(1.5, 0xc084fc, 0.3);
-        bg.drawCircle(g.x, g.y, g.r);
         bg.lineStyle(0);
-        this._addLight(g.x, g.y, g.r * 0.9, 0xa855f7, 0.35);
+        this._addLight(g.x, g.y, g.r * 0.85, 0xa855f7, 0.32);
       }
 
       // Seismic mines
@@ -875,7 +1104,7 @@
         }
       }
 
-      // Buried rare artifacts + radar pulse
+      // Buried rare artifacts (high-res relic sprites + rotating 4-ray starlight gleam + crisp radar ping)
       if (st.artifactCoords && st.artifactCoords.length) {
         const p = st.player;
         const radarRange = st.radarLvl > 0 ? (260 + st.radarLvl * 140) : 220;
@@ -888,16 +1117,41 @@
           const dist = Math.hypot(ax - p.x, ay - p.y);
           if (dist > radarRange) continue;
           const col = parseHex(ac.artDef && ac.artDef.color, 0x22d3ee);
-          const pulse = 0.5 + 0.5 * Math.sin(st.elapsed * 5.2 + i);
-          const ringR = 12 + ((st.elapsed * 26 + i * 11) % 24);
-          bg.lineStyle(2, col, (1 - (ringR - 12) / 24) * 0.75);
-          bg.drawCircle(ax, ay, ringR);
-          bg.lineStyle(1.5, 0xe0f2fe, 0.9);
-          bg.beginFill(col, 0.85);
-          bg.drawPolygon([ax, ay - 10, ax + 8, ay, ax, ay + 10, ax - 8, ay]);
-          bg.endFill();
+          const pulse = 0.5 + 0.5 * Math.sin(st.elapsed * 4.6 + i);
+          const bob = Math.sin(st.elapsed * 3.4 + i) * 2.4;
+          const artId = ac.artDef && ac.artDef.id;
+          const artTex = (this.artifactTextures && (this.artifactTextures[artId] || this.artifactTextures.core_shard));
+
+          // Expanding radar bracket arcs (not a flat circle)
+          const pingProg = ((st.elapsed * 0.85 + i * 0.37) % 1);
+          const pingR = 14 + pingProg * 20;
+          const pingA = (1 - pingProg) * 0.65;
+          bg.lineStyle(1.8, col, pingA);
+          for (let q = 0; q < 4; q++) {
+            const qa = q * (Math.PI * 0.5) + st.elapsed * 0.9;
+            bg.arc(ax, ay, pingR, qa - 0.32, qa + 0.32);
+          }
+
+          // Subtle rotating 4-point starlight rays behind the relic
+          const rayA = st.elapsed * 0.7 + i;
+          const rayLen = 19 + pulse * 6;
+          bg.lineStyle(1.4, 0xfefce8, 0.45 + pulse * 0.35);
+          for (let r = 0; r < 4; r++) {
+            const ra = rayA + r * (Math.PI * 0.5);
+            bg.moveTo(ax + Math.cos(ra) * 8, ay + bob + Math.sin(ra) * 8);
+            bg.lineTo(ax + Math.cos(ra) * rayLen, ay + bob + Math.sin(ra) * rayLen);
+          }
           bg.lineStyle(0);
-          this._addLight(ax, ay, 44 + pulse * 16, col, 0.38 + pulse * 0.22);
+
+          if (artTex) {
+            const sp = this.propPool.acquire(artTex);
+            sp.position.set(ax, ay + bob);
+            const sz = 32 + pulse * 3;
+            sp.width = sz;
+            sp.height = sz;
+            sp.rotation = Math.sin(st.elapsed * 2.2 + i) * 0.14;
+          }
+          this._addLight(ax, ay + bob, 38 + pulse * 14, col, 0.34 + pulse * 0.18);
         }
       }
 
@@ -1039,16 +1293,91 @@
           eh.lineStyle(0);
         }
 
-        // Emissive aura + crisp white hit-flash on bullet/drill impact
+        // Crisp white hit-flash on bullet/drill impact
         if (e.flash > 0) {
-          this._addLight(e.x, e.y, e.r * 1.9, 0xffffff, Math.min(0.85, e.flash * 7));
+          this._addLight(e.x, e.y, e.r * 1.8, 0xffffff, Math.min(0.8, e.flash * 6.5));
         }
-        if (e.type === 'pyro' || e.type === 'kamikaze' || e.burnTimer > 0) {
-          this._addLight(e.x, e.y, e.r * 2.4, 0xf97316, e.type === 'kamikaze' ? 0.42 : 0.24);
+
+        // FROST status: jagged crystalline ice shards encrusting the bug + snowflake glint (no plain circle!)
+        if (e.cryoTimer > 0) {
+          const seed = e._animSeed || (i * 1.9);
+          const frostAlpha = Math.min(1, e.cryoTimer * 1.4);
+          const shardCount = e.heavy ? 6 : 4;
+          for (let s = 0; s < shardCount; s++) {
+            const ang = faceAng + (s / shardCount) * Math.PI * 2 + 0.35 + (seed % 0.6);
+            const baseR = e.r * 0.62;
+            const tipR = e.r * (1.25 + ((s * 7) % 3) * 0.14);
+            const halfW = 0.24;
+            const bx1 = e.x + Math.cos(ang - halfW) * baseR;
+            const by1 = e.y + Math.sin(ang - halfW) * baseR;
+            const tx = e.x + Math.cos(ang) * tipR;
+            const ty = e.y + Math.sin(ang) * tipR;
+            const bx2 = e.x + Math.cos(ang + halfW) * baseR;
+            const by2 = e.y + Math.sin(ang + halfW) * baseR;
+            eh.lineStyle(1.1, 0xe0f2fe, 0.9 * frostAlpha);
+            eh.beginFill(0x38bdf8, 0.56 * frostAlpha);
+            eh.drawPolygon([bx1, by1, tx, ty, bx2, by2]);
+            eh.endFill();
+          }
+          // Tiny 6-point crystalline frost glint on carapace
+          const gx = e.x + Math.cos(seed) * e.r * 0.28;
+          const gy = e.y + Math.sin(seed) * e.r * 0.28;
+          const gr = 3.5 + Math.sin(st.elapsed * 9 + seed) * 1.1;
+          eh.lineStyle(1.2, 0xf0f9ff, 0.85 * frostAlpha);
+          for (let k = 0; k < 3; k++) {
+            const ka = k * (Math.PI / 3) + st.elapsed * 0.7;
+            eh.moveTo(gx - Math.cos(ka) * gr, gy - Math.sin(ka) * gr);
+            eh.lineTo(gx + Math.cos(ka) * gr, gy + Math.sin(ka) * gr);
+          }
+          eh.lineStyle(0);
+        }
+
+        // BURN status: animated multi-layered flickering flame tongues rising from the bug (no plain circle!)
+        if (e.burnTimer > 0) {
+          const seed = e._animSeed || (i * 2.3);
+          const burnAlpha = Math.min(1, e.burnTimer * 1.5);
+          const tongues = e.heavy ? 4 : 3;
+          for (let f = 0; f < tongues; f++) {
+            const fPhase = st.elapsed * 15 + seed + f * 2.1;
+            const ox = (f - (tongues - 1) * 0.5) * (e.r * 0.62) + Math.sin(fPhase * 0.7) * 2;
+            const oy = e.r * 0.12 - Math.abs(ox) * 0.18;
+            const fw = e.r * (0.34 + (f % 2) * 0.08);
+            const fh = e.r * (1.05 + Math.sin(fPhase) * 0.28 + (f % 2) * 0.18);
+            const sway = Math.cos(fPhase * 1.15) * (e.r * 0.26);
+            const bx = e.x + ox;
+            const by = e.y + oy;
+            // Outer orange-red flame tongue
+            eh.beginFill(0xea580c, 0.86 * burnAlpha);
+            eh.drawPolygon([
+              bx - fw, by,
+              bx - fw * 0.55 + sway * 0.35, by - fh * 0.55,
+              bx + sway, by - fh,
+              bx + fw * 0.55 + sway * 0.35, by - fh * 0.55,
+              bx + fw, by,
+              bx, by + fw * 0.45
+            ]);
+            eh.endFill();
+            // Bright yellow-white hot inner core
+            eh.beginFill(0xfef08a, 0.94 * burnAlpha);
+            eh.drawPolygon([
+              bx - fw * 0.48, by - 1,
+              bx + sway * 0.55, by - fh * 0.62,
+              bx + fw * 0.48, by - 1,
+              bx, by + fw * 0.2
+            ]);
+            eh.endFill();
+          }
+        }
+
+        // Subtle localized lighting only (never overpowering circular blobs)
+        if (e.type === 'kamikaze') {
+          this._addLight(e.x, e.y, e.r * 2.1, 0xf97316, 0.34);
+        } else if (e.type === 'pyro' || e.burnTimer > 0) {
+          this._addLight(e.x, e.y, e.r * 1.5, 0xf97316, 0.14);
         } else if (e.type === 'frost' || e.cryoTimer > 0) {
-          this._addLight(e.x, e.y, e.r * 2.2, 0x38bdf8, 0.24);
+          this._addLight(e.x, e.y, e.r * 1.4, 0x38bdf8, 0.12);
         } else if (e.boss) {
-          this._addLight(e.x, e.y, e.r * 2.8, 0xc084fc, 0.36);
+          this._addLight(e.x, e.y, e.r * 2.5, 0xc084fc, 0.32);
         }
 
         // Crisp HP bar when damaged
@@ -1179,20 +1508,38 @@
         this.rigTurret.height = sp.turret.h * k;
       }
 
-      // Aegis shield bubble + boost afterburner overlay
+      // Aegis hexagonal energy barrier + boost afterburner overlay
       const ov = this.rigOverlayGfx;
       ov.clear();
       if (p.aegisReady) {
-        ov.lineStyle(2.5, 0x38bdf8, 0.78);
-        ov.beginFill(0x38bdf8, 0.12);
-        ov.drawCircle(0, 0, 122 * k);
+        const hexR = 126 * k;
+        const spin = st.elapsed * 0.9;
+        const pulse = 0.72 + Math.sin(st.elapsed * 5.5) * 0.16;
+        const pts = [];
+        for (let h = 0; h < 6; h++) {
+          const ha = spin + h * (Math.PI / 3);
+          pts.push(Math.cos(ha) * hexR, Math.sin(ha) * hexR);
+        }
+        ov.lineStyle(2.4, 0x38bdf8, pulse);
+        ov.beginFill(0x38bdf8, 0.08);
+        ov.drawPolygon(pts);
         ov.endFill();
+        // Glowing hex vertex emitters
         ov.lineStyle(0);
+        for (let h = 0; h < 6; h++) {
+          ov.beginFill(0xe0f2fe, pulse);
+          ov.drawCircle(pts[h * 2], pts[h * 2 + 1], 3.2);
+          ov.endFill();
+        }
       }
       if (p.boostTimer > 0) {
-        const fl = (0.8 + Math.random() * 0.4) * 55 * k;
-        ov.beginFill(p.perks.phase_dash > 0 ? 0x22d3ee : 0xf97316, 0.85);
-        ov.drawPolygon([-92 * k, -18 * k, -92 * k - fl, 0, -92 * k, 18 * k]);
+        const fl = (0.8 + Math.random() * 0.4) * 58 * k;
+        const isPhase = p.perks.phase_dash > 0;
+        ov.beginFill(isPhase ? 0x06b6d4 : 0xea580c, 0.88);
+        ov.drawPolygon([-92 * k, -20 * k, -92 * k - fl, 0, -92 * k, 20 * k]);
+        ov.endFill();
+        ov.beginFill(isPhase ? 0xe0f2fe : 0xfef08a, 0.95);
+        ov.drawPolygon([-92 * k, -9 * k, -92 * k - fl * 0.62, 0, -92 * k, 9 * k]);
         ov.endFill();
       }
 
@@ -1262,7 +1609,7 @@
     _drawCombatFX(fx, st, minX, maxX, minY, maxY) {
       const p = st.player;
 
-      // Orbiting drones
+      // Orbiting winged micro-drones (oriented along orbit tangent with thruster trail)
       if (p.perks.drone > 0) {
         const count = Math.min(4, 1 + Math.floor(p.perks.drone / 2));
         const orbitR = 54 + (p.sizeScale - 1) * 14;
@@ -1270,12 +1617,26 @@
           const a = p.droneAngle + (i / count) * Math.PI * 2;
           const dx = p.x + Math.cos(a) * orbitR;
           const dy = p.y + Math.sin(a) * orbitR;
-          fx.beginFill(0x38bdf8, 1);
-          fx.lineStyle(2, 0xe0f2fe, 0.9);
-          fx.drawCircle(dx, dy, 6.5);
+          const tang = a + Math.PI * 0.5;
+          const ct = Math.cos(tang), stt = Math.sin(tang);
+          // Thruster trail arc behind drone
+          fx.lineStyle(2.2, 0x38bdf8, 0.42);
+          fx.arc(p.x, p.y, orbitR, a - 0.36, a - 0.05);
+          // Swept-wing micro-drone hull
+          fx.lineStyle(1.4, 0xe0f2fe, 0.95);
+          fx.beginFill(0x0284c7, 0.95);
+          fx.drawPolygon([
+            dx + ct * 10, dy + stt * 10,
+            dx - ct * 5 - stt * 8, dy - stt * 5 + ct * 8,
+            dx - ct * 2, dy - stt * 2,
+            dx - ct * 5 + stt * 8, dy - stt * 5 - ct * 8
+          ]);
           fx.endFill();
           fx.lineStyle(0);
-          this._addLight(dx, dy, 26, 0x38bdf8, 0.38);
+          fx.beginFill(0xffffff, 1);
+          fx.drawCircle(dx + ct * 2, dy + stt * 2, 2.4);
+          fx.endFill();
+          this._addLight(dx, dy, 24, 0x38bdf8, 0.34);
         }
       }
 
@@ -1308,15 +1669,27 @@
         this._addLight(eb.x, eb.y, 20, col, 0.42);
       }
 
-      // Boomerangs
+      // Boomerangs (rapidly spinning 4-blade serrated buzzsaw)
       for (let i = 0; i < st.boomerangs.length; i++) {
         const bm = st.boomerangs[i];
-        fx.lineStyle(3, 0xfbbf24, 0.95);
-        fx.beginFill(0xe2e8f0, 0.85);
-        fx.drawCircle(bm.x, bm.y, bm.r || 12);
+        const br = bm.r || 12;
+        const spin = st.elapsed * 22 + i * 1.3;
+        const sawPts = [];
+        const blades = 6;
+        for (let k = 0; k < blades * 2; k++) {
+          const ka = spin + (k / (blades * 2)) * Math.PI * 2;
+          const rad = k % 2 === 0 ? br * 1.18 : br * 0.58;
+          sawPts.push(bm.x + Math.cos(ka) * rad, bm.y + Math.sin(ka) * rad);
+        }
+        fx.lineStyle(1.8, 0xfbbf24, 0.95);
+        fx.beginFill(0xcbd5e1, 0.92);
+        fx.drawPolygon(sawPts);
         fx.endFill();
         fx.lineStyle(0);
-        this._addLight(bm.x, bm.y, 30, 0xf59e0b, 0.35);
+        fx.beginFill(0xf59e0b, 1);
+        fx.drawCircle(bm.x, bm.y, br * 0.28);
+        fx.endFill();
+        this._addLight(bm.x, bm.y, 28, 0xf59e0b, 0.3);
       }
 
       // Homing missiles
@@ -1370,17 +1743,21 @@
         fx.lineStyle(0);
       }
 
-      // Shockwave rings
+      // Shockwave rings (crisp double-wave energy blast)
       for (let i = 0; i < st.rings.length; i++) {
         const rg = st.rings[i];
         const a = Math.max(0, rg.life / Math.max(0.01, rg.maxLife));
         const curR = rg.r + (rg.maxR - rg.r) * (1 - a);
         const col = parseHex(rg.color, 0xfb923c);
-        fx.lineStyle(Math.max(1.5, (rg.width || 5) * a), col, a * 0.9);
+        fx.lineStyle(Math.max(1.8, (rg.width || 5) * a), col, a * 0.92);
         fx.drawCircle(rg.x, rg.y, curR);
+        if (curR > 12) {
+          fx.lineStyle(Math.max(1, (rg.width || 5) * 0.45 * a), 0xffffff, a * 0.55);
+          fx.drawCircle(rg.x, rg.y, curR * 0.84);
+        }
         fx.lineStyle(0);
         if (a > 0.35) {
-          this._addLight(rg.x, rg.y, curR * 1.15, col, 0.32 * a);
+          this._addLight(rg.x, rg.y, curR * 1.1, col, 0.28 * a);
         }
       }
     },
