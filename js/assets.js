@@ -55,8 +55,15 @@ window.ASSET_PATHS = {
     sideCoil: null                      // 'assets/rig/side_coil.png'   — бортова котушка
   },
   enemies: {
-    bugSmall: null,       // 'assets/enemies/bug_small.png'
-    bugHeavy: null        // 'assets/enemies/bug_heavy.png'
+    rusher: 'assets/enemies/rusher.webp',
+    spitter: 'assets/enemies/spitter.webp',
+    armored: 'assets/enemies/armored.webp',
+    pyro: 'assets/enemies/pyro.webp',
+    frost: 'assets/enemies/frost.webp',
+    brood: null,
+    digger: null,
+    kamikaze: null,
+    burrow: null
   }
 };
 

@@ -3369,15 +3369,73 @@ window.MineGame = {
       ctx.restore();
     }
 
-    // Вороги (6 унікальних типів + індикатори кріо/вогню)
+    // Вороги (8 унікальних типів + процедурна анімація спрайтів на 60 FPS + кріо/вогонь/бос-аура)
     for (const e of st.enemies) {
-      const enemyImg = window.getLoadedImage(e.heavy ? 'enemies.bugHeavy' : 'enemies.bugSmall');
+      const enemyImg = window.getLoadedImage(`enemies.${e.type}`);
+      const baseAng = e.patrol ? e.patrolAng : Math.atan2(p.y - e.y, p.x - e.x);
+      const seed = ((e.id || 0) * 1.73) % 6.28;
+      const spdFreq = (e.cryoTimer > 0 && !e.cryoImmune) ? 6.5 : (e.heavy ? 11.5 : 16.5);
+      const phase = st.elapsed * spdFreq + seed;
+      const wobble = Math.sin(phase) * (e.heavy ? 0.085 : 0.135);
+      let sx = 1 + Math.sin(phase * 2) * 0.055;
+      let sy = 1 - Math.sin(phase * 2) * 0.05;
+      if (e.type === 'kamikaze') {
+        const kp = 1 + Math.sin(st.elapsed * 22 + seed) * 0.11;
+        sx *= kp; sy *= kp;
+      } else if (e.boss) {
+        const bp = 1 + Math.sin(st.elapsed * 5 + seed) * 0.04;
+        sx *= bp; sy *= bp;
+      }
+
       ctx.save();
       ctx.translate(e.x, e.y);
-      ctx.rotate(e.patrol ? e.patrolAng : Math.atan2(p.y - e.y, p.x - e.x));
-      if (enemyImg && e.type === 'rusher') {
-        const sz = e.r * 2.4;
-        ctx.drawImage(enemyImg, -sz / 2, -sz / 2, sz, sz);
+      ctx.rotate(baseAng + wobble);
+
+      if (enemyImg) {
+        // М'яка тінь під жуком для об'єму
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(-2, 3, e.r * 1.25, e.r * 0.95, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (e.boss) {
+          const pulse = 0.65 + Math.sin(st.elapsed * 6) * 0.35;
+          ctx.strokeStyle = `rgba(250, 204, 21, ${pulse})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, e.r * 1.48, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        const drawSize = e.r * 3.15;
+        const aspect = (enemyImg.naturalWidth || 1) / (enemyImg.naturalHeight || 1);
+        const dw = aspect >= 1 ? drawSize : drawSize * aspect;
+        const dh = aspect >= 1 ? drawSize / aspect : drawSize;
+        ctx.scale(sx, sy);
+        ctx.drawImage(enemyImg, -dw / 2, -dh / 2, dw, dh);
+
+        // Ефекти влучання, заморозки та підпалу поверх спрайту
+        if (e.flash > 0) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = Math.min(0.75, e.flash * 7);
+          ctx.drawImage(enemyImg, -dw / 2, -dh / 2, dw, dh);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1;
+        }
+        if (e.cryoTimer > 0 && !e.cryoImmune) {
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.85)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, e.r * 1.15, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (e.burnTimer > 0) {
+          ctx.strokeStyle = 'rgba(251, 146, 60, 0.9)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, e.r * 1.25, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       } else {
         const baseFill = e.flash > 0 ? '#ffffff' : (e.cryoTimer > 0 && !e.cryoImmune ? '#38bdf8' : (e.fill || '#dc2626'));
         ctx.fillStyle = baseFill;
