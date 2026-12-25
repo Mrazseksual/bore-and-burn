@@ -421,7 +421,8 @@ window.AppUI = {
       return;
     }
     window.MineGame.ensureAudio();
-    window.MineGame.beep(520, 0.12, 'triangle', 0.06, 220);
+    if (window.GameAudio && save.soundOn) window.GameAudio.levelUp();
+    if (window.GameHaptics) window.GameHaptics.veinBreak(false);
     const name = window.I18N.t(`building.${id}.name`);
     if (wasUnbuilt) {
       this.showToast(window.I18N.t('build.built_toast', { name }));
@@ -441,6 +442,7 @@ window.AppUI = {
 
   setMerchantTab(tab) {
     window.AppState.merchantTab = tab;
+    if (window.GameAudio && window.AppState.save.soundOn) window.GameAudio.pickup();
     this.renderModalOnly();
   },
 
@@ -457,7 +459,8 @@ window.AppUI = {
     save.activeConsumables.push(consId);
     window.writeSave(save);
     window.MineGame.ensureAudio();
-    window.MineGame.beep(520, 0.10, 'triangle', 0.05, 160);
+    if (window.GameAudio && save.soundOn) window.GameAudio.veinBreak(false);
+    if (window.GameHaptics) window.GameHaptics.blockBreak(false);
     this.showToast(window.I18N.t('merchant.armed_toast', { name: window.I18N.t(`cons.${consId}.name`) }));
     this.render();
   },
@@ -471,7 +474,7 @@ window.AppUI = {
     const got = window.claimAutoMine(save);
     if (got <= 0) return;
     window.MineGame.ensureAudio();
-    window.MineGame.beep(560, 0.12, 'triangle', 0.06, 200);
+    if (window.GameAudio && save.soundOn) window.GameAudio.veinBreak(false);
     this.showToast(window.I18N.t('automine.claimed_toast', { val: got }));
     this.render();
   },
@@ -481,7 +484,7 @@ window.AppUI = {
     const res = window.upgradeAutoMine(save);
     if (!res.ok) return;
     window.MineGame.ensureAudio();
-    window.MineGame.beep(640, 0.14, 'triangle', 0.06, 240);
+    if (window.GameAudio && save.soundOn) window.GameAudio.levelUp();
     this.render();
   },
 
@@ -501,6 +504,8 @@ window.AppUI = {
     save.artifacts.splice(index, 1);
     save.gold += val;
     window.writeSave(save);
+    window.MineGame.ensureAudio();
+    if (window.GameAudio && save.soundOn) window.GameAudio.veinBreak(false);
     this.showToast(window.I18N.t('merchant.sold_toast', { val }));
     this.render();
   },
@@ -517,18 +522,15 @@ window.AppUI = {
     save.artifacts = [];
     save.gold += total;
     window.writeSave(save);
+    window.MineGame.ensureAudio();
+    if (window.GameAudio && save.soundOn) window.GameAudio.veinBreak(true);
     this.showToast(window.I18N.t('merchant.sold_toast', { val: total }));
     this.render();
   },
 
   playEvolutionFanfare() {
     window.MineGame.ensureAudio();
-    const notes = [440, 554.37, 659.25, 880];
-    notes.forEach((freq, idx) => {
-      setTimeout(() => {
-        window.MineGame.beep(freq, idx === 3 ? 0.36 : 0.14, 'triangle', 0.065, idx === 3 ? 40 : 0);
-      }, idx * 110);
-    });
+    if (window.GameAudio && window.AppState.save.soundOn) window.GameAudio.artifactFound();
   },
 
   buyWorkshopUpgrade(upgId) {
@@ -1502,11 +1504,37 @@ window.AppUI = {
       `;
     }).join('');
 
+    // Жива атмосфера бази: димок над Шахтою та Плавильнею + теплі мерехтливі ліхтарі на побудованих будівлях
+    const ambientParts = [
+      // Димок і тепле світло прожектора біля Спуску в шахту
+      `<div style="left:31.5%; top:44.5%; z-index:120;" class="town-smoke absolute w-8 h-8 rounded-full bg-stone-300/35 blur-md pointer-events-none"></div>`,
+      `<div style="left:31.5%; top:44.5%; z-index:120; animation-delay:1.7s;" class="town-smoke absolute w-9 h-9 rounded-full bg-stone-400/30 blur-md pointer-events-none"></div>`,
+      `<div style="left:30.8%; top:52.0%; z-index:115;" class="town-lantern absolute w-24 h-24 rounded-full bg-amber-400/20 blur-xl pointer-events-none"></div>`
+    ];
+    if (bLvl('smelter') > 0) {
+      ambientParts.push(
+        `<div style="left:38.2%; top:8.0%; z-index:120;" class="town-smoke absolute w-9 h-9 rounded-full bg-orange-200/35 blur-md pointer-events-none"></div>`,
+        `<div style="left:38.2%; top:8.0%; z-index:120; animation-delay:1.6s;" class="town-smoke absolute w-10 h-10 rounded-full bg-stone-300/30 blur-md pointer-events-none"></div>`,
+        `<div style="left:37.5%; top:16.5%; z-index:115; animation-delay:0.6s;" class="town-lantern absolute w-24 h-24 rounded-full bg-orange-500/25 blur-xl pointer-events-none"></div>`
+      );
+    }
+    if (bLvl('workshop') > 0) {
+      ambientParts.push(
+        `<div style="left:48.5%; top:47.5%; z-index:115; animation-delay:0.9s;" class="town-lantern absolute w-20 h-20 rounded-full bg-amber-300/20 blur-xl pointer-events-none"></div>`
+      );
+    }
+    if (bLvl('merchant') > 0) {
+      ambientParts.push(
+        `<div style="left:41.5%; top:66.5%; z-index:115; animation-delay:1.3s;" class="town-lantern absolute w-20 h-20 rounded-full bg-amber-400/20 blur-xl pointer-events-none"></div>`
+      );
+    }
+    const ambientHTML = ambientParts.join('');
+
     const townHudUrl = window.ASSET_PATHS.ui.townHud;
     return `
       <div class="relative w-full h-full flex flex-col bg-stone-950 overflow-hidden select-none">
         <!-- Дизельпанк верхній HUD городка поверх карти (точні координати слотів 780x128) -->
-        <header class="z-20 bg-stone-950 px-1.5 py-1.5 flex items-center justify-center shadow-2xl border-b border-stone-800/80">
+        <header class="safe-top z-20 bg-stone-950 px-1.5 pb-1.5 flex items-center justify-center shadow-2xl border-b border-stone-800/80">
           <div class="relative w-full max-w-[460px] aspect-[6.09/1] min-h-[54px] max-h-[68px]" style="background-image:url('${townHudUrl}'); background-size:100% 100%; background-repeat:no-repeat;">
             <!-- Ліва кнопка повернення в меню -->
             <button
@@ -1542,12 +1570,12 @@ window.AppUI = {
 
         <!-- Компактна металева табличка-підказка першого спуску -->
         ${(!save.townUnlocked || save.justUnlockedTown) ? `
-          <div class="pointer-events-none absolute top-[66px] left-1/2 -translate-x-1/2 z-20 px-3.5 py-1 rounded bg-gradient-to-b from-stone-800/95 to-stone-950/95 border ${save.justUnlockedTown ? 'border-emerald-400/60 text-emerald-200' : 'border-amber-500/55 text-amber-200'} text-[11px] font-extrabold tracking-wide text-center shadow-[inset_0_1px_0_rgba(255,220,160,0.18),0_6px_14px_rgba(0,0,0,0.85)] whitespace-nowrap max-w-[94vw] truncate">
+          <div style="top: calc(66px + env(safe-area-inset-top));" class="pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 px-3.5 py-1 rounded bg-gradient-to-b from-stone-800/95 to-stone-950/95 border ${save.justUnlockedTown ? 'border-emerald-400/60 text-emerald-200' : 'border-amber-500/55 text-amber-200'} text-[11px] font-extrabold tracking-wide text-center shadow-[inset_0_1px_0_rgba(255,220,160,0.18),0_6px_14px_rgba(0,0,0,0.85)] whitespace-nowrap max-w-[94vw] truncate">
             ${save.justUnlockedTown ? t('town.unlocked_banner') : t('town.first_hint')}
           </div>
         ` : ''}
 
-        <!-- Вільна панорамна карта-база (свайп/перетягування в усі боки як у Clash of Clans) -->
+        <!-- Вільна панорамна карта-база (свайп/перетягування з плавною інерцією як у Clash of Clans) -->
         <div id="townViewport" class="relative flex-1 w-full overflow-hidden bg-stone-950 cursor-grab active:cursor-grabbing touch-none">
           <div id="townWorld" class="relative origin-top-left will-change-transform" style="width:2350px; height:1008px;">
             <img
@@ -1555,6 +1583,7 @@ window.AppUI = {
               alt="${t('town.title')}"
               draggable="false"
               class="w-full h-full object-cover pointer-events-none block" />
+            ${ambientHTML}
             ${nodesHTML}
           </div>
         </div>
@@ -1606,13 +1635,34 @@ window.AppUI = {
     let movedDist = 0;
     let startX = 0, startY = 0;
     let camStartX = 0, camStartY = 0;
+    let lastX = 0, lastY = 0;
+    let velX = 0, velY = 0;
+    let inertiaRaf = 0;
     let downBtn = null;
 
+    const stopInertia = () => {
+      if (inertiaRaf) { cancelAnimationFrame(inertiaRaf); inertiaRaf = 0; }
+    };
+
+    const runInertia = () => {
+      if (Math.hypot(velX, velY) < 0.35 || !document.getElementById('townWorld')) {
+        inertiaRaf = 0;
+        return;
+      }
+      window.AppState.townCam = clamp(window.AppState.townCam.x + velX, window.AppState.townCam.y + velY);
+      applyCam();
+      velX *= 0.91;
+      velY *= 0.91;
+      inertiaRaf = requestAnimationFrame(runInertia);
+    };
+
     const onDown = (clientX, clientY, target) => {
+      stopInertia();
       dragging = true;
       movedDist = 0;
-      startX = clientX;
-      startY = clientY;
+      startX = lastX = clientX;
+      startY = lastY = clientY;
+      velX = velY = 0;
       camStartX = window.AppState.townCam.x;
       camStartY = window.AppState.townCam.y;
       downBtn = target ? target.closest('.town-building-btn') : null;
@@ -1622,6 +1672,10 @@ window.AppUI = {
       if (!dragging) return;
       const dx = clientX - startX;
       const dy = clientY - startY;
+      velX = (clientX - lastX) * 0.85;
+      velY = (clientY - lastY) * 0.85;
+      lastX = clientX;
+      lastY = clientY;
       movedDist = Math.max(movedDist, Math.hypot(dx, dy));
       window.AppState.townCam = clamp(camStartX + dx, camStartY + dy);
       applyCam();
@@ -1633,8 +1687,11 @@ window.AppUI = {
       if (movedDist < 10 && downBtn) {
         const bid = downBtn.getAttribute('data-building-id');
         if (bid) {
+          if (window.GameAudio && window.AppState.save.soundOn) window.GameAudio.pickup();
           this.openBuilding(bid);
         }
+      } else if (Math.hypot(velX, velY) > 1.2) {
+        inertiaRaf = requestAnimationFrame(runInertia);
       }
       downBtn = null;
     };
@@ -1663,7 +1720,7 @@ window.AppUI = {
     const unit = window.I18N.lang === 'en' ? 'm' : 'м';
 
     return `
-      <div class="pointer-events-none absolute inset-0 flex flex-col justify-between p-2 sm:p-3 z-10">
+      <div class="safe-inset-hud pointer-events-none absolute inset-0 flex flex-col justify-between z-10">
         <div class="space-y-1 flex flex-col items-center">
           <div class="relative w-full max-w-[440px] aspect-[4.51/1] min-h-[62px] max-h-[80px] drop-shadow-[0_6px_16px_rgba(0,0,0,0.85)]" style="background-image:url('${mineHudUrl}'); background-size:100% 100%; background-repeat:no-repeat;">
             <!-- Ліве вікно: Корпус / ХП (точні координати 6.4%..44.3%) -->
