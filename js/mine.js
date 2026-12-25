@@ -888,24 +888,27 @@ window.MineGame = {
     }
   },
 
-  // BFS по проритих тунелях (4000 клітинок = <0.1 мс), щоб рій біг за гравцем по його лабіринту без застрягань!
+  // BFS по проритих тунелях: глобальний тайловий distMap + точне 12px Flow-Field (subDist) із центруванням по тунелю!
   computeTunnelBFS() {
     const st = this.state;
     const rows = st.totalRows;
     const cols = st.totalCols;
-    const dist = new Int16Array(rows * cols);
+    if (!st.distMap || st.distMap.length !== rows * cols) {
+      st.distMap = new Int16Array(rows * cols);
+      st._bfsQ = new Int32Array(rows * cols);
+    }
+    const dist = st.distMap;
     dist.fill(-1);
 
     const pr = Math.max(0, Math.min(rows - 1, Math.floor(st.player.y / TILE)));
     const pc = Math.max(0, Math.min(cols - 1, Math.floor(st.player.x / TILE)));
-    const q = new Int32Array(rows * cols);
+    const q = st._bfsQ;
     let head = 0, tail = 0;
 
     const startIdx = pr * cols + pc;
     dist[startIdx] = 0;
     q[tail++] = startIdx;
 
-    const dirs = [-cols, cols, -1, 1];
     while (head < tail) {
       const cur = q[head++];
       const d = dist[cur];
@@ -927,7 +930,238 @@ window.MineGame = {
         }
       }
     }
-    st.distMap = dist;
+
+    // Локальне 12px Flow-Field (subDist) у радіусі ±72 суб-клітин (±864px) навколо гравця.
+    // Використовує зважений BFS (вага 2 для центру тунелю, 3 біля стіни, 5 у вузькій щілині),
+    // тому жуки ПЛАВНО огинають будь-які залишені шматочки породи й повороти без застрягань!
+    const subHp = st.subHp;
+    const subCols = st.subCols;
+    const subRows = st.subRows;
+    if (!subHp) return;
+
+    const halfWin = 72;
+    const psr = Math.max(1, Math.min(subRows - 2, Math.floor(st.player.y / SUB_CELL)));
+    const psc = Math.max(1, Math.min(subCols - 2, Math.floor(st.player.x / SUB_CELL)));
+    const minSr = Math.max(1, psr - halfWin);
+    const maxSr = Math.min(subRows - 2, psr + halfWin);
+    const minSc = Math.max(1, psc - halfWin);
+    const maxSc = Math.min(subCols - 2, psc + halfWin);
+    const winW = maxSc - minSc + 1;
+    const winH = maxSr - minSr + 1;
+    const winSize = winW * winH;
+
+    if (!st.subDist || st.subDist.length < winSize) {
+      st.subDist = new Int16Array(Math.max(winSize, 150 * 150));
+    }
+    const subDist = st.subDist;
+    subDist.fill(-1, 0, winSize);
+    st.subDistMeta = { minSr, minSc, maxSr, maxSc, winW, winH };
+
+    // Знаходимо стартову порожню суб-клітинку під гравцем (або найближчу в радіусі 3)
+    let startSr = psr, startSc = psc;
+    if (subHp[startSr * subCols + startSc] > 0) {
+      let found = false;
+      for (let rad = 1; rad <= 3 && !found; rad++) {
+        for (let dr = -rad; dr <= rad && !found; dr++) {
+          for (let dc = -rad; dc <= rad && !found; dc++) {
+            const rr = psr + dr, cc = psc + dc;
+            if (rr >= minSr && rr <= maxSr && cc >= minSc && cc <= maxSc && subHp[rr * subCols + cc] <= 0) {
+              startSr = rr; startSc = cc; found = true;
+            }
+          }
+        }
+      }
+    }
+
+    // Dial's cyclic buckets (максимальна вага ребра = 25 → 32 відра, O(V), 0 алокацій!)
+    const NUM_BUCKETS = 32;
+    if (!st._dialBuckets || st._dialBuckets.length !== NUM_BUCKETS) {
+      st._dialBuckets = Array.from({ length: NUM_BUCKETS }, () => []);
+    }
+    const buckets = st._dialBuckets;
+    for (let b = 0; b < NUM_BUCKETS; b++) buckets[b].length = 0;
+
+    const sLocal = (startSr - minSr) * winW + (startSc - minSc);
+    subDist[sLocal] = 0;
+    buckets[0].push(sLocal);
+    let remaining = 1;
+    let curCost = 0;
+
+    while (remaining > 0) {
+      const bucket = buckets[curCost & 31];
+      if (bucket.length === 0) {
+        curCost++;
+        if (curCost > 6000) break;
+        continue;
+      }
+      const lIdx = bucket.pop();
+      remaining--;
+      if (subDist[lIdx] !== curCost) continue;
+
+      const lr = Math.floor(lIdx / winW);
+      const lc = lIdx - lr * winW;
+      const sr = minSr + lr;
+      const sc = minSc + lc;
+
+      for (let dir = 0; dir < 4; dir++) {
+        let nr = sr, nc = sc;
+        if (dir === 0) nr--;
+        else if (dir === 1) nr++;
+        else if (dir === 2) nc--;
+        else nc++;
+        if (nr < minSr || nr > maxSr || nc < minSc || nc > maxSc) continue;
+        const gIdx = nr * subCols + nc;
+        if (subHp[gIdx] > 0) continue;
+
+        // 8-сусідній зазор + детектор вузьких 12px щілин (тверде з двох протилежних боків → величезний штраф +25, щоб жуки завжди йшли в обхід по широкому тунелю!)
+        const sL = subHp[gIdx - 1] > 0 ? 1 : 0;
+        const sR = subHp[gIdx + 1] > 0 ? 1 : 0;
+        const sU = subHp[gIdx - subCols] > 0 ? 1 : 0;
+        const sD = subHp[gIdx + subCols] > 0 ? 1 : 0;
+        const isPinch = (sL && sR) || (sU && sD);
+        let solidAdj = sL + sR + sU + sD;
+        if (subHp[gIdx - subCols - 1] > 0) solidAdj++;
+        if (subHp[gIdx - subCols + 1] > 0) solidAdj++;
+        if (subHp[gIdx + subCols - 1] > 0) solidAdj++;
+        if (subHp[gIdx + subCols + 1] > 0) solidAdj++;
+        const stepCost = isPinch ? 25 : (solidAdj === 0 ? 2 : (solidAdj <= 2 ? 5 : 10));
+        const nd = curCost + stepCost;
+
+        const nLocal = (nr - minSr) * winW + (nc - minSc);
+        const prevD = subDist[nLocal];
+        if (prevD === -1 || nd < prevD) {
+          subDist[nLocal] = nd;
+          buckets[nd & 31].push(nLocal);
+          remaining++;
+        }
+      }
+    }
+  },
+
+  // Перевірка прямої видимості по 12px суб-сітці з урахуванням ширини корпусу жука (щоб не чіплявся за залишені шматочки!)
+  hasClearSubPath(x1, y1, x2, y2, radius) {
+    const st = this.state;
+    const subHp = st.subHp;
+    if (!subHp) return false;
+    const subCols = st.subCols;
+    const subRows = st.subRows;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 10) return true;
+    const nx = -dy / dist;
+    const ny = dx / dist;
+    const side = Math.max(4, radius * 0.72);
+    const steps = Math.max(2, Math.ceil(dist / 9));
+
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const cx = x1 + dx * t;
+      const cy = y1 + dy * t;
+      for (let s = -1; s <= 1; s++) {
+        const px = cx + nx * side * s;
+        const py = cy + ny * side * s;
+        const sr = Math.floor(py / SUB_CELL);
+        const sc = Math.floor(px / SUB_CELL);
+        if (sr < 0 || sr >= subRows || sc < 0 || sc >= subCols || subHp[sr * subCols + sc] > 0) {
+          return false;
+        }
+      }
+    }
+    return true;
+  },
+
+  // Точне 12px наведення по Flow-Field із захищеним lookahead (ніколи не заглядає крізь кут стіни!)
+  getEnemyFlowTarget(e, p) {
+    const st = this.state;
+    const distToP = Math.hypot(p.x - e.x, p.y - e.y);
+    if (distToP < 250 && this.hasClearSubPath(e.x, e.y, p.x, p.y, e.r * 0.65)) {
+      return { x: p.x, y: p.y, onFlow: true };
+    }
+
+    const meta = st.subDistMeta;
+    const subDist = st.subDist;
+    const subHp = st.subHp;
+    const subCols = st.subCols;
+    if (meta && subDist && subHp) {
+      let sr = Math.floor(e.y / SUB_CELL);
+      let sc = Math.floor(e.x / SUB_CELL);
+      if (sr >= meta.minSr && sr <= meta.maxSr && sc >= meta.minSc && sc <= meta.maxSc) {
+        let curD = subDist[(sr - meta.minSr) * meta.winW + (sc - meta.minSc)];
+        // Якщо жук опинився в крайовій або затиснутій суб-клітинці — шукаємо найближчу точку потоку в радіусі 4
+        if (curD === -1) {
+          let bestRadD = 32767;
+          let bSr = sr, bSc = sc;
+          for (let rad = 1; rad <= 4 && bestRadD === 32767; rad++) {
+            for (let dr = -rad; dr <= rad; dr++) {
+              for (let dc = -rad; dc <= rad; dc++) {
+                const rr = sr + dr, cc = sc + dc;
+                if (rr < meta.minSr || rr > meta.maxSr || cc < meta.minSc || cc > meta.maxSc) continue;
+                const d = subDist[(rr - meta.minSr) * meta.winW + (cc - meta.minSc)];
+                if (d !== -1 && d < bestRadD) {
+                  bestRadD = d; bSr = rr; bSc = cc;
+                }
+              }
+            }
+          }
+          if (bestRadD < 32767) {
+            sr = bSr; sc = bSc; curD = bestRadD;
+          }
+        }
+
+        if (curD > 0) {
+          // Крокуємо по спадному градієнту Flow-Field, перевіряючи чистий коридор від жука до цільової точки
+          let cr = sr, cc = sc, cd = curD;
+          for (let step = 0; step < 4 && cd > 0; step++) {
+            let bestR = cr, bestC = cc, bestD = cd;
+            for (let dr = -1; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                if (dr === 0 && dc === 0) continue;
+                const nr = cr + dr, nc = cc + dc;
+                if (nr < meta.minSr || nr > meta.maxSr || nc < meta.minSc || nc > meta.maxSc) continue;
+                // Заборона зрізати кут по діагоналі: обидва ортогональні сусіди мають бути порожніми!
+                if (dr !== 0 && dc !== 0) {
+                  if (subHp[(cr + dr) * subCols + cc] > 0 || subHp[cr * subCols + (cc + dc)] > 0) continue;
+                }
+                const nd = subDist[(nr - meta.minSr) * meta.winW + (nc - meta.minSc)];
+                if (nd !== -1 && nd < bestD) {
+                  bestD = nd; bestR = nr; bestC = nc;
+                }
+              }
+            }
+            if (bestR === cr && bestC === cc) break;
+            const nx = (bestC + 0.5) * SUB_CELL;
+            const ny = (bestR + 0.5) * SUB_CELL;
+            // Якщо крок > 0 уже ховається за кутом — зупиняємо lookahead на поточній видимій точці!
+            if (step > 0 && !this.hasClearSubPath(e.x, e.y, nx, ny, e.r * 0.55)) break;
+            cr = bestR; cc = bestC; cd = bestD;
+          }
+          return { x: (cc + 0.5) * SUB_CELL, y: (cr + 0.5) * SUB_CELL, onFlow: true };
+        }
+      }
+    }
+
+    // Fallback для дуже далеких жуків (за межами ±864px): тайловий distMap + пошук порожньої суб-клітинки
+    const er = Math.floor(e.y / TILE);
+    const ec = Math.floor(e.x / TILE);
+    const cols = st.totalCols;
+    const curD = (st.distMap && er >= 0 && er < st.totalRows && ec >= 0 && ec < cols)
+      ? st.distMap[er * cols + ec]
+      : -1;
+    if (curD > 0) {
+      let bestD = curD, bestR = er, bestC = ec;
+      const neighbors = [[er - 1, ec], [er + 1, ec], [er, ec - 1], [er, ec + 1]];
+      for (const [nr, nc] of neighbors) {
+        if (nr >= 0 && nr < st.totalRows && nc >= 0 && nc < cols) {
+          const nd = st.distMap[nr * cols + nc];
+          if (nd !== -1 && nd < bestD) {
+            bestD = nd; bestR = nr; bestC = nc;
+          }
+        }
+      }
+      return { x: bestC * TILE + TILE * 0.5, y: bestR * TILE + TILE * 0.5, onFlow: false };
+    }
+    return { x: p.x, y: p.y, onFlow: false };
   },
 
   spawnParticles(x, y, color, count = 6, speed = 110, size = 3.5, kind = 'shard') {
@@ -1972,7 +2206,7 @@ window.MineGame = {
 
     st.bfsTimer -= dt;
     if (st.bfsTimer <= 0) {
-      st.bfsTimer = 0.25;
+      st.bfsTimer = 0.18;
       this.computeTunnelBFS();
     }
 
@@ -3193,19 +3427,10 @@ window.MineGame = {
             }
           }
         }
-      } else if (curD > 1) {
-        let bestD = curD;
-        const neighbors = [[er - 1, ec], [er + 1, ec], [er, ec - 1], [er, ec + 1]];
-        for (const [nr, nc] of neighbors) {
-          if (nr >= 0 && nr < st.totalRows && nc >= 0 && nc < cols) {
-            const nd = st.distMap[nr * cols + nc];
-            if (nd !== -1 && nd < bestD) {
-              bestD = nd;
-              targetX = nc * TILE + TILE / 2;
-              targetY = nr * TILE + TILE / 2;
-            }
-          }
-        }
+      } else {
+        const ft = this.getEnemyFlowTarget(e, p);
+        targetX = ft.x;
+        targetY = ft.y;
       }
 
       // Кислотник (spitter): телеграф заряду + стріляє кислотою на середній дистанції
@@ -3248,10 +3473,45 @@ window.MineGame = {
       let vx = (dx / d) * e.speed * spdMult + (e.knockVx || 0);
       let vy = (dy / d) * e.speed * spdMult + (e.knockVy || 0);
 
-      // Якщо жук щойно впирався у край тунелю — плавно ковзаємо вздовж дотичної, щоб обійти вигин!
-      if ((e.stuckTimer || 0) > 0.10 && !pauseForSpit) {
+      // М'яке відштовхування від ближніх стін і залишених острівців породи — жуки обтікають виступи без застрягань!
+      if (!e.canDig && !e.patrol && !pauseForSpit && st.subHp) {
+        const subHp = st.subHp;
+        const subCols = st.subCols;
+        const subRows = st.subRows;
+        const repR = e.r * 0.72 + 9;
+        const rMin = Math.max(0, Math.floor((e.y - repR) / SUB_CELL));
+        const rMax = Math.min(subRows - 1, Math.floor((e.y + repR) / SUB_CELL));
+        const cMin = Math.max(0, Math.floor((e.x - repR) / SUB_CELL));
+        const cMax = Math.min(subCols - 1, Math.floor((e.x + repR) / SUB_CELL));
+        let pushX = 0, pushY = 0;
+        for (let sr = rMin; sr <= rMax; sr++) {
+          const rowOff = sr * subCols;
+          const cy = (sr + 0.5) * SUB_CELL;
+          for (let sc = cMin; sc <= cMax; sc++) {
+            if (subHp[rowOff + sc] <= 0) continue;
+            const cx = (sc + 0.5) * SUB_CELL;
+            const rx = e.x - cx;
+            const ry = e.y - cy;
+            const rd = Math.hypot(rx, ry);
+            if (rd > 0.1 && rd < repR) {
+              const w = (1 - rd / repR);
+              pushX += (rx / rd) * w;
+              pushY += (ry / rd) * w;
+            }
+          }
+        }
+        const pMag = Math.hypot(pushX, pushY);
+        if (pMag > 0.05) {
+          const repStrength = e.speed * spdMult * Math.min(0.65, pMag * 0.38);
+          vx += (pushX / pMag) * repStrength;
+          vy += (pushY / pMag) * repStrength;
+        }
+      }
+
+      // Якщо жука тимчасово притиснуло на повороті — додаємо боковий маневр уздовж дотичної
+      if ((e.stuckTimer || 0) > 0.16 && !pauseForSpit) {
         const sgn = e.slideSign || (e.slideSign = Math.random() < 0.5 ? 1 : -1);
-        const slideBoost = Math.min(1.0, e.stuckTimer * 2.5) * e.speed * spdMult * 0.85;
+        const slideBoost = Math.min(0.95, e.stuckTimer * 2.2) * e.speed * spdMult * 0.8;
         vx += (-dy / d) * sgn * slideBoost;
         vy += (dx / d) * sgn * slideBoost;
       }
