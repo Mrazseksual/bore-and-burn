@@ -942,7 +942,7 @@ window.AppUI = {
             alt="${b.title}"
             draggable="false"
             class="w-full h-auto pointer-events-none ${glowClass}" />
-          <div class="-mt-2.5 text-center pointer-events-none whitespace-nowrap">
+          <div class="mt-0.5 relative z-20 text-center pointer-events-none whitespace-nowrap">
             <div class="town-label-text text-[11px] sm:text-xs font-black uppercase tracking-wider ${b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-300/80')}">
               ${!b.unlocked ? '🔒 ' : ''}${b.title}
             </div>
