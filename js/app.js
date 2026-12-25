@@ -867,81 +867,390 @@ window.AppUI = {
     }
   },
 
+  stopMenuBgLoop() {
+    if (this._menuRafId) {
+      cancelAnimationFrame(this._menuRafId);
+      this._menuRafId = null;
+    }
+  },
+
+  startMenuBgLoop() {
+    this.stopMenuBgLoop();
+    const canvas = document.getElementById('menuBgCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const save = window.AppState.save;
+    const skinTier = window.getSkinTierInfo(save).tier;
+
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { w: rect.width, h: rect.height };
+    };
+
+    let dims = resize();
+    let scrollY = 0;
+    let elapsed = 0;
+    let lastTs = performance.now();
+    const sparks = [];
+    const tracers = [];
+    let tracerCd = 1.4;
+    const patCache = {};
+
+    const getPat = (key, size) => {
+      const img = window.getLoadedImage(key);
+      if (!img) return null;
+      if (!patCache[key]) {
+        const off = document.createElement('canvas');
+        off.width = size; off.height = size;
+        off.getContext('2d').drawImage(img, 0, 0, size, size);
+        patCache[key] = ctx.createPattern(off, 'repeat');
+      }
+      return patCache[key];
+    };
+
+    // Детерміновані рудні жили в породі обабіч тунелю
+    const veins = Array.from({ length: 18 }, (_, i) => ({
+      side: i % 2 === 0 ? -1 : 1,
+      offsetX: 0.20 + ((i * 37) % 24) / 100,
+      worldY: i * 135 + ((i * 53) % 70),
+      amber: i % 4 === 1,
+      rot: (i * 1.1) % 6.28,
+      sz: 44 + (i % 3) * 10
+    }));
+
+    const tunnelX = (wy, w) => {
+      const cx = w * 0.5;
+      return cx + Math.sin(wy * 0.0044) * (w * 0.19) + Math.sin(wy * 0.0018 + 1.2) * (w * 0.07);
+    };
+
+    const tick = now => {
+      if (window.AppState.screen !== 'menu' || !document.getElementById('menuBgCanvas')) {
+        this._menuRafId = null;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      elapsed += dt;
+      scrollY += 58 * dt;
+
+      const rect = canvas.getBoundingClientRect();
+      if (Math.abs(rect.width - dims.w) > 2 || Math.abs(rect.height - dims.h) > 2) {
+        dims = resize();
+      }
+      const w = dims.w;
+      const h = dims.h;
+      const drillScreenY = h * 0.50;
+      const drillWorldY = scrollY + drillScreenY;
+      const drillX = tunnelX(drillWorldY, w);
+      const dxSample = tunnelX(drillWorldY + 14, w) - tunnelX(drillWorldY - 14, w);
+      const drillAngle = Math.atan2(28, dxSample);
+
+      // 1) Безшовний живий фон справжніх порід із плавною зміною шарів (пісок -> глина -> гравій -> камінь)
+      const strataKeys = ['blocks.sand', 'blocks.clay', 'blocks.gravel', 'blocks.stone'];
+      const phase = (elapsed / 9) % strataKeys.length;
+      const idxA = Math.floor(phase);
+      const idxB = (idxA + 1) % strataKeys.length;
+      const blend = Math.max(0, (phase - idxA - 0.72) / 0.28);
+
+      ctx.save();
+      ctx.fillStyle = '#2d2118';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.translate(0, -(scrollY % 256));
+      const patA = getPat(strataKeys[idxA], 256);
+      if (patA) {
+        ctx.fillStyle = patA;
+        ctx.fillRect(0, 0, w, h + 300);
+      }
+      if (blend > 0.01) {
+        const patB = getPat(strataKeys[idxB], 256);
+        if (patB) {
+          ctx.globalAlpha = blend;
+          ctx.fillStyle = patB;
+          ctx.fillRect(0, 0, w, h + 300);
+          ctx.globalAlpha = 1;
+        }
+      }
+      ctx.restore();
+
+      // 2) Вбудовані золоті та янтарні жили, що пропливають у товщі породи
+      const goldImg = window.getLoadedImage('blocks.goldOverlay');
+      const amberImg = window.getLoadedImage('blocks.amberVein');
+      const loopSpan = veins.length * 135;
+      for (const v of veins) {
+        let sy = ((v.worldY - scrollY) % loopSpan + loopSpan) % loopSpan - 90;
+        if (sy > h + 90) continue;
+        const wy = scrollY + sy;
+        const tx = tunnelX(wy, w);
+        const vx = tx + v.side * (w * v.offsetX + 38);
+        if (vx < -40 || vx > w + 40) continue;
+        ctx.save();
+        ctx.translate(vx, sy);
+        const gl = ctx.createRadialGradient(0, 0, 2, 0, 0, v.sz * 0.85);
+        gl.addColorStop(0, v.amber ? 'rgba(251,146,60,0.34)' : 'rgba(250,204,21,0.28)');
+        gl.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = gl;
+        ctx.beginPath();
+        ctx.arc(0, 0, v.sz * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.rotate(v.rot);
+        const vImg = v.amber ? amberImg : goldImg;
+        if (vImg) ctx.drawImage(vImg, -v.sz / 2, -v.sz / 2, v.sz, v.sz);
+        ctx.restore();
+      }
+
+      // 3) Органічний звивистий проритий тунель позаду бура з об'ємною темною кромкою обриву
+      const buildTunnelPath = () => {
+        ctx.beginPath();
+        for (let sy = -36; sy <= drillScreenY + 8; sy += 10) {
+          const x = tunnelX(scrollY + sy, w);
+          if (sy === -36) ctx.moveTo(x, sy);
+          else ctx.lineTo(x, sy);
+        }
+      };
+
+      // Темна кромка обриву
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 86;
+      ctx.strokeStyle = 'rgba(10, 6, 4, 0.82)';
+      buildTunnelPath();
+      ctx.stroke();
+
+      // Дно тунелю зі справжньої текстури tunnel_floor.webp
+      const floorPat = getPat('blocks.tunnelFloor', 256);
+      ctx.lineWidth = 72;
+      if (floorPat) {
+        ctx.save();
+        ctx.translate(0, -(scrollY % 256));
+        ctx.strokeStyle = floorPat;
+        ctx.beginPath();
+        for (let sy = -36; sy <= drillScreenY + 8; sy += 10) {
+          const x = tunnelX(scrollY + sy, w);
+          const py = sy + (scrollY % 256);
+          if (sy === -36) ctx.moveTo(x, py);
+          else ctx.lineTo(x, py);
+        }
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.strokeStyle = '#1b1511';
+        buildTunnelPath();
+        ctx.stroke();
+      }
+
+      // Сліди гусениць у тунелі
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.36)';
+      ctx.lineWidth = 22;
+      ctx.setLineDash([5, 9]);
+      ctx.lineDashOffset = scrollY % 14;
+      buildTunnelPath();
+      ctx.stroke();
+      ctx.restore();
+
+      // 4) 2 живі жуки в тунелі позаду бура (для атмосфери рою!)
+      const rusherImg = window.getLoadedImage('enemies.rusher');
+      const spitterImg = window.getLoadedImage('enemies.spitter');
+      const bugPositions = [
+        { img: rusherImg, dy: -115 - Math.sin(elapsed * 1.9) * 14, dxOff: -12, sz: 30 },
+        { img: spitterImg, dy: -168 - Math.cos(elapsed * 1.5) * 16, dxOff: 14, sz: 32 }
+      ];
+      let aimTarget = null;
+      for (let bi = 0; bi < bugPositions.length; bi++) {
+        const bp = bugPositions[bi];
+        const bsy = drillScreenY + bp.dy;
+        if (bsy < -30) continue;
+        const bx = tunnelX(scrollY + bsy, w) + bp.dxOff;
+        if (!aimTarget) aimTarget = { x: bx, y: bsy };
+        const bAng = Math.atan2(drillScreenY - bsy, drillX - bx);
+        ctx.save();
+        ctx.translate(bx, bsy);
+        ctx.rotate(bAng + Math.sin(elapsed * 14 + bi * 2) * 0.08);
+        if (bp.img) {
+          ctx.drawImage(bp.img, -bp.sz / 2, -bp.sz / 2, bp.sz, bp.sz);
+        }
+        ctx.restore();
+      }
+
+      // Періодичний короткий трасер від башти по жуках позаду
+      tracerCd -= dt;
+      if (tracerCd <= 0 && aimTarget) {
+        tracerCd = 1.6 + Math.random() * 1.2;
+        tracers.push({ x1: drillX, y1: drillScreenY, x2: aimTarget.x, y2: aimTarget.y, life: 0.14 });
+      }
+      for (let i = tracers.length - 1; i >= 0; i--) {
+        const tr = tracers[i];
+        tr.life -= dt;
+        if (tr.life <= 0) { tracers.splice(i, 1); continue; }
+        ctx.save();
+        ctx.globalAlpha = tr.life / 0.14;
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(tr.x1, tr.y1);
+        ctx.lineTo(tr.x2, tr.y2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 5) Головний герой — реальний модульний бур у русі!
+      const turretAngle = aimTarget
+        ? Math.atan2(aimTarget.y - drillScreenY, aimTarget.x - drillX)
+        : drillAngle + Math.PI + Math.sin(elapsed * 1.4) * 0.5;
+      if (window.drawDrillRig) {
+        window.drawDrillRig(ctx, {
+          x: drillX,
+          y: drillScreenY,
+          angle: drillAngle,
+          turretAngle,
+          tier: skinTier,
+          scale: 1.42,
+          drillScale: 1.08,
+          spinPhase: elapsed * 36,
+          isDrilling: true,
+          heat: 0.45 + Math.sin(elapsed * 2.2) * 0.2,
+          muzzleFlash: tracers.length > 0 ? 1 : 0,
+          time: elapsed
+        });
+      }
+
+      // 6) Теплий конус фар бура вперед у породу
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(drillX, drillScreenY);
+      ctx.rotate(drillAngle);
+      const beam = ctx.createRadialGradient(22, 0, 10, 130, 0, 220);
+      beam.addColorStop(0, 'rgba(255, 226, 155, 0.30)');
+      beam.addColorStop(0.55, 'rgba(251, 191, 36, 0.13)');
+      beam.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(14, -14);
+      ctx.lineTo(260, -118);
+      ctx.arc(14, 0, 265, -0.44, 0.44);
+      ctx.lineTo(14, 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 7) Живі іскри з вістря бура
+      const tipX = drillX + Math.cos(drillAngle) * 44;
+      const tipY = drillScreenY + Math.sin(drillAngle) * 44;
+      if (Math.random() < 0.72) {
+        const sa = drillAngle + Math.PI + (Math.random() - 0.5) * 1.6;
+        const spd = 65 + Math.random() * 115;
+        sparks.push({
+          x: tipX, y: tipY,
+          vx: Math.cos(sa) * spd, vy: Math.sin(sa) * spd,
+          life: 0.28 + Math.random() * 0.24, maxLife: 0.52,
+          sz: 2 + Math.random() * 2.2,
+          color: Math.random() < 0.55 ? '#fde047' : '#fb923c'
+        });
+      }
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const sp = sparks[i];
+        sp.x += sp.vx * dt;
+        sp.y += (sp.vy - 58) * dt;
+        sp.life -= dt;
+        if (sp.life <= 0) { sparks.splice(i, 1); continue; }
+        ctx.globalAlpha = Math.max(0, sp.life / sp.maxLife);
+        ctx.fillStyle = sp.color;
+        ctx.fillRect(sp.x - sp.sz / 2, sp.y - sp.sz / 2, sp.sz, sp.sz);
+      }
+      ctx.globalAlpha = 1;
+
+      // 8) Атмосферна віньєтка підземелля (зверху під логотип і знизу під кнопки)
+      const vig = ctx.createRadialGradient(w / 2, h * 0.48, Math.min(w, h) * 0.22, w / 2, h * 0.48, Math.max(w, h) * 0.74);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(8,5,3,0.68)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+
+      this._menuRafId = requestAnimationFrame(tick);
+    };
+
+    this._menuRafId = requestAnimationFrame(tick);
+  },
+
   renderMenuScreen() {
     const t = (k, p) => window.I18N.t(k, p);
     const save = window.AppState.save;
-    const bgUrl = window.ASSET_PATHS.ui.menuBg;
 
-    if (bgUrl) {
-      return `
-        <div class="relative w-full h-full bg-[#151d24] flex items-center justify-center overflow-hidden">
-          <div
-            class="relative w-full h-full sm:max-w-[460px] flex flex-col justify-end sm:shadow-2xl sm:border-x sm:border-slate-800/80 overflow-hidden"
-            style="background-image:url('${bgUrl}'); background-size:cover; background-position:center top;">
-            <!-- М'який градієнт у самому низу, щоб кнопки ідеально читались, не чіпаючи бур -->
-            <div class="pointer-events-none absolute inset-x-0 bottom-0 h-[34%] bg-gradient-to-t from-[#121920] via-[#121920]/75 to-transparent"></div>
+    return `
+      <div class="relative w-full h-full bg-[#0c0907] flex items-center justify-center overflow-hidden">
+        <div class="relative w-full h-full sm:max-w-[460px] flex flex-col justify-between sm:shadow-2xl sm:border-x sm:border-stone-800/80 overflow-hidden">
+          <!-- Живий анімований фон на рушії гри (реальні породи, 360° тунель, жили, фари, бур і жуки) -->
+          <canvas id="menuBgCanvas" class="absolute inset-0 w-full h-full block pointer-events-none"></canvas>
 
-            <div class="relative z-10 w-full px-6 pb-5 pt-3 space-y-2.5">
-              ${this.framedButtonHTML({
-                onClick: 'AppUI.goToTown()',
-                label: (save.hasStarted ? t('menu.continue') : t('menu.play')).toUpperCase(),
-                variant: 'primary',
-                heightClass: 'h-14',
-                textClass: 'text-base sm:text-lg tracking-wider'
-              })}
+          <!-- Верхній м'який градієнт під логотип -->
+          <div class="pointer-events-none absolute inset-x-0 top-0 h-[30%] bg-gradient-to-b from-[#0c0907]/90 via-[#0c0907]/45 to-transparent"></div>
+          <!-- Нижній градієнт під кнопки меню -->
+          <div class="pointer-events-none absolute inset-x-0 bottom-0 h-[36%] bg-gradient-to-t from-[#0c0907] via-[#0c0907]/85 to-transparent"></div>
 
-              <div class="grid grid-cols-2 gap-2.5">
-                ${this.framedButtonHTML({
-                  onClick: 'AppUI.toggleLanguage()',
-                  label: `🌐 ${t('meta.lang_name')}`,
-                  variant: 'secondary',
-                  heightClass: 'h-11',
-                  textClass: 'text-xs sm:text-sm'
-                })}
-
-                ${this.framedButtonHTML({
-                  onClick: 'AppUI.toggleSound()',
-                  label: save.soundOn ? `🔊 ${t('menu.sound_on')}` : `🔇 ${t('menu.sound_off')}`,
-                  variant: 'secondary',
-                  heightClass: 'h-11',
-                  textClass: 'text-xs sm:text-sm'
-                })}
+          <!-- Чистий індустріальний логотип (без нейромережевого «шуму») -->
+          <div class="relative z-10 pt-10 sm:pt-12 px-6 text-center select-none pointer-events-none">
+            <div class="inline-flex flex-col items-center">
+              <div class="flex items-center gap-2 mb-1.5">
+                <span class="h-[2px] w-7 bg-gradient-to-r from-transparent to-amber-500/80"></span>
+                <span class="text-[10px] font-mono font-bold uppercase tracking-[0.28em] text-amber-300/90 drop-shadow">${t('menu.subtitle')}</span>
+                <span class="h-[2px] w-7 bg-gradient-to-l from-transparent to-amber-500/80"></span>
               </div>
-
-              <div class="pt-0.5 text-center">
-                <button
-                  type="button"
-                  onclick="AppUI.clickResetSave()"
-                  class="px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                    window.AppState.resetConfirmPending
-                      ? 'bg-red-950/90 text-red-300 border border-red-400/70'
-                      : 'text-slate-400/85 hover:text-amber-300'
-                  }">
-                  ${window.AppState.resetConfirmPending ? `⚠️ ${t('menu.reset_confirm')}` : `🗑️ ${t('menu.reset')}`}
-                </button>
+              <h1 class="text-[40px] sm:text-[46px] font-black tracking-[0.06em] leading-none uppercase bg-gradient-to-b from-[#fff7e6] via-[#f5c26b] to-[#c47a27] bg-clip-text text-transparent drop-shadow-[0_4px_12px_rgba(0,0,0,0.95)]">
+                BORE <span class="text-amber-400">&amp;</span> BURN
+              </h1>
+              <div class="mt-2.5 flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-400/80"></span>
+                <span class="h-[2px] w-36 bg-gradient-to-r from-amber-600/40 via-amber-400/85 to-amber-600/40"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-400/80"></span>
               </div>
             </div>
           </div>
-        </div>
-      `;
-    }
 
-    return `
-      <div class="relative w-full h-full flex flex-col items-center justify-center p-5 bg-gradient-to-b from-stone-950 via-stone-900 to-amber-950/50 overflow-y-auto">
-        <div class="w-full max-w-sm bg-stone-900/85 backdrop-blur-md border-2 border-stone-700/80 rounded-3xl p-6 shadow-2xl space-y-6 text-center">
-          <div class="space-y-1.5">
-            <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-amber-400 drop-shadow">
-              ${t('menu.title')}
-            </h1>
-            <p class="text-xs font-medium text-stone-400 uppercase tracking-widest">
-              ${t('menu.subtitle')}
-            </p>
-          </div>
-          <div class="space-y-2.5">
-            ${this.framedButtonHTML({ onClick: 'AppUI.goToTown()', label: save.hasStarted ? t('menu.continue') : t('menu.play'), variant: 'primary' })}
-            ${this.framedButtonHTML({ onClick: 'AppUI.toggleLanguage()', label: `🌐 ${t('menu.language')}`, variant: 'secondary' })}
-            ${this.framedButtonHTML({ onClick: 'AppUI.toggleSound()', label: save.soundOn ? `🔊 ${t('menu.sound_on')}` : `🔇 ${t('menu.sound_off')}`, variant: 'secondary' })}
-            ${this.framedButtonHTML({ onClick: 'AppUI.clickResetSave()', label: window.AppState.resetConfirmPending ? `⚠️ ${t('menu.reset_confirm')}` : `🗑️ ${t('menu.reset')}`, variant: 'secondary' })}
+          <!-- Кнопки меню в нижній зоні -->
+          <div class="relative z-10 w-full px-6 pb-5 pt-3 space-y-2.5">
+            ${this.framedButtonHTML({
+              onClick: 'AppUI.goToTown()',
+              label: (save.hasStarted ? t('menu.continue') : t('menu.play')).toUpperCase(),
+              variant: 'primary',
+              heightClass: 'h-14',
+              textClass: 'text-base sm:text-lg tracking-wider'
+            })}
+
+            <div class="grid grid-cols-2 gap-2.5">
+              ${this.framedButtonHTML({
+                onClick: 'AppUI.toggleLanguage()',
+                label: t('meta.lang_name'),
+                variant: 'secondary',
+                heightClass: 'h-11',
+                textClass: 'text-xs sm:text-sm'
+              })}
+
+              ${this.framedButtonHTML({
+                onClick: 'AppUI.toggleSound()',
+                label: save.soundOn ? t('menu.sound_on') : t('menu.sound_off'),
+                variant: 'secondary',
+                heightClass: 'h-11',
+                textClass: 'text-xs sm:text-sm'
+              })}
+            </div>
+
+            <div class="pt-0.5 text-center">
+              <button
+                type="button"
+                onclick="AppUI.clickResetSave()"
+                class="px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  window.AppState.resetConfirmPending
+                    ? 'bg-red-950/90 text-red-300 border border-red-400/70'
+                    : 'text-stone-400/85 hover:text-amber-300'
+                }">
+                ${window.AppState.resetConfirmPending ? t('menu.reset_confirm') : t('menu.reset')}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -2352,6 +2661,7 @@ window.AppUI = {
     const modalRoot = document.getElementById('modalRoot');
 
     if (window.AppState.screen === 'mine') {
+      this.stopMenuBgLoop();
       uiRoot.classList.add('hidden');
       mineWrap.classList.remove('hidden');
       mineHudRoot.innerHTML = this.renderMineScreenHUD();
@@ -2361,8 +2671,13 @@ window.AppUI = {
       uiRoot.innerHTML = window.AppState.screen === 'menu'
         ? this.renderMenuScreen()
         : this.renderTownScreen();
-      if (window.AppState.screen === 'town') {
-        this.initTownPan();
+      if (window.AppState.screen === 'menu') {
+        this.startMenuBgLoop();
+      } else {
+        this.stopMenuBgLoop();
+        if (window.AppState.screen === 'town') {
+          this.initTownPan();
+        }
       }
     }
 
