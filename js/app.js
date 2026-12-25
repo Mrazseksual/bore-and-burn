@@ -160,6 +160,7 @@ window.AppUI = {
     }
 
     save.gold += result.goldEarned || 0;
+    save.ingots = (save.ingots || 0) + (result.ingotsEarned || 0);
     if (result.won) {
       save.mineLevel = (save.mineLevel || 1) + 1;
     }
@@ -187,13 +188,82 @@ window.AppUI = {
       this.render();
       return;
     }
-    if (save.gold < rig.cost) return;
-    save.gold -= rig.cost;
+    const need = rig.ingotCost || 0;
+    if ((save.ingots || 0) < need) {
+      this.showToast(window.I18N.t('hangar.need_ingots', { need }));
+      return;
+    }
+    save.ingots = (save.ingots || 0) - need;
     save.unlockedRigs.push(rigId);
     save.selectedRig = rigId;
     window.writeSave(save);
+    window.MineGame.ensureAudio();
+    window.MineGame.beep(520, 0.12, 'triangle', 0.05, 180);
     this.showToast(`🚜 ${window.I18N.t(`rig.${rigId}.name`)}`);
     this.render();
+  },
+
+  startSmelting() {
+    const save = window.AppState.save;
+    const res = window.startSmeltJob(save);
+    if (!res.ok) {
+      if (res.reason === 'gold') {
+        this.showToast(window.I18N.t('smelter.no_gold', { cost: window.SMELTER_CONFIG.goldCost }));
+      } else {
+        this.showToast(window.I18N.t('smelter.full_toast'));
+      }
+      return;
+    }
+    window.MineGame.ensureAudio();
+    window.MineGame.beep(260, 0.12, 'sawtooth', 0.04, 140);
+    this.showToast(window.I18N.t('smelter.started_toast'));
+    this.render();
+  },
+
+  claimSmeltedIngots() {
+    const save = window.AppState.save;
+    const n = window.claimSmeltJobs(save);
+    if (n <= 0) return;
+    window.MineGame.ensureAudio();
+    window.MineGame.beep(640, 0.14, 'triangle', 0.06, 220);
+    this.showToast(window.I18N.t('smelter.claimed_toast', { n }));
+    this.render();
+  },
+
+  syncLiveTimers() {
+    const save = window.AppState.save;
+    const sm = window.getSmelterStatus(save);
+    const hasJobs = sm.jobs.length > 0;
+    if (!hasJobs) {
+      if (window.AppState.smeltTickId) {
+        clearInterval(window.AppState.smeltTickId);
+        window.AppState.smeltTickId = null;
+      }
+      return;
+    }
+    if (!window.AppState.smeltTickId) {
+      window.AppState.smeltTickId = setInterval(() => {
+        if (window.AppState.screen !== 'town') return;
+        if (window.AppState.modal === 'smelter') {
+          this.renderModalOnly();
+        } else {
+          // Оновлюємо підпис на Плавильні без перемальовки всієї карти
+          const subEl = document.getElementById('townSmelterSub');
+          const cur = window.getSmelterStatus(window.AppState.save);
+          if (subEl) {
+            if (cur.readyCount > 0) {
+              subEl.textContent = window.I18N.t('smelter.badge_ready', { n: cur.readyCount });
+            } else if (cur.activeCount > 0) {
+              const soonest = Math.min(...cur.jobs.filter(j => !j.ready).map(j => j.remainingMs));
+              subEl.textContent = `🔥 ${cur.activeCount}/${cur.maxSlots} · ${window.formatTimeMMSS(soonest / 1000)}`;
+            }
+          }
+          if (cur.readyCount > 0 && !cur._notifiedReady) {
+            cur._notifiedReady = true;
+          }
+        }
+      }, 1000);
+    }
   },
 
   returnFromMineToTown() {
@@ -209,7 +279,7 @@ window.AppUI = {
       this.startMineDescent();
       return;
     }
-    if (id === 'merchant' || id === 'workshop') {
+    if (id === 'merchant' || id === 'workshop' || id === 'smelter' || id === 'hangar') {
       if (!save.townUnlocked) {
         this.showToast(window.I18N.t('building.locked_after_run'));
         return;
@@ -769,9 +839,19 @@ window.AppUI = {
         x: 19, y: 55, w: 19,
         sprite: save.townUnlocked ? bPaths.smelter : bPaths.ruins,
         title: t('building.smelter.name'),
-        sub: t('building.coming_soon'),
-        unlocked: false,
-        comingSoon: true
+        subId: 'townSmelterSub',
+        sub: (() => {
+          if (!save.townUnlocked) return t('building.locked');
+          const sm = window.getSmelterStatus(save);
+          if (sm.readyCount > 0) return t('smelter.badge_ready', { n: sm.readyCount });
+          if (sm.activeCount > 0) {
+            const soonest = Math.min(...sm.jobs.filter(j => !j.ready).map(j => j.remainingMs));
+            return `🔥 ${sm.activeCount}/${sm.maxSlots} · ${window.formatTimeMMSS(soonest / 1000)}`;
+          }
+          return t('smelter.badge_idle', { cost: window.SMELTER_CONFIG.goldCost });
+        })(),
+        unlocked: save.townUnlocked,
+        highlight: save.townUnlocked && window.getSmelterStatus(save).readyCount > 0
       },
       {
         id: 'lab',
@@ -783,13 +863,13 @@ window.AppUI = {
         comingSoon: true
       },
       {
-        id: 'hangar_slot',
-        x: 84, y: 56, w: 17,
-        sprite: bPaths.ruins,
-        title: t('rig.section_title'),
-        sub: t('building.coming_soon'),
-        unlocked: false,
-        comingSoon: true
+        id: 'hangar',
+        x: 84, y: 56, w: 18,
+        sprite: save.townUnlocked ? (bPaths.hangar || bPaths.ruins) : bPaths.ruins,
+        title: t('building.hangar.name'),
+        sub: save.townUnlocked ? t(`rig.${save.selectedRig || 'standard'}.name`) : t('building.locked'),
+        unlocked: save.townUnlocked,
+        highlight: save.townUnlocked && (save.ingots || 0) >= 3 && (save.unlockedRigs || ['standard']).length < (window.RIG_CLASSES || []).length
       }
     ];
 
@@ -811,7 +891,7 @@ window.AppUI = {
             class="w-full h-auto pointer-events-none ${glowClass}" />
           <div class="-mt-2 px-2.5 py-1 rounded bg-stone-950/92 border ${b.highlight ? 'border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.4)]' : 'border-stone-600/80'} text-center pointer-events-none whitespace-nowrap">
             <div class="text-[11px] sm:text-xs font-black uppercase tracking-wider ${b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-400')}">${b.title}</div>
-            ${b.sub ? `<div class="text-[10px] font-mono ${b.highlight ? 'text-amber-200/90' : 'text-stone-400'} leading-tight">${b.sub}</div>` : ''}
+            ${b.sub ? `<div ${b.subId ? `id="${b.subId}"` : ''} class="text-[10px] font-mono ${b.highlight ? 'text-amber-200/90' : 'text-stone-400'} leading-tight">${b.sub}</div>` : ''}
           </div>
         </button>
       `;
@@ -834,8 +914,9 @@ window.AppUI = {
             </div>
           </div>
 
-          <div class="flex items-center gap-1.5 text-xs font-mono font-black shrink-0">
-            <span class="px-2.5 py-1 rounded bg-stone-900 border border-amber-500/50 text-amber-300">${save.gold} G</span>
+          <div class="flex items-center gap-1 text-[11px] sm:text-xs font-mono font-black shrink-0">
+            <span class="px-2 py-1 rounded bg-stone-900 border border-amber-500/50 text-amber-300">${save.gold} G</span>
+            <span class="px-2 py-1 rounded bg-stone-900 border border-orange-500/60 text-orange-300">🔶 ${save.ingots || 0}</span>
             <span class="px-2 py-1 rounded bg-stone-900 border border-cyan-500/50 text-cyan-300">${save.artifacts.length} ART</span>
           </div>
         </header>
@@ -932,7 +1013,7 @@ window.AppUI = {
       dragging = false;
       if (movedDist < 10 && downBtn) {
         const bid = downBtn.getAttribute('data-building-id');
-        if (bid && bid !== 'hangar_slot') {
+        if (bid) {
           this.openBuilding(bid);
         }
       }
@@ -1184,37 +1265,6 @@ window.AppUI = {
             </div>
 
             <div class="space-y-1.5 overflow-y-auto flex-1 pr-0.5">
-              <div class="space-y-1.5">
-                <div class="text-[10px] font-black uppercase tracking-widest text-amber-300/90 px-1">${t('rig.section_title')}</div>
-                ${(window.RIG_CLASSES || []).map(r => {
-                  const unlocked = (save.unlockedRigs || ['standard']).includes(r.id);
-                  const equipped = (save.selectedRig || 'standard') === r.id;
-                  const canBuy = !unlocked && save.gold >= r.cost;
-                  return `
-                    <div class="${equipped ? 'ui-card-rare' : 'ui-card-common'} flex items-center justify-between gap-2" style="background-image:url('${equipped ? cRare : cCommon}');">
-                      <div class="min-w-0">
-                        <div class="text-[11px] font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'} leading-tight">${t(`rig.${r.id}.name`)}</div>
-                        <div class="text-[10px] text-stone-300/85 leading-tight mt-0.5 break-words">${t(`rig.${r.id}.desc`)}</div>
-                      </div>
-                      <button
-                        type="button"
-                        onclick="AppUI.selectOrBuyRig('${r.id}')"
-                        ${!unlocked && !canBuy ? 'disabled' : ''}
-                        class="shrink-0 px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide transition ${
-                          equipped
-                            ? 'bg-sky-500/25 border border-sky-300/70 text-sky-200 cursor-default'
-                            : unlocked
-                              ? 'bg-stone-900/90 border border-amber-400/60 text-amber-200 hover:bg-amber-500/20 cursor-pointer'
-                              : canBuy
-                                ? 'bg-gradient-to-b from-amber-400 to-amber-600 text-stone-950 hover:brightness-110 cursor-pointer'
-                                : 'bg-stone-900/80 text-stone-500 border border-stone-700 cursor-not-allowed'
-                        }">
-                        ${equipped ? t('rig.equipped') : unlocked ? t('rig.select') : t('rig.unlock', { cost: r.cost })}
-                      </button>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
               ${upgHTML}
             </div>
 
@@ -1224,6 +1274,193 @@ window.AppUI = {
               class="w-full py-2 rounded-lg bg-stone-900/90 border border-stone-500/70 text-stone-200 font-extrabold text-xs uppercase tracking-wider hover:border-amber-400 cursor-pointer">
               ${t('common.close')}
             </button>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'smelter') {
+      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const cCommon = window.ASSET_PATHS.ui.cardCommon;
+      const cRare = window.ASSET_PATHS.ui.cardRare;
+      const cSynergy = window.ASSET_PATHS.ui.cardSynergy;
+      const cfg = window.SMELTER_CONFIG;
+      const sm = window.getSmelterStatus(save);
+      const canStart = sm.freeSlots > 0 && save.gold >= cfg.goldCost;
+
+      const slotsHTML = Array.from({ length: sm.maxSlots }, (_, i) => {
+        const job = sm.jobs[i];
+        if (!job) {
+          return `
+            <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${cCommon}');">
+              <div class="min-w-0">
+                <div class="text-xs font-black uppercase tracking-wide text-stone-200 truncate">${t('smelter.slot_title', { n: i + 1 })}</div>
+                <div class="text-[11px] text-stone-400 leading-tight break-words">${t('smelter.slot_empty', { cost: cfg.goldCost })}</div>
+              </div>
+              <button
+                type="button"
+                ${canStart ? '' : 'disabled'}
+                onclick="AppUI.startSmelting()"
+                class="shrink-0 px-2.5 py-1.5 rounded text-[10px] font-black uppercase tracking-wide transition ${
+                  canStart
+                    ? 'bg-gradient-to-b from-orange-400 to-amber-600 border border-amber-200/70 text-stone-950 hover:brightness-110 cursor-pointer'
+                    : 'bg-stone-900/80 text-stone-500 border border-stone-700 cursor-not-allowed'
+                }">
+                ${t('smelter.load_btn', { cost: cfg.goldCost })}
+              </button>
+            </div>
+          `;
+        }
+        if (job.ready) {
+          return `
+            <div class="ui-card-synergy flex items-center justify-between gap-2" style="background-image:url('${cSynergy}');">
+              <div class="min-w-0">
+                <div class="text-xs font-black uppercase tracking-wide text-amber-200 truncate">${t('smelter.slot_title', { n: i + 1 })}</div>
+                <div class="text-[11px] font-bold text-emerald-300 leading-tight">${t('smelter.slot_ready')}</div>
+              </div>
+              <button
+                type="button"
+                onclick="AppUI.claimSmeltedIngots()"
+                class="shrink-0 px-2.5 py-1.5 rounded bg-gradient-to-b from-emerald-400 to-emerald-600 border border-emerald-200/80 text-stone-950 font-black text-[10px] uppercase tracking-wide hover:brightness-110 cursor-pointer">
+                ${t('smelter.claim_one')}
+              </button>
+            </div>
+          `;
+        }
+        const pct = Math.round(job.progress * 100);
+        return `
+          <div class="ui-card-rare space-y-1.5" style="background-image:url('${cRare}');">
+            <div class="flex items-center justify-between gap-2 min-w-0">
+              <span class="text-xs font-black uppercase tracking-wide text-orange-200 truncate">${t('smelter.slot_title', { n: i + 1 })} · 🔥</span>
+              <span class="text-xs font-mono font-black text-amber-300 shrink-0">${window.formatTimeMMSS(job.remainingMs / 1000)}</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-stone-950/90 border border-orange-500/40 overflow-hidden">
+              <div class="h-full bg-gradient-to-r from-orange-500 to-amber-300 transition-all duration-500" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
+          <div class="ui-modal-frame-tall w-full max-w-md space-y-2.5 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-orange-300 drop-shadow truncate">${t('smelter.title')}</h2>
+                <p class="text-[11px] text-stone-300/90 leading-snug break-words">${t('smelter.subtitle', { cost: cfg.goldCost })}</p>
+              </div>
+              <div class="flex flex-col items-end gap-1 shrink-0 text-[11px] font-mono font-black">
+                <span class="px-2 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-amber-300">${save.gold} G</span>
+                <span class="px-2 py-0.5 rounded bg-stone-950/90 border border-orange-500/60 text-orange-300">🔶 ${save.ingots || 0}</span>
+              </div>
+            </div>
+
+            <div class="px-2.5 py-1.5 rounded-lg bg-stone-950/80 border border-orange-500/35 text-[11px] text-orange-200/90 leading-snug break-words">
+              👑 ${t('smelter.boss_tip')}
+            </div>
+
+            <div class="space-y-1.5 overflow-y-auto flex-1 pr-0.5">
+              ${slotsHTML}
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+              ${sm.readyCount > 0 ? `
+                <button
+                  type="button"
+                  onclick="AppUI.claimSmeltedIngots()"
+                  class="flex-1 py-2 px-3 rounded-lg bg-gradient-to-b from-emerald-400 to-emerald-600 border border-emerald-200/80 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 cursor-pointer">
+                  ${t('smelter.claim_all', { n: sm.readyCount })}
+                </button>
+              ` : ''}
+              <button
+                type="button"
+                onclick="AppUI.closeModal()"
+                class="flex-1 py-2 px-3 rounded-lg bg-stone-900/90 border border-stone-500/70 text-stone-200 font-extrabold text-xs uppercase tracking-wider hover:border-amber-400 cursor-pointer">
+                ${t('common.close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'hangar') {
+      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const cCommon = window.ASSET_PATHS.ui.cardCommon;
+      const cRare = window.ASSET_PATHS.ui.cardRare;
+      const cEpic = window.ASSET_PATHS.ui.cardEpic;
+
+      const rigsHTML = (window.RIG_CLASSES || []).map(r => {
+        const unlocked = (save.unlockedRigs || ['standard']).includes(r.id);
+        const equipped = (save.selectedRig || 'standard') === r.id;
+        const need = r.ingotCost || 0;
+        const canBuy = !unlocked && (save.ingots || 0) >= need;
+        const cardCls = equipped ? 'ui-card-rare' : (r.id === 'pyro' ? 'ui-card-epic' : 'ui-card-common');
+        const cardImg = equipped ? cRare : (r.id === 'pyro' ? cEpic : cCommon);
+        return `
+          <div class="${cardCls} space-y-1.5" style="background-image:url('${cardImg}');">
+            <div class="flex items-start justify-between gap-2 min-w-0">
+              <div class="min-w-0">
+                <div class="text-xs font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'} truncate">${r.icon} ${t(`rig.${r.id}.name`)}</div>
+                <div class="text-[11px] text-stone-300/90 leading-snug mt-0.5 break-words">${t(`rig.${r.id}.desc`)}</div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <div class="flex flex-wrap gap-1 text-[10px] font-mono text-stone-300">
+                <span class="px-1.5 py-0.5 rounded bg-stone-950/85 border border-stone-700/80">HP ×${r.hpMult.toFixed(1)}</span>
+                <span class="px-1.5 py-0.5 rounded bg-stone-950/85 border border-stone-700/80">SPD ×${r.speedMult.toFixed(2)}</span>
+              </div>
+              <button
+                type="button"
+                onclick="AppUI.selectOrBuyRig('${r.id}')"
+                ${!unlocked && !canBuy ? 'disabled' : ''}
+                class="shrink-0 px-2.5 py-1.5 rounded text-[10px] font-black uppercase tracking-wide transition ${
+                  equipped
+                    ? 'bg-sky-500/25 border border-sky-300/70 text-sky-200 cursor-default'
+                    : unlocked
+                      ? 'bg-stone-900/90 border border-amber-400/60 text-amber-200 hover:bg-amber-500/20 cursor-pointer'
+                      : canBuy
+                        ? 'bg-gradient-to-b from-orange-400 to-amber-600 border border-amber-200/70 text-stone-950 hover:brightness-110 cursor-pointer'
+                        : 'bg-stone-900/80 text-stone-500 border border-stone-700 cursor-not-allowed'
+                }">
+                ${equipped ? t('rig.equipped') : unlocked ? t('rig.select') : t('hangar.buy_ingots', { cost: need })}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
+          <div class="ui-modal-frame-tall w-full max-w-md space-y-2.5 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 drop-shadow truncate">${t('hangar.title')}</h2>
+                <p class="text-[11px] text-stone-300/90 leading-snug break-words">${t('hangar.subtitle')}</p>
+              </div>
+              <span class="px-2.5 py-1 rounded bg-stone-950/90 border border-orange-500/60 text-xs font-mono font-black text-orange-300 shrink-0">
+                🔶 ${save.ingots || 0}
+              </span>
+            </div>
+
+            <div class="space-y-1.5 overflow-y-auto flex-1 pr-0.5">
+              ${rigsHTML}
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onclick="AppUI.openBuilding('smelter')"
+                class="flex-1 py-2 px-3 rounded-lg bg-gradient-to-b from-orange-500/80 to-amber-700/80 border border-orange-300/60 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 cursor-pointer">
+                🔥 ${t('building.smelter.name')}
+              </button>
+              <button
+                type="button"
+                onclick="AppUI.closeModal()"
+                class="flex-1 py-2 px-3 rounded-lg bg-stone-900/90 border border-stone-500/70 text-stone-200 font-extrabold text-xs uppercase tracking-wider hover:border-amber-400 cursor-pointer">
+                ${t('common.close')}
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -1369,6 +1606,11 @@ window.AppUI = {
               <div class="${res.won ? 'text-amber-300 font-bold' : 'text-red-400 line-through'}">
                 🪙 ${res.won ? t('result.gold_kept', { val: res.goldEarned }) : t('result.gold_lost', { val: res.goldEarned })}
               </div>
+              ${(res.ingotsEarned || 0) > 0 ? `
+                <div class="text-orange-300 font-bold">
+                  🔶 ${t('result.ingots_kept', { n: res.ingotsEarned })}
+                </div>
+              ` : ''}
               <div class="text-cyan-300 font-bold">
                 🏺 ${t('result.artifacts_kept', { n: res.artifactsFound.length })}
               </div>
@@ -1425,6 +1667,7 @@ window.AppUI = {
 
     modalRoot.innerHTML = this.renderModalHTML();
     this.renderToast();
+    this.syncLiveTimers();
   }
 };
 

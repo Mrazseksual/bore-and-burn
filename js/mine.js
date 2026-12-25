@@ -584,6 +584,7 @@ window.MineGame = {
       })(),
 
       runGold: 0,
+      runIngots: 0,
       runArtifacts: [], // масив id знайдених у цьому рейді артефактів
       maxDepthReached: 0,
 
@@ -2568,7 +2569,9 @@ window.MineGame = {
         // Бос-жук (Альфа-Копач / Королева) скидає золото і миттєвий рідкісний/епічний перк!
         if (e.boss) {
           st.runGold += 45;
+          st.runIngots = (st.runIngots || 0) + 1;
           this.addFloater(e.x, e.y - 18, window.I18N.t('float.boss_gold', { val: 45 }), '#facc15', 16);
+          this.addFloater(e.x, e.y - 38, window.I18N.t('float.boss_ingot', { val: 1 }), '#fb923c', 16);
           if (this.onPerkPrompt && !this.paused) {
             this.paused = true;
             this.pointer.active = false;
@@ -2836,6 +2839,7 @@ window.MineGame = {
       this.onRunEnd({
         won,
         goldEarned: finalGold,
+        ingotsEarned: st.runIngots || 0,
         artifactsFound: [...st.runArtifacts],
         maxDepth: st.maxDepthReached
       });

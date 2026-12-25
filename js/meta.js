@@ -68,11 +68,18 @@ window.WORKSHOP_UPGRADES = [
   }
 ];
 
-// Класи машин-бурів (фундамент під унікальні машини в Ангарі/Майстерні)
+// Налаштування Плавильні: 250 золота -> 1 злиток за 5 хв реального часу (до 3 тиглів одночасно)
+window.SMELTER_CONFIG = {
+  goldCost: 250,
+  durationMs: 5 * 60 * 1000,
+  maxSlots: 3
+};
+
+// Класи машин-бурів (купівля за злитки в Ангарі)
 window.RIG_CLASSES = [
-  { id: 'standard', icon: '🚜', cost: 0,   drillCount: 1, weapon: 'turret',       hpMult: 1.0, speedMult: 1.0,  fireBonus: 1.0 },
-  { id: 'twin',     icon: '⚒️', cost: 350, drillCount: 2, weapon: 'turret',       hpMult: 1.2, speedMult: 0.92, fireBonus: 1.0 },
-  { id: 'pyro',     icon: '🔥', cost: 500, drillCount: 1, weapon: 'flamethrower', hpMult: 1.1, speedMult: 1.04, fireBonus: 1.15 }
+  { id: 'standard', icon: '🚜', ingotCost: 0, drillCount: 1, weapon: 'turret',       hpMult: 1.0, speedMult: 1.0,  fireBonus: 1.0 },
+  { id: 'twin',     icon: '⚒️', ingotCost: 3, drillCount: 2, weapon: 'turret',       hpMult: 1.2, speedMult: 0.92, fireBonus: 1.0 },
+  { id: 'pyro',     icon: '🔥', ingotCost: 5, drillCount: 1, weapon: 'flamethrower', hpMult: 1.1, speedMult: 1.04, fireBonus: 1.15 }
 ];
 
 window.getSelectedRigClass = function getSelectedRigClass(save) {
@@ -91,6 +98,8 @@ window.createDefaultSave = function createDefaultSave() {
     justUnlockedTown: false,
     soundOn: true,
     gold: 0,
+    ingots: 0,
+    smelter: { jobs: [] },
     artifacts: [],
     upgrades: {
       drillDmg: 0,
@@ -108,18 +117,69 @@ window.loadSave = function loadSave() {
     if (!raw) return window.createDefaultSave();
     const parsed = JSON.parse(raw);
     const def = window.createDefaultSave();
+    const rawJobs = parsed.smelter && Array.isArray(parsed.smelter.jobs) ? parsed.smelter.jobs : [];
     return {
       ...def,
       ...parsed,
       mineLevel: Math.max(1, parsed.mineLevel || 1),
       selectedRig: parsed.selectedRig || 'standard',
       unlockedRigs: Array.isArray(parsed.unlockedRigs) && parsed.unlockedRigs.length ? parsed.unlockedRigs : ['standard'],
+      ingots: Math.max(0, Math.floor(parsed.ingots || 0)),
+      smelter: { jobs: rawJobs.filter(j => j && typeof j.startedAt === 'number') },
       upgrades: { ...def.upgrades, ...(parsed.upgrades || {}) },
       artifacts: Array.isArray(parsed.artifacts) ? parsed.artifacts : []
     };
   } catch (e) {
     return window.createDefaultSave();
   }
+};
+
+window.getSmelterStatus = function getSmelterStatus(save, nowMs = Date.now()) {
+  const cfg = window.SMELTER_CONFIG;
+  const rawJobs = (save && save.smelter && Array.isArray(save.smelter.jobs)) ? save.smelter.jobs : [];
+  const jobs = rawJobs.map((j, idx) => {
+    const dur = j.durationMs || cfg.durationMs;
+    const elapsed = Math.max(0, nowMs - j.startedAt);
+    const remainingMs = Math.max(0, dur - elapsed);
+    const progress = Math.min(1, elapsed / dur);
+    return { idx, startedAt: j.startedAt, durationMs: dur, remainingMs, progress, ready: remainingMs <= 0 };
+  });
+  const readyCount = jobs.filter(j => j.ready).length;
+  const activeCount = jobs.length - readyCount;
+  const freeSlots = Math.max(0, cfg.maxSlots - jobs.length);
+  return { jobs, readyCount, activeCount, freeSlots, maxSlots: cfg.maxSlots };
+};
+
+window.startSmeltJob = function startSmeltJob(save, nowMs = Date.now()) {
+  const cfg = window.SMELTER_CONFIG;
+  if (!save.smelter || !Array.isArray(save.smelter.jobs)) save.smelter = { jobs: [] };
+  if (save.smelter.jobs.length >= cfg.maxSlots) return { ok: false, reason: 'full' };
+  if ((save.gold || 0) < cfg.goldCost) return { ok: false, reason: 'gold' };
+  save.gold -= cfg.goldCost;
+  save.smelter.jobs.push({ startedAt: nowMs, durationMs: cfg.durationMs });
+  window.writeSave(save);
+  return { ok: true };
+};
+
+window.claimSmeltJobs = function claimSmeltJobs(save, nowMs = Date.now()) {
+  const cfg = window.SMELTER_CONFIG;
+  if (!save.smelter || !Array.isArray(save.smelter.jobs)) return 0;
+  let claimed = 0;
+  const remaining = [];
+  for (const j of save.smelter.jobs) {
+    const dur = j.durationMs || cfg.durationMs;
+    if (nowMs - j.startedAt >= dur) {
+      claimed++;
+    } else {
+      remaining.push(j);
+    }
+  }
+  if (claimed > 0) {
+    save.smelter.jobs = remaining;
+    save.ingots = (save.ingots || 0) + claimed;
+    window.writeSave(save);
+  }
+  return claimed;
 };
 
 window.writeSave = function writeSave(save) {
