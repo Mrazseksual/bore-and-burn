@@ -34,6 +34,9 @@ window.ASSET_PATHS = {
     clay: 'assets/blocks/clay.jpg',     // Глина (20 ХП)
     gravel: 'assets/blocks/gravel.jpg', // Гравій (50 ХП)
     stone: null,                        // Камінь (буде ще глибше далі)
+    tunnelFloor: 'assets/blocks/tunnel_floor.webp', // Безшовна текстура проритого дна тунелю
+    shaftWall: 'assets/blocks/shaft_wall.webp',     // Сталеві клепані боки шахти
+    launchBay: 'assets/blocks/launch_bay.webp',     // Стартовий шлюз із броневоротами
     goldOverlay: null,                  // 'assets/blocks/gold_vein.png' — вкраплення золота поверх блоку
     artifactOverlay: null               // 'assets/blocks/artifact_glow.png' — мерехтіння артефакту в блоці
   },

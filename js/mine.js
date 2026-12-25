@@ -250,7 +250,7 @@ window.MineGame = {
 
     // Генерація карти: Пісок (10 ХП) -> Глина (20 ХП) -> Камінь (50 ХП на глибині ~108..150)
     const grid = [];
-    const surfaceOffset = 3; // ряд 3 = глибина 0 м (початок породи)
+    const surfaceOffset = 6; // ряд 6 = глибина 0 м (просторий стартовий шлюз із броневоротами)
 
     for (let r = 0; r < totalRows; r++) {
       const row = [];
@@ -486,7 +486,9 @@ window.MineGame = {
     }
 
     const startX = Math.ceil(playCols / 2) * TILE + TILE / 2;
-    const startY = (surfaceOffset - 1.1) * TILE;
+    const introStartY = 0.55 * TILE;
+    const introTargetY = (surfaceOffset - 1.55) * TILE;
+    const startY = introStartY;
 
     this.state = {
       grid,
@@ -503,6 +505,12 @@ window.MineGame = {
       timeRemaining: params.surviveSec,
       totalDuration: params.surviveSec,
       elapsed: 0,
+      introTime: 0,
+      introDur: 1.70,
+      introStartY,
+      introTargetY,
+      doorOpen: 0,
+      introSlamDone: false,
       bfsTimer: 0,
       distMap: null,
       shake: 0,
@@ -1577,6 +1585,53 @@ window.MineGame = {
     if (!this.active || this.paused || !this.state) return;
     const st = this.state;
     const p = st.player;
+
+    // Кінематографічний виїзд бура крізь броневорота стартового шлюзу (1.7 сек)
+    if (st.introTime < st.introDur) {
+      st.introTime += dt;
+      st.elapsed += dt;
+      const t = st.introTime;
+      const smooth = v => { const c = Math.max(0, Math.min(1, v)); return c * c * (3 - 2 * c); };
+
+      if (t < 0.50) {
+        st.doorOpen = smooth(t / 0.50);
+        if (Math.random() < 0.35) {
+          this.spawnParticles(p.x - 24, 0.9 * TILE, '#cbd5e1', 1, 55, 4);
+          this.spawnParticles(p.x + 24, 0.9 * TILE, '#cbd5e1', 1, 55, 4);
+        }
+      } else if (t < 1.22) {
+        st.doorOpen = 1;
+      } else {
+        st.doorOpen = 1 - smooth((t - 1.22) / 0.45);
+        if (!st.introSlamDone && st.doorOpen < 0.08) {
+          st.introSlamDone = true;
+          st.shake = 5;
+          this.beep(75, 0.16, 'sawtooth', 0.06, -30);
+        }
+      }
+
+      // Виїзд бура по центральних рейках із воріт у камеру
+      const driveP = smooth((t - 0.25) / 1.0);
+      p.y = st.introStartY + (st.introTargetY - st.introStartY) * driveP;
+      p.angle = Math.PI / 2;
+      p.turretAngle = Math.PI / 2;
+      p.spinPhase += dt * 24;
+
+      if (driveP > 0.05 && driveP < 0.95 && Math.random() < 0.45) {
+        this.spawnParticles(p.x + (Math.random() - 0.5) * 14, p.y - 20, '#fb923c', 1, 55, 2.8);
+      }
+
+      // Плавна камера на шлюз + оновлення частинок
+      st.camX += (p.x - st.camX) * Math.min(1, dt * 8);
+      st.camY += (Math.max(st.surfaceOffset * TILE * 0.52, p.y) - st.camY) * Math.min(1, dt * 8);
+      if (st.shake > 0) st.shake = Math.max(0, st.shake - dt * 25);
+      for (let i = st.particles.length - 1; i >= 0; i--) {
+        const pt = st.particles[i];
+        pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt;
+        if (pt.life <= 0) st.particles.splice(i, 1);
+      }
+      return;
+    }
 
     st.elapsed += dt;
     st.timeRemaining -= dt;
@@ -2951,74 +3006,28 @@ window.MineGame = {
   },
 
   ensureBackdropPatterns(ctx) {
-    if (this.tunnelFloorPat && this.wallPlatePat) return;
-    // 1) Безшовна текстура підземної породи-підлоги (замість плоского чорного фону після руйнування блоків)
-    const fc = document.createElement('canvas');
-    fc.width = 192; fc.height = 192;
-    const fctx = fc.getContext('2d');
-    fctx.fillStyle = '#1b1511';
-    fctx.fillRect(0, 0, 192, 192);
-    // Органічні плями темного сланцю/ґрунту
-    for (let i = 0; i < 42; i++) {
-      const h = ((i * 2654435761) >>> 0);
-      const px = h % 192;
-      const py = (h >>> 8) % 192;
-      const rw = 16 + (h % 26);
-      const rh = 10 + ((h >>> 4) % 18);
-      fctx.fillStyle = i % 2 === 0 ? 'rgba(42, 33, 26, 0.45)' : 'rgba(14, 10, 8, 0.5)';
-      fctx.beginPath();
-      fctx.ellipse(px, py, rw, rh, (h % 6) * 0.5, 0, Math.PI * 2);
-      fctx.fill();
+    const tfImg = window.getLoadedImage('blocks.tunnelFloor');
+    if (tfImg && !this.tunnelFloorFromArt) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      c.getContext('2d').drawImage(tfImg, 0, 0, 256, 256);
+      this.tunnelFloorPat = ctx.createPattern(c, 'repeat');
+      this.tunnelFloorFromArt = true;
     }
-    // Дрібні камінці та тріщини дна шахти
-    fctx.strokeStyle = 'rgba(10, 7, 5, 0.55)';
-    fctx.lineWidth = 1.2;
-    for (let i = 0; i < 14; i++) {
-      const h = (((i + 7) * 1597334677) >>> 0);
-      const x0 = h % 180;
-      const y0 = (h >>> 8) % 180;
-      fctx.beginPath();
-      fctx.moveTo(x0, y0);
-      fctx.lineTo(x0 + 14, y0 + ((h % 13) - 6));
-      fctx.lineTo(x0 + 24, y0 + (((h >>> 3) % 15) - 7));
-      fctx.stroke();
+    const swImg = window.getLoadedImage('blocks.shaftWall');
+    if (swImg && !this.wallPlateFromArt) {
+      const c = document.createElement('canvas');
+      c.width = 192; c.height = 192;
+      c.getContext('2d').drawImage(swImg, 0, 0, 192, 192);
+      this.wallPlatePat = ctx.createPattern(c, 'repeat');
+      this.wallPlateFromArt = true;
     }
-    for (let i = 0; i < 75; i++) {
-      const h = (((i + 31) * 2246822519) >>> 0);
-      const px = h % 192;
-      const py = (h >>> 9) % 192;
-      fctx.fillStyle = i % 3 === 0 ? 'rgba(120, 96, 76, 0.22)' : 'rgba(68, 54, 43, 0.35)';
-      fctx.fillRect(px, py, 2 + (h % 3), 2);
+    if (!this.tunnelFloorPat) {
+      this.tunnelFloorPat = '#1b1511';
     }
-    this.tunnelFloorPat = ctx.createPattern(fc, 'repeat');
-
-    // 2) Індустріальна клепана сталева обшивка бокових стін шахти
-    const wc = document.createElement('canvas');
-    wc.width = 96; wc.height = 96;
-    const wctx = wc.getContext('2d');
-    wctx.fillStyle = '#1b2027';
-    wctx.fillRect(0, 0, 96, 96);
-    wctx.fillStyle = '#232a33';
-    wctx.fillRect(2, 2, 44, 44);
-    wctx.fillRect(50, 50, 44, 44);
-    wctx.fillStyle = '#1f252e';
-    wctx.fillRect(50, 2, 44, 44);
-    wctx.fillRect(2, 50, 44, 44);
-    // Заклепки по кутах сталевих плит
-    wctx.fillStyle = '#3f4956';
-    for (const bx of [6, 40, 54, 88]) {
-      for (const by of [6, 40, 54, 88]) {
-        wctx.fillRect(bx, by, 2.5, 2.5);
-      }
+    if (!this.wallPlatePat) {
+      this.wallPlatePat = '#1b2027';
     }
-    wctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
-    wctx.lineWidth = 1.5;
-    wctx.strokeRect(0.75, 0.75, 94.5, 94.5);
-    wctx.beginPath();
-    wctx.moveTo(48, 0); wctx.lineTo(48, 96);
-    wctx.moveTo(0, 48); wctx.lineTo(96, 48);
-    wctx.stroke();
-    this.wallPlatePat = ctx.createPattern(wc, 'repeat');
   },
 
   draw() {
@@ -3044,74 +3053,47 @@ window.MineGame = {
     const startC = Math.max(0, Math.floor((st.camX - w / 2) / TILE) - 1);
     const endC = Math.min(st.totalCols - 1, Math.ceil((st.camX + w / 2) / TILE) + 1);
 
-    // 1) Текстурована підземна підлога (відкривається під кожним зруйнованим блоком!)
+    // 1) Безшовна текстура підземної породи-підлоги (відкривається під кожним зруйнованим блоком!)
     ctx.fillStyle = this.tunnelFloorPat || '#1b1511';
     ctx.fillRect(startC * TILE, startR * TILE, (endC - startC + 1) * TILE, (endR - startR + 1) * TILE);
 
-    // 2) Стартовий індустріальний шлюз спуску (ряди 0..surfaceOffset-1)
+    // 2) Стартовий індустріальний шлюз спуску з анімованими броневоротами (ряди 0..surfaceOffset-1)
+    const midC = Math.ceil((st.totalCols - 2) / 2);
+    const bayX = (midC - 3) * TILE;
+    const bayW = 7 * TILE;
+    const bayH = st.surfaceOffset * TILE;
+    const bayImg = window.getLoadedImage('blocks.launchBay');
     if (startR < st.surfaceOffset) {
-      const midC = Math.ceil((st.totalCols - 2) / 2);
-      const bayX = (midC - 3) * TILE;
-      const bayW = 7 * TILE;
-      const bayH = st.surfaceOffset * TILE;
+      if (bayImg) {
+        ctx.drawImage(bayImg, bayX, 0, bayW, bayH);
+        // Анімація розсувних броневоріт у верхній частині шлюзу (з оригінального арту!)
+        const open = st.doorOpen || 0;
+        if (open > 0.005) {
+          const iw = bayImg.naturalWidth;
+          const ih = bayImg.naturalHeight;
+          const dx0 = bayX + bayW * 0.335;
+          const dy0 = bayH * 0.055;
+          const dw = bayW * 0.330;
+          const dh = bayH * 0.135;
+          const shift = open * (dw * 0.48);
 
-      // Сталева палуба шлюзу
-      ctx.fillStyle = '#242930';
-      ctx.fillRect(bayX, 0, bayW, bayH);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-      ctx.lineWidth = 1;
-      for (let gx = bayX; gx <= bayX + bayW; gx += TILE) {
-        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, bayH); ctx.stroke();
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(dx0, dy0, dw, dh);
+          ctx.clip();
+          // Темний ангарний коридор за відкритими воротами
+          ctx.fillStyle = '#09090b';
+          ctx.fillRect(dx0, dy0, dw, dh);
+          // Ліва стулка броневоріт їде вліво
+          ctx.drawImage(bayImg, iw * 0.335, ih * 0.055, iw * 0.165, ih * 0.135, dx0 - shift, dy0, dw * 0.5, dh);
+          // Права стулка броневоріт їде вправо
+          ctx.drawImage(bayImg, iw * 0.500, ih * 0.055, iw * 0.165, ih * 0.135, dx0 + dw * 0.5 + shift, dy0, dw * 0.5, dh);
+          ctx.restore();
+        }
+      } else {
+        ctx.fillStyle = '#242930';
+        ctx.fillRect(bayX, 0, bayW, bayH);
       }
-      for (let gy = 0; gy <= bayH; gy += TILE) {
-        ctx.beginPath(); ctx.moveTo(bayX, gy); ctx.lineTo(bayX + bayW, gy); ctx.stroke();
-      }
-
-      // Рейки спуску по центру камери
-      const centerBayX = bayX + bayW / 2;
-      ctx.fillStyle = '#14171c';
-      for (let ty = 14; ty < bayH - 12; ty += 16) {
-        ctx.fillRect(centerBayX - 24, ty, 48, 5);
-      }
-      ctx.fillStyle = '#64748b';
-      ctx.fillRect(centerBayX - 18, 0, 4, bayH - 6);
-      ctx.fillRect(centerBayX + 14, 0, 4, bayH - 6);
-
-      // Верхня бронебрама / балка ліфта
-      ctx.fillStyle = '#181c22';
-      ctx.fillRect(bayX, 0, bayW, 18);
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(bayX, 16, bayW, 3);
-      // Сигнальні вогні зверху
-      for (const lx of [bayX + 26, centerBayX, bayX + bayW - 26]) {
-        const pulse = 0.65 + Math.sin(st.elapsed * 4 + lx) * 0.35;
-        ctx.fillStyle = lx === centerBayX ? `rgba(56, 189, 248, ${pulse})` : `rgba(251, 191, 36, ${pulse})`;
-        ctx.beginPath();
-        ctx.arc(lx, 9, 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Жовто-чорна аварійна смуга на порозі входу в землю
-      const stripY = bayH - 8;
-      ctx.fillStyle = '#1c1917';
-      ctx.fillRect(bayX, stripY, bayW, 8);
-      ctx.fillStyle = '#eab308';
-      for (let sx0 = bayX + 4; sx0 < bayX + bayW - 8; sx0 += 20) {
-        ctx.beginPath();
-        ctx.moveTo(sx0, stripY + 8);
-        ctx.lineTo(sx0 + 10, stripY + 8);
-        ctx.lineTo(sx0 + 14, stripY);
-        ctx.lineTo(sx0 + 4, stripY);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      // Тепле прожекторне світло в шлюзі
-      const bayGlow = ctx.createRadialGradient(centerBayX, bayH * 0.48, 12, centerBayX, bayH * 0.48, bayW * 0.52);
-      bayGlow.addColorStop(0, 'rgba(251, 191, 36, 0.14)');
-      bayGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = bayGlow;
-      ctx.fillRect(bayX, 0, bayW, bayH);
     }
 
     // Сітка блоків
@@ -3873,6 +3855,13 @@ window.MineGame = {
 
     // Шари 2–6: бортові модулі → бур → корпус → башта → ефекти
     window.drawDrillRig(ctx, Object.assign({}, rigDrawOpts, { layers: 'body' }));
+
+    // Верхня перекладина броневоріт малюється ПОВЕРХ бура під час виїзду — реалістичний ефект проїзду крізь ворота!
+    if (bayImg && p.y < bayH * 0.45) {
+      const iw = bayImg.naturalWidth;
+      const ih = bayImg.naturalHeight;
+      ctx.drawImage(bayImg, 0, 0, iw, ih * 0.068, bayX, 0, bayW, bayH * 0.068);
+    }
 
     // Стрілка-радар на близький артефакт (у радіусі 7 блоків)
     for (const a of st.artifactCoords) {
