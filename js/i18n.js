@@ -183,6 +183,9 @@ window.LOCALES = {
     'float.gold': '+{val} зол.',
     'float.chest_gold': 'СУНДУК +{val} зол.!',
     'float.burrow_destroyed': 'НОРУ ЗНИЩЕНО +{val} зол.',
+    'float.burrow_breached': 'НОРУ РОЗКРИТО!',
+    'perk.chest_title': 'Трофейний сундук нори!',
+    'perk.chest_sub': 'Гарантований рідкісний або епічний модуль',
     'float.heal': '+{val} ХП',
     'float.artifact': 'АРТЕФАКТ: {name}!',
 
@@ -378,6 +381,9 @@ window.LOCALES = {
     'float.gold': '+{val} gold',
     'float.chest_gold': 'CHEST +{val} gold!',
     'float.burrow_destroyed': 'BURROW CLEARED +{val} gold',
+    'float.burrow_breached': 'BURROW BREACHED!',
+    'perk.chest_title': 'Burrow Treasure Chest!',
+    'perk.chest_sub': 'Guaranteed Rare or Epic field module',
     'float.heal': '+{val} HP',
     'float.artifact': 'ARTIFACT: {name}!',
 

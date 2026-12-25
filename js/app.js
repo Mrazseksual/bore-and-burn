@@ -22,7 +22,7 @@ window.AppUI = {
     const canvas = document.getElementById('mineCanvas');
     window.MineGame.init(canvas, {
       onRunEnd: result => this.handleRunEnd(result),
-      onPerkPrompt: lvl => this.openPerkModal(lvl)
+      onPerkPrompt: (lvl, opts) => this.openPerkModal(lvl, opts)
     });
 
     this.render();
@@ -521,11 +521,12 @@ window.AppUI = {
     });
   },
 
-  openPerkModal(lvl) {
+  openPerkModal(lvl, opts = {}) {
     const perks = window.MineGame.state ? window.MineGame.state.player.perks : {};
-    const offers = window.rollPerkChoices ? window.rollPerkChoices(perks, 3) : [];
+    const offers = window.rollPerkChoices ? window.rollPerkChoices(perks, 3, opts) : [];
     window.AppState.perkChoices = offers;
     window.AppState.perkLvl = lvl;
+    window.AppState.perkFromChest = !!opts.fromChest;
     window.AppState.modal = 'perk';
     this.renderModalOnly();
   },
@@ -1136,8 +1137,10 @@ window.AppUI = {
         <div class="fixed inset-0 z-30 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div class="w-full max-w-sm bg-stone-900 border-2 border-amber-500/60 rounded-2xl p-5 shadow-2xl space-y-3">
             <div>
-              <h2 class="text-base font-black text-amber-400">⚡ ${t('perk.modal_title', { lvl: window.AppState.perkLvl })}</h2>
-              <p class="text-xs text-stone-400">${t('perk.modal_sub')}</p>
+              <h2 class="text-base font-black ${window.AppState.perkFromChest ? 'text-yellow-300' : 'text-amber-400'}">
+                ${window.AppState.perkFromChest ? `🧰 ${t('perk.chest_title')}` : `⚡ ${t('perk.modal_title', { lvl: window.AppState.perkLvl })}`}
+              </h2>
+              <p class="text-xs text-stone-400">${window.AppState.perkFromChest ? t('perk.chest_sub') : t('perk.modal_sub')}</p>
             </div>
             <div class="space-y-2.5">${cards}</div>
           </div>

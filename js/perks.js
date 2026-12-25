@@ -50,7 +50,10 @@ window.getUnlockedSynergiesIfPicked = function(perks, perkId) {
   return out;
 };
 
-window.rollPerkRarity = function() {
+window.rollPerkRarity = function(boosted = false) {
+  if (boosted) {
+    return Math.random() < 0.35 ? 'epic' : 'rare';
+  }
   const list = Object.values(window.PERK_RARITIES);
   const total = list.reduce((s, r) => s + r.weight, 0);
   let roll = Math.random() * total;
@@ -61,7 +64,7 @@ window.rollPerkRarity = function() {
   return 'common';
 };
 
-window.rollPerkChoices = function(currentPerks, count = 3) {
+window.rollPerkChoices = function(currentPerks, count = 3, opts = {}) {
   const pool = window.PERK_DEFS.filter(d => (currentPerks[d.id] || 0) < d.maxLvl);
   const src = pool.length >= count ? pool : window.PERK_DEFS;
   const copy = [...src];
@@ -69,7 +72,7 @@ window.rollPerkChoices = function(currentPerks, count = 3) {
   for (let i = 0; i < count && copy.length > 0; i++) {
     const idx = Math.floor(Math.random() * copy.length);
     const def = copy.splice(idx, 1)[0];
-    const rarity = window.rollPerkRarity();
+    const rarity = window.rollPerkRarity(!!opts.boostedRarity);
     const curLvl = currentPerks[def.id] || 0;
     picks.push({
       id: def.id,

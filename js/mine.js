@@ -277,6 +277,41 @@ window.MineGame = {
       grid.push(row);
     }
 
+    // Природні жили породи: піщані «дороги втечі» крізь глину/гравій + гравійні бар'єри для тактики
+    const setBlock = (rr, cc, bType) => {
+      if (rr <= surfaceOffset + 1 || rr >= totalRows - 2 || cc <= 1 || cc >= totalCols - 2) return;
+      if (grid[rr][cc].type === B_EMPTY || grid[rr][cc].type === B_WALL) return;
+      const bDef = BLOCK_DEFS[bType];
+      grid[rr][cc] = { type: bType, hp: bDef.hp, maxHp: bDef.hp, gold: 0, artifact: null, seed: Math.random() };
+    };
+    // 10 піщаних жил (швидкі маршрути втечі)
+    for (let sv = 0; sv < 10; sv++) {
+      let vr = surfaceOffset + Math.floor((0.22 + (sv / 10) * 0.68) * playRows);
+      let vc = 2 + Math.floor(Math.random() * (playCols - 3));
+      const vLen = 12 + Math.floor(Math.random() * 14);
+      let dCol = Math.random() < 0.5 ? 1 : -1;
+      for (let s = 0; s < vLen; s++) {
+        setBlock(vr, vc, B_SAND);
+        setBlock(vr + 1, vc, B_SAND);
+        if (Math.random() < 0.6) vc += dCol;
+        else vr += Math.random() < 0.65 ? 1 : -1;
+        if (vc <= 2) dCol = 1;
+        if (vc >= totalCols - 3) dCol = -1;
+      }
+    }
+    // 8 гравійних гряд (природні стіни-щити, які треба обходити або використовувати як укриття)
+    for (let gv = 0; gv < 8; gv++) {
+      let gr = surfaceOffset + Math.floor((0.16 + (gv / 8) * 0.66) * playRows);
+      let gc = 3 + Math.floor(Math.random() * (playCols - 5));
+      const gLen = 6 + Math.floor(Math.random() * 8);
+      for (let s = 0; s < gLen; s++) {
+        setBlock(gr, gc, B_GRAVEL);
+        if (Math.random() < 0.45) setBlock(gr + 1, gc, B_GRAVEL);
+        gc += Math.random() < 0.75 ? 1 : -1;
+        if (Math.random() < 0.35) gr += Math.random() < 0.5 ? 1 : -1;
+      }
+    }
+
     // Рідкісні підземні пустоти (печери), у які можна вирватися, щоб відірватися від рою
     const voidCount = 5;
     for (let v = 0; v < voidCount; v++) {
@@ -310,7 +345,6 @@ window.MineGame = {
         if (tr > surfaceOffset + 1 && tr < totalRows - 2 && tc > 1 && tc < totalCols - 2) {
           grid[tr][tc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
           if (s % 5 === 2) patrolSpots.push({ r: tr, c: tc });
-          // Місцями робимо коридор шириною 2 блоки для розвороту жуків
           if (Math.random() < 0.35 && tr + 1 < totalRows - 2) {
             grid[tr + 1][tc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
           }
@@ -323,7 +357,8 @@ window.MineGame = {
       }
     }
 
-    // «Нори» жуків (лігва) із сундуками золота всередині та виходами в тунелі
+    // «Запечатані нори» жуків (ризик vs. жадібність): поки стіна ціла — жуки всередині не лізуть!
+    // Гравець бачить сонар крізь породу і сам вирішує: прорубатися заради сундука+перку чи обійти!
     const burrows = [];
     const chests = [];
     const burrowCount = 7;
@@ -331,24 +366,37 @@ window.MineGame = {
       const bRatio = 0.10 + (b / burrowCount) * 0.78 + Math.random() * 0.05;
       const br = Math.max(surfaceOffset + 5, Math.min(totalRows - 5, surfaceOffset + Math.floor(bRatio * playRows)));
       const bc = 4 + Math.floor(Math.random() * Math.max(1, playCols - 7));
-      const rx = 2.4;
-      const ry = 1.8;
+      const isSealed = b !== 1; // більшість нір запечатані, 1 відкрита для сюрпризу
+      const rx = 2.3;
+      const ry = 1.7;
+      // Спочатку оточуємо запечатану нору цільною стінкою породи, щоб випадковий тунель не відкрив її завчасно
+      if (isSealed) {
+        const wallType = bRatio > 0.45 ? B_GRAVEL : B_CLAY;
+        const wDef = BLOCK_DEFS[wallType];
+        for (let rr = Math.floor(br - ry - 1.5); rr <= Math.ceil(br + ry + 1.5); rr++) {
+          for (let cc = Math.floor(bc - rx - 1.5); cc <= Math.ceil(bc + rx + 1.5); cc++) {
+            if (rr <= surfaceOffset + 1 || rr >= totalRows - 2 || cc <= 1 || cc >= totalCols - 2) continue;
+            grid[rr][cc] = { type: wallType, hp: wDef.hp, maxHp: wDef.hp, gold: 0, artifact: null, seed: Math.random() };
+          }
+        }
+      }
       for (let rr = Math.floor(br - ry); rr <= Math.ceil(br + ry); rr++) {
         for (let cc = Math.floor(bc - rx); cc <= Math.ceil(bc + rx); cc++) {
           if (rr <= surfaceOffset + 1 || rr >= totalRows - 2 || cc <= 1 || cc >= totalCols - 2) continue;
           const dx = (cc - bc) / rx;
           const dy = (rr - br) / ry;
-          if (dx * dx + dy * dy <= 1.05) {
+          if (dx * dx + dy * dy <= 1.0) {
             grid[rr][cc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
           }
         }
       }
-      // Короткий бічний хід із нори, щоб жуки вибігали назустріч гравцю
-      const exitDir = bc > playCols / 2 ? -1 : 1;
-      for (let k = 1; k <= 5; k++) {
-        const ec = bc + exitDir * k;
-        if (ec > 1 && ec < totalCols - 2) {
-          grid[br][ec] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
+      if (!isSealed) {
+        const exitDir = bc > playCols / 2 ? -1 : 1;
+        for (let k = 1; k <= 5; k++) {
+          const ec = bc + exitDir * k;
+          if (ec > 1 && ec < totalCols - 2) {
+            grid[br][ec] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
+          }
         }
       }
 
@@ -367,17 +415,19 @@ window.MineGame = {
         maxHp: nestHp,
         spawnCd: 1.5 + Math.random() * 2,
         alive: true,
+        sealed: isSealed,
         depthFactor,
         flash: 0
       });
-      // Сундук із золотом усередині нори (25..90 золота залежно від глибини)
+      // Сундук із золотом + гарантований рідкісний/епічний перк усередині нори!
       chests.push({
         id: b,
         x: bx + 20,
         y: by,
-        gold: Math.round(25 + depthFactor * 60 + Math.random() * 12),
+        gold: Math.round(30 + depthFactor * 65 + Math.random() * 12),
         opened: false,
-        burrowId: b
+        burrowId: b,
+        grantsPerk: true
       });
     }
 
@@ -504,7 +554,7 @@ window.MineGame = {
         const gx = b.x + Math.cos(ang) * 26;
         const gy = b.y + Math.sin(ang) * 22;
         const gType = (g === 0 && b.depthFactor > 0.45) ? 'brood' : (g === 1 ? 'spitter' : 'armored');
-        this.spawnMonster(false, { x: gx, y: gy, type: gType, patrol: true, homeX: b.x, homeY: b.y });
+        this.spawnMonster(false, { x: gx, y: gy, type: gType, patrol: true, homeX: b.x, homeY: b.y, burrowId: b.id, sealed: b.sealed });
       }
     }
     const maxPatrols = Math.min(14, patrolSpots.length);
@@ -1070,6 +1120,8 @@ window.MineGame = {
       fill: def.fill,
       stroke: def.stroke,
       patrol: !!opts.patrol,
+      burrowId: opts.burrowId !== undefined ? opts.burrowId : null,
+      sealed: !!opts.sealed,
       homeX: opts.homeX || spawnX,
       homeY: opts.homeY || spawnY,
       patrolAng: Math.random() * Math.PI * 2,
@@ -1560,12 +1612,33 @@ window.MineGame = {
       }
     }
 
-    // Нори жуків: спавнять підкріплення, коли гравець наближається, та сундуки із золотом усередині
+    // Нори жуків: запечатані нори мовчать, поки гравець сам не прорубає стіну; сундуки дають золото + рідкісний перк!
     const maxEnemiesGlobal = 30;
+    const colsB = st.totalCols;
     for (const brw of st.burrows) {
       if (!brw.alive) continue;
       if (brw.flash > 0) brw.flash -= dt;
       const dToP = Math.hypot(brw.x - p.x, brw.y - p.y);
+      const connected = st.distMap && st.distMap[brw.r * colsB + brw.c] !== -1;
+
+      if (brw.sealed) {
+        // Якщо гравець прокопав прохід до запечатаної нори — РОЗКРИТТЯ!
+        if (connected || dToP < TILE * 3.1) {
+          brw.sealed = false;
+          st.shake = Math.max(st.shake, 9);
+          this.beep(130, 0.28, 'sawtooth', 0.08, -70);
+          this.spawnParticles(brw.x, brw.y, '#c084fc', 18, 160, 4.5);
+          this.addFloater(brw.x, brw.y - 22, window.I18N.t('float.burrow_breached'), '#e879f9', 15);
+          for (const e of st.enemies) {
+            if (e.burrowId === brw.id) {
+              e.sealed = false;
+              e.patrol = false;
+            }
+          }
+        }
+        continue;
+      }
+
       if (dToP < TILE * 11.5) {
         brw.spawnCd -= dt;
         if (brw.spawnCd <= 0 && st.enemies.length < maxEnemiesGlobal) {
@@ -1593,12 +1666,18 @@ window.MineGame = {
       if (Math.hypot(ch.x - p.x, ch.y - p.y) <= bodyRadius + 24) {
         ch.opened = true;
         st.runGold += ch.gold;
-        this.spawnParticles(ch.x, ch.y, '#facc15', 22, 200, 4.8);
-        this.beep(720, 0.16, 'triangle', 0.08, 320);
+        this.spawnParticles(ch.x, ch.y, '#facc15', 26, 220, 5.0);
+        this.beep(720, 0.18, 'triangle', 0.08, 340);
         this.addFloater(ch.x, ch.y - 12, window.I18N.t('float.chest_gold', { val: ch.gold }), '#fde047', 16);
         // Відкриття сундука тривожить найближчих жуків
         for (const e of st.enemies) {
-          if (Math.hypot(e.x - ch.x, e.y - ch.y) < TILE * 9) e.patrol = false;
+          if (Math.hypot(e.x - ch.x, e.y - ch.y) < TILE * 9) { e.sealed = false; e.patrol = false; }
+        }
+        // Сундук із нори одразу дає вибір рідкісного/епічного перку!
+        if (ch.grantsPerk && this.onPerkPrompt && !this.paused) {
+          this.paused = true;
+          this.pointer.active = false;
+          this.onPerkPrompt(p.runLvl, { boostedRarity: true, fromChest: true });
         }
       }
     }
@@ -1663,8 +1742,8 @@ window.MineGame = {
         ? st.distMap[er * cols + ec]
         : -1;
 
-      // Якщо жук патрулював тунель/нору — активується, коли гравець близько або підключив його тунель
-      if (e.patrol && (distToPlayer < TILE * 9.5 || (curD !== -1 && curD <= 13))) {
+      // Якщо жук патрулював тунель (не запечатану нору!) — активується, коли гравець близько або підключив його тунель
+      if (e.patrol && !e.sealed && (distToPlayer < TILE * 9.5 || (curD !== -1 && curD <= 13))) {
         e.patrol = false;
       }
 
@@ -2301,6 +2380,43 @@ window.MineGame = {
         ctx.lineTo(-5, 5);
         ctx.closePath();
         ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Сонар крізь породу для запечатаних нір (гравець бачить пульсацію нори й золото крізь стіни — ризик vs. жадібність!)
+    for (const brw of st.burrows) {
+      if (!brw.alive || !brw.sealed) continue;
+      const distBlocks = Math.hypot(brw.x - p.x, brw.y - p.y) / TILE;
+      if (distBlocks <= 12.5) {
+        const wave = (st.elapsed * 0.85 + brw.id * 0.37) % 1;
+        const fade = Math.max(0.15, 1 - distBlocks / 13.5);
+        ctx.save();
+        // Фіолетова пульсуюча хвиля запечатаної нори
+        ctx.strokeStyle = `rgba(192, 132, 252, ${(1 - wave) * 0.7 * fade})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(brw.x, brw.y, 14 + wave * 54, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(168, 85, 247, ${0.28 * fade})`;
+        ctx.beginPath();
+        ctx.arc(brw.x, brw.y, 20, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Золотий блиск сундука всередині запечатаної нори
+        const ch = st.chests.find(c => c.burrowId === brw.id && !c.opened);
+        if (ch) {
+          const glint = 0.55 + Math.sin(st.elapsed * 6 + brw.id) * 0.35;
+          ctx.fillStyle = `rgba(250, 204, 21, ${glint * fade})`;
+          ctx.beginPath();
+          ctx.moveTo(ch.x, ch.y - 10);
+          ctx.lineTo(ch.x + 8, ch.y);
+          ctx.lineTo(ch.x, ch.y + 10);
+          ctx.lineTo(ch.x - 8, ch.y);
+          ctx.closePath();
+          ctx.fill();
+        }
         ctx.restore();
       }
     }
