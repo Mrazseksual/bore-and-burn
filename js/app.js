@@ -350,9 +350,12 @@ window.AppUI = {
       this.startMineDescent();
       return;
     }
-    if (id === 'merchant' || id === 'workshop' || id === 'smelter' || id === 'hangar' || id === 'lab' || id === 'radar' || id === 'automine') {
-      if (!save.townUnlocked) {
-        this.showToast(window.I18N.t('building.locked_after_run'));
+    if (window.BUILDING_ECONOMY && window.BUILDING_ECONOMY[id]) {
+      const bLvl = window.getBuildingLevel(save, id);
+      if (bLvl <= 0) {
+        window.AppState.buildTarget = id;
+        window.AppState.modal = 'build';
+        this.render();
         return;
       }
       save.justUnlockedTown = false;
@@ -371,6 +374,35 @@ window.AppUI = {
     this.showToast(window.I18N.t('building.coming_soon'));
   },
 
+  confirmBuildOrUpgrade(id) {
+    const save = window.AppState.save;
+    const wasUnbuilt = window.getBuildingLevel(save, id) === 0;
+    const res = window.buildOrUpgradeBuilding(save, id);
+    if (!res.ok) {
+      if (res.reason === 'mine_lvl') {
+        this.showToast(window.I18N.t('build.need_mine', { req: res.req, cur: save.mineLevel || 1 }));
+      }
+      return;
+    }
+    window.MineGame.ensureAudio();
+    window.MineGame.beep(520, 0.12, 'triangle', 0.06, 220);
+    const name = window.I18N.t(`building.${id}.name`);
+    if (wasUnbuilt) {
+      this.showToast(window.I18N.t('build.built_toast', { name }));
+      window.AppState.modal = id;
+      if (id === 'lab' && !window.AppState.labTab) window.AppState.labTab = 'upgrades';
+      if (id === 'merchant' && !window.AppState.merchantTab) {
+        window.AppState.merchantTab = save.artifacts.length > 0 ? 'sell' : 'supply';
+      }
+    } else {
+      this.showToast(window.I18N.t('build.upgraded_toast', { name, lvl: res.newLvl }));
+    }
+    this.render();
+    if (window.AppState.modal === 'workshop') {
+      requestAnimationFrame(() => this.paintWorkshopPreview());
+    }
+  },
+
   setMerchantTab(tab) {
     window.AppState.merchantTab = tab;
     this.renderModalOnly();
@@ -382,8 +414,10 @@ window.AppUI = {
     if (!def) return;
     if (!Array.isArray(save.activeConsumables)) save.activeConsumables = [];
     if (save.activeConsumables.includes(consId)) return;
-    if (save.gold < def.cost) return;
-    save.gold -= def.cost;
+    const mods = window.getMerchantModifiers(save);
+    const finalCost = Math.round(def.cost * mods.supplyMult);
+    if (save.gold < finalCost) return;
+    save.gold -= finalCost;
     save.activeConsumables.push(consId);
     window.writeSave(save);
     window.MineGame.ensureAudio();
@@ -393,16 +427,7 @@ window.AppUI = {
   },
 
   upgradeRadar() {
-    const save = window.AppState.save;
-    const cur = save.radarLvl || 0;
-    const next = (window.RADAR_UPGRADES || []).find(r => r.lvl === cur + 1);
-    if (!next || save.gold < next.cost) return;
-    save.gold -= next.cost;
-    save.radarLvl = next.lvl;
-    window.writeSave(save);
-    window.MineGame.ensureAudio();
-    window.MineGame.beep(600, 0.12, 'triangle', 0.055, 220);
-    this.render();
+    this.confirmBuildOrUpgrade('radar');
   },
 
   claimAutoMineGold() {
@@ -435,7 +460,8 @@ window.AppUI = {
     const artId = save.artifacts[index];
     if (!artId) return;
     const def = window.ARTIFACTS_CATALOG.find(a => a.id === artId);
-    const val = def ? def.value : 40;
+    const mods = window.getMerchantModifiers(save);
+    const val = Math.round((def ? def.value : 40) * mods.sellMult);
     save.artifacts.splice(index, 1);
     save.gold += val;
     window.writeSave(save);
@@ -446,10 +472,11 @@ window.AppUI = {
   sellAllArtifacts() {
     const save = window.AppState.save;
     if (save.artifacts.length === 0) return;
+    const mods = window.getMerchantModifiers(save);
     let total = 0;
     for (const id of save.artifacts) {
       const def = window.ARTIFACTS_CATALOG.find(a => a.id === id);
-      total += def ? def.value : 40;
+      total += Math.round((def ? def.value : 40) * mods.sellMult);
     }
     save.artifacts = [];
     save.gold += total;
@@ -473,6 +500,11 @@ window.AppUI = {
     const def = window.WORKSHOP_UPGRADES.find(u => u.id === upgId);
     if (!def) return;
     const cur = save.upgrades[upgId] || 0;
+    const cap = window.getWorkshopStatCap(save);
+    if (cur >= cap) {
+      this.showToast(window.I18N.t('build.cap_hint', { cap }));
+      return;
+    }
     if (cur >= def.max) return;
     const cost = window.getUpgradeCost(def, cur);
     if (save.gold < cost) return;
@@ -965,92 +997,94 @@ window.AppUI = {
     const bgUrl = window.ASSET_PATHS.ui.townBg;
     const bPaths = window.ASSET_PATHS.buildings;
 
-    // 8 будівель на новій великій карті бази (13 майданчиків, 5 вільних у запасі на майбутнє)
+    const bLvl = id => window.getBuildingLevel(save, id);
+    const amStatus = window.getAutoMineStatus(save);
+
+    // 8 будівель на великій карті бази (кожна будується окремо: спочатку за золото, потім за слитки!)
     const buildings = [
       {
         id: 'lab',
         x: 37.5, y: 16.5, w: 11.4,
-        sprite: save.townUnlocked ? bPaths.lab : bPaths.ruins,
+        sprite: bLvl('lab') > 0 ? bPaths.lab : bPaths.ruins,
         title: t('building.lab.name'),
-        unlocked: save.townUnlocked
+        unlocked: bLvl('lab') > 0
       },
       {
         id: 'smelter',
         x: 66.0, y: 19.0, w: 11.6,
-        sprite: save.townUnlocked ? bPaths.smelter : bPaths.ruins,
+        sprite: bLvl('smelter') > 0 ? bPaths.smelter : bPaths.ruins,
         title: t('building.smelter.name'),
         subId: 'townSmelterSub',
-        unlocked: save.townUnlocked,
-        highlight: save.townUnlocked && window.getSmelterStatus(save).readyCount > 0
+        unlocked: bLvl('smelter') > 0,
+        highlight: bLvl('smelter') > 0 && window.getSmelterStatus(save).readyCount > 0
       },
       {
         id: 'radar',
         x: 82.0, y: 34.5, w: 8.6,
-        sprite: save.townUnlocked ? bPaths.radar : bPaths.ruins,
+        sprite: bLvl('radar') > 0 ? bPaths.radar : bPaths.ruins,
         title: t('building.radar.name'),
-        unlocked: save.townUnlocked
+        unlocked: bLvl('radar') > 0
       },
       {
         id: 'workshop',
         x: 59.0, y: 37.5, w: 11.8,
-        sprite: save.townUnlocked ? bPaths.workshop : bPaths.ruins,
+        sprite: bLvl('workshop') > 0 ? bPaths.workshop : bPaths.ruins,
         title: t('building.workshop.name'),
-        sub: `Mk.${skin.tier} · ${totalLvl}`,
-        badge: save.townUnlocked ? null : t('building.locked'),
-        unlocked: save.townUnlocked
+        unlocked: bLvl('workshop') > 0
       },
       {
         id: 'hangar',
         x: 48.5, y: 48.5, w: 12.2,
-        sprite: save.townUnlocked ? bPaths.hangar : bPaths.ruins,
+        sprite: bLvl('hangar') > 0 ? bPaths.hangar : bPaths.ruins,
         title: t('building.hangar.name'),
-        sub: save.townUnlocked ? t(`rig.${save.selectedRig || 'standard'}.name`) : t('building.locked'),
-        unlocked: save.townUnlocked,
-        highlight: save.townUnlocked && (save.ingots || 0) >= 3 && (save.unlockedRigs || ['standard']).length < (window.RIG_CLASSES || []).length
+        unlocked: bLvl('hangar') > 0,
+        highlight: bLvl('hangar') > 0 && (save.ingots || 0) >= 3 && (save.unlockedRigs || ['standard']).length < (window.RIG_CLASSES || []).length
       },
       {
         id: 'mine',
         x: 30.8, y: 53.5, w: 11.8,
         sprite: bPaths.mine,
         title: t('building.mine.name'),
-        sub: `LV.${mineParams.level} · ${mineParams.displayDepth || mineParams.rows}m · ${window.formatTimeMMSS(mineParams.surviveSec)}`,
-        badge: t('building.mine.action'),
         unlocked: true,
         highlight: true
       },
       {
         id: 'automine',
         x: 74.5, y: 62.0, w: 11.8,
-        sprite: save.townUnlocked ? bPaths.automine : bPaths.ruins,
+        sprite: bLvl('automine') > 0 ? bPaths.automine : bPaths.ruins,
         title: t('building.automine.name'),
-        unlocked: save.townUnlocked,
-        highlight: save.townUnlocked && window.getAutoMineStatus(save).storedGold >= 15
+        unlocked: bLvl('automine') > 0,
+        highlight: bLvl('automine') > 0 && amStatus.storedGold >= 15
       },
       {
         id: 'merchant',
         x: 41.5, y: 68.0, w: 11.6,
-        sprite: save.townUnlocked ? bPaths.merchant : bPaths.ruins,
+        sprite: bLvl('merchant') > 0 ? bPaths.merchant : bPaths.ruins,
         title: t('building.merchant.name'),
-        sub: save.townUnlocked ? t('building.merchant.badge', { n: save.artifacts.length }) : t('building.locked'),
-        badge: save.townUnlocked && save.artifacts.length > 0 ? `+${save.artifacts.length}` : null,
-        unlocked: save.townUnlocked,
-        highlight: save.townUnlocked && save.artifacts.length > 0
+        unlocked: bLvl('merchant') > 0,
+        highlight: bLvl('merchant') > 0 && save.artifacts.length > 0
       }
     ].sort((a, b) => a.y - b.y);
 
-    const amStatus = window.getAutoMineStatus(save);
-
     const nodesHTML = buildings.map(b => {
-      const clickable = b.unlocked;
-      const dimClass = !b.unlocked ? 'opacity-85' : 'hover:scale-105 active:scale-95';
+      const nextInfo = b.id !== 'mine' ? window.getBuildingNextCost(save, b.id) : null;
+      const canAffordBuild = !b.unlocked && nextInfo
+        && (!nextInfo.reqMineLvl || (save.mineLevel || 1) >= nextInfo.reqMineLvl)
+        && (nextInfo.currency === 'gold' ? (save.gold || 0) >= nextInfo.cost : (save.ingots || 0) >= nextInfo.cost);
+      const dimClass = !b.unlocked && !canAffordBuild ? 'opacity-85 hover:scale-105 active:scale-95' : 'hover:scale-105 active:scale-95';
       const glowClass = b.id === 'mine'
         ? 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.9)]'
-        : (b.highlight ? 'drop-shadow-[0_0_10px_rgba(251,191,36,0.45)]' : 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.8)]');
+        : ((b.highlight || canAffordBuild) ? 'drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]' : 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.8)]');
 
-      // Парящий маркер над дахом — тільки для центральних/нижніх будівель із живими подіями
+      // Парящий маркер над дахом — живі події або доступна побудова!
       let bubbleText = '';
       let bubbleTone = 'bg-amber-400 text-stone-950 border-amber-100';
-      if (b.id === 'merchant' && b.unlocked && save.artifacts.length > 0) {
+      if (canAffordBuild) {
+        bubbleText = nextInfo.currency === 'gold'
+          ? `${window.UI_ICONS.coin}<span>${nextInfo.cost}</span>`
+          : `${window.UI_ICONS.ingot}<span>${nextInfo.cost}</span>`;
+        bubbleTone = 'bg-gradient-to-b from-emerald-300 to-emerald-500 text-stone-950 border-emerald-100';
+      } else if (b.id === 'merchant' && b.unlocked && save.artifacts.length > 0) {
         bubbleText = `${window.UI_ICONS.relic}<span>+${save.artifacts.length}</span>`;
         bubbleTone = 'bg-gradient-to-b from-cyan-300 to-sky-500 text-stone-950 border-cyan-100';
       } else if (b.id === 'hangar' && b.highlight) {
@@ -1068,13 +1102,14 @@ window.AppUI = {
         </div>
       ` : '';
 
-      let labelHTML = `${!b.unlocked ? window.UI_ICONS.lock : ''}${b.title}`;
-      if (b.id === 'mine') {
+      let labelHTML = b.title;
+      if (!b.unlocked && nextInfo) {
+        const priceTag = nextInfo.currency === 'gold'
+          ? `${nextInfo.cost}G`
+          : `${window.UI_ICONS.ingot}${nextInfo.cost}`;
+        labelHTML = `${window.UI_ICONS.lock}${b.title} · ${priceTag}`;
+      } else if (b.id === 'mine') {
         labelHTML = `${b.title} · LV.${mineParams.level}`;
-      } else if (b.id === 'radar' && b.unlocked && (save.radarLvl || 0) > 0) {
-        labelHTML = `${b.title} · LV.${save.radarLvl}`;
-      } else if (b.id === 'automine' && b.unlocked) {
-        labelHTML = amStatus.unlocked ? `${b.title} · LV.${amStatus.lvl}` : `${window.UI_ICONS.lock}${b.title} · LV.${amStatus.unlockLevel}`;
       } else if (b.id === 'smelter' && b.unlocked) {
         const sm = window.getSmelterStatus(save);
         if (sm.readyCount > 0) {
@@ -1082,7 +1117,11 @@ window.AppUI = {
         } else if (sm.activeCount > 0) {
           const soonest = Math.min(...sm.jobs.filter(j => !j.ready).map(j => j.remainingMs));
           labelHTML = `${b.title} · ${window.UI_ICONS.flame} ${window.formatTimeMMSS(soonest / 1000)}`;
+        } else {
+          labelHTML = `${b.title} · LV.${bLvl('smelter')}`;
         }
+      } else if (b.unlocked && (window.BUILDING_ECONOMY[b.id] && window.BUILDING_ECONOMY[b.id].maxLvl > 1)) {
+        labelHTML = `${b.title} · LV.${bLvl(b.id)}`;
       }
 
       const labelTopOffset = b.id === 'mine' ? 8.3 : 7.1;
@@ -1091,9 +1130,9 @@ window.AppUI = {
         <button
           type="button"
           data-building-id="${b.id}"
-          data-clickable="${clickable ? '1' : '0'}"
+          data-clickable="1"
           style="left:${b.x}%; top:${b.y}%; width:${b.w}%; z-index:${Math.round(b.y)}; transform:translate(-50%,-62%);"
-          class="town-building-btn absolute flex flex-col items-center group transition-transform duration-150 select-none ${clickable ? 'cursor-pointer' : 'cursor-default'} ${dimClass}">
+          class="town-building-btn absolute flex flex-col items-center group transition-transform duration-150 select-none cursor-pointer ${dimClass}">
           ${bubbleHTML}
           <img
             src="${b.sprite}"
@@ -1332,31 +1371,91 @@ window.AppUI = {
     const save = window.AppState.save;
     if (!modal) return '';
 
+    if (modal === 'build') {
+      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const bId = window.AppState.buildTarget || 'merchant';
+      const info = window.getBuildingNextCost(save, bId);
+      const bSprite = window.ASSET_PATHS.buildings[bId] || window.ASSET_PATHS.buildings.ruins;
+      const needMine = info && info.reqMineLvl && (save.mineLevel || 1) < info.reqMineLvl;
+      const hasRes = info && !needMine && (info.currency === 'gold' ? (save.gold || 0) >= info.cost : (save.ingots || 0) >= info.cost);
+      const btnText = !info
+        ? t('build.maxed')
+        : (info.currency === 'gold'
+          ? t('build.btn_gold', { cost: info.cost })
+          : t('build.btn_ingots', { cost: info.cost }));
+
+      return `
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
+          <div class="ui-modal-frame-tall w-full max-w-md space-y-3 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-[10px] font-black uppercase tracking-widest text-stone-400">${t('build.title')}</div>
+                <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${t(`building.${bId}.name`)}</h2>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="inline-flex items-center gap-1 px-2 py-1 rounded bg-stone-950/90 border border-amber-500/50 text-[11px] font-mono font-black text-amber-300">${window.UI_ICONS.coin}${save.gold}</span>
+                <span class="inline-flex items-center gap-1 px-2 py-1 rounded bg-stone-950/90 border border-orange-500/50 text-[11px] font-mono font-black text-orange-300">${window.UI_ICONS.ingot}${save.ingots || 0}</span>
+              </div>
+            </div>
+
+            <div class="p-3 rounded-lg bg-stone-950/80 border border-stone-700/80 flex flex-col items-center gap-2 text-center">
+              <img src="${bSprite}" alt="" class="w-28 h-28 object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.9)]" />
+              <p class="text-xs text-stone-200 leading-relaxed">${t(`build.desc.${bId}`)}</p>
+              ${needMine ? `
+                <div class="w-full px-3 py-1.5 rounded bg-amber-950/70 border border-amber-500/50 text-[11px] font-bold text-amber-200">
+                  ${t('build.need_mine', { req: info.reqMineLvl, cur: save.mineLevel || 1 })}
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onclick="AppUI.confirmBuildOrUpgrade('${bId}')"
+                class="flex-1 py-2.5 px-3 rounded-lg font-black text-xs uppercase tracking-wider ${hasRes ? 'bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/70 text-stone-950 hover:brightness-110 cursor-pointer' : 'bg-stone-900/90 border border-stone-700 text-stone-500 cursor-not-allowed'}">
+                ${btnText}
+              </button>
+              <button
+                type="button"
+                onclick="AppUI.closeModal()"
+                class="py-2.5 px-4 rounded-lg bg-stone-900/90 border border-stone-500/70 text-stone-200 font-extrabold text-xs uppercase tracking-wider hover:border-amber-400 cursor-pointer">
+                ${t('common.close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     if (modal === 'merchant') {
       const mFrame = window.ASSET_PATHS.ui.modalFrame;
       const cCommon = window.ASSET_PATHS.ui.cardCommon;
       const cRare = window.ASSET_PATHS.ui.cardRare;
       const activeTab = window.AppState.merchantTab || (save.artifacts.length > 0 ? 'sell' : 'supply');
       const armed = Array.isArray(save.activeConsumables) ? save.activeConsumables : [];
+      const mods = window.getMerchantModifiers(save);
+      const nextUpg = window.getBuildingNextCost(save, 'merchant');
+      const canUpgB = nextUpg && (save.ingots || 0) >= nextUpg.cost;
       let totalVal = 0;
 
       const itemsHTML = save.artifacts.map((artId, idx) => {
         const def = window.ARTIFACTS_CATALOG.find(a => a.id === artId) || window.ARTIFACTS_CATALOG[0];
-        totalVal += def.value;
+        const sellVal = Math.round(def.value * mods.sellMult);
+        totalVal += sellVal;
         return `
           <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${cCommon}');">
             <div class="flex items-center gap-2 min-w-0">
               <div class="w-7 h-7 rounded bg-stone-950/90 border border-amber-500/40 flex items-center justify-center text-base shrink-0">${def.icon}</div>
               <div class="min-w-0">
                 <div class="text-xs font-extrabold text-amber-100 truncate">${t(`artifact.${def.id}`)}</div>
-                <div class="text-[11px] font-mono font-bold text-amber-300">+${def.value} G</div>
+                <div class="text-[11px] font-mono font-bold text-amber-300">+${sellVal} G</div>
               </div>
             </div>
             <button
               type="button"
               onclick="AppUI.sellArtifactAt(${idx})"
               class="px-2.5 py-1.5 rounded bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/70 text-stone-950 font-black text-[11px] hover:brightness-110 cursor-pointer shrink-0">
-              ${t('merchant.sell_one', { val: def.value })}
+              ${t('merchant.sell_one', { val: sellVal })}
             </button>
           </div>
         `;
@@ -1364,7 +1463,8 @@ window.AppUI = {
 
       const suppliesHTML = (window.MERCHANT_CONSUMABLES || []).map(c => {
         const isArmed = armed.includes(c.id);
-        const canBuy = !isArmed && save.gold >= c.cost;
+        const finalCost = Math.round(c.cost * mods.supplyMult);
+        const canBuy = !isArmed && save.gold >= finalCost;
         return `
           <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${isArmed ? cRare : cCommon}');">
             <div class="flex items-center gap-2 min-w-0">
@@ -1380,7 +1480,7 @@ window.AppUI = {
                   type="button"
                   onclick="AppUI.buyConsumable('${c.id}')"
                   class="px-2.5 py-1.5 rounded font-black text-[11px] shrink-0 ${canBuy ? 'bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/70 text-stone-950 hover:brightness-110 cursor-pointer' : 'bg-stone-900/90 border border-stone-700 text-stone-500 cursor-not-allowed'}">
-                  ${t('merchant.buy', { cost: c.cost })}
+                  ${t('merchant.buy', { cost: finalCost })}
                 </button>`
             }
           </div>
@@ -1392,7 +1492,7 @@ window.AppUI = {
           <div class="ui-modal-frame-tall w-full max-w-md space-y-2.5 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
             <div class="flex items-start justify-between gap-2">
               <div>
-                <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${t('merchant.title')}</h2>
+                <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${t('merchant.title')} · LV.${mods.lvl}</h2>
                 <p class="text-[11px] text-stone-300/90">${activeTab === 'supply' ? t('merchant.supply_sub') : t('merchant.subtitle')}</p>
               </div>
               <span class="px-2.5 py-1 rounded bg-stone-950/90 border border-amber-500/50 text-xs font-mono font-black text-amber-300 shrink-0">
@@ -1416,6 +1516,12 @@ window.AppUI = {
                   : itemsHTML)
                 : suppliesHTML}
             </div>
+
+            ${nextUpg ? `
+              <button type="button" onclick="AppUI.confirmBuildOrUpgrade('merchant')" class="w-full py-1.5 px-3 rounded-lg border text-[11px] font-black uppercase tracking-wider ${canUpgB ? 'bg-orange-500/25 border-orange-400 text-orange-200 hover:brightness-110 cursor-pointer' : 'bg-stone-950/70 border-stone-700 text-stone-500 cursor-not-allowed'}">
+                ${t('build.upg_btn', { lvl: nextUpg.nextLvl, cost: nextUpg.cost })}
+              </button>
+            ` : ''}
 
             <div class="flex items-center gap-2 pt-1">
               ${activeTab === 'sell' && save.artifacts.length > 1 ? `
@@ -1442,8 +1548,8 @@ window.AppUI = {
       const mFrame = window.ASSET_PATHS.ui.modalFrame;
       const cCommon = window.ASSET_PATHS.ui.cardCommon;
       const cRare = window.ASSET_PATHS.ui.cardRare;
-      const rLvl = save.radarLvl || 0;
-      const nextUpg = (window.RADAR_UPGRADES || []).find(u => u.lvl === rLvl + 1);
+      const rLvl = window.getBuildingLevel(save, 'radar');
+      const nextUpg = window.getBuildingNextCost(save, 'radar');
       const mp = window.getMineParams(save);
       const strataIds = mp.strata || [1, 2, 3];
       const strataNames = strataIds.slice(0, 4).map(id => {
@@ -1465,7 +1571,7 @@ window.AppUI = {
         `;
       }).join('');
 
-      const canBuy = nextUpg && save.gold >= nextUpg.cost;
+      const canBuy = nextUpg && (save.ingots || 0) >= nextUpg.cost;
       return `
         <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
           <div class="ui-modal-frame-tall w-full max-w-md space-y-2.5 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
@@ -1474,8 +1580,8 @@ window.AppUI = {
                 <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-cyan-300 drop-shadow">${t('radar.title')} · LV.${rLvl}</h2>
                 <p class="text-[11px] text-stone-300/90">${t('radar.subtitle')}</p>
               </div>
-              <span class="px-2.5 py-1 rounded bg-stone-950/90 border border-amber-500/50 text-xs font-mono font-black text-amber-300 shrink-0">
-                ${save.gold} G
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-stone-950/90 border border-orange-500/50 text-xs font-mono font-black text-orange-300 shrink-0">
+                ${window.UI_ICONS.ingot}${save.ingots || 0}
               </span>
             </div>
 
@@ -1496,7 +1602,7 @@ window.AppUI = {
                   type="button"
                   onclick="AppUI.upgradeRadar()"
                   class="flex-1 py-2.5 px-3 rounded-lg font-black text-xs uppercase tracking-wider ${canBuy ? 'bg-gradient-to-b from-cyan-400 to-sky-600 border border-cyan-200/70 text-stone-950 hover:brightness-110 cursor-pointer' : 'bg-stone-900/90 border border-stone-700 text-stone-500 cursor-not-allowed'}">
-                  ${t('radar.upgrade_btn', { lvl: nextUpg.lvl, cost: nextUpg.cost })}
+                  ${t('build.upg_btn', { lvl: nextUpg.nextLvl, cost: nextUpg.cost })}
                 </button>
               ` : `<div class="flex-1 py-2 text-center text-[11px] font-black text-cyan-300 uppercase">${t('radar.maxed')}</div>`}
               <button
@@ -1514,7 +1620,7 @@ window.AppUI = {
     if (modal === 'automine') {
       const mFrame = window.ASSET_PATHS.ui.modalFrame;
       const am = window.getAutoMineStatus(save);
-      const canUpgrade = am.unlocked && am.nextCost && save.gold >= am.nextCost;
+      const canUpgrade = am.unlocked && am.nextCost && (save.ingots || 0) >= am.nextCost;
 
       return `
         <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
@@ -1638,11 +1744,16 @@ window.AppUI = {
         `;
       }).join('');
 
+      const wsLvl = window.getBuildingLevel(save, 'workshop') || 1;
+      const wsCap = window.getWorkshopStatCap(save);
+      const wsNext = window.getBuildingNextCost(save, 'workshop');
+      const canWsUpg = wsNext && (save.ingots || 0) >= wsNext.cost;
+
       return `
         <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
           <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[94vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
             <div class="flex items-center justify-between gap-2">
-              <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 drop-shadow truncate">${t('workshop.title')}</h2>
+              <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 drop-shadow truncate">${t('workshop.title')} · LV.${wsLvl}</h2>
               <span class="px-2 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-xs font-mono font-black text-amber-300 shrink-0">
                 ${save.gold} G
               </span>
@@ -1664,7 +1775,7 @@ window.AppUI = {
                       </button>
                     ` : ''}
                   </div>
-                  <div class="text-[11px] font-mono text-stone-300">${t('workshop.total_level', { tier: skin.tier, lvl: totalLvl })}</div>
+                  <div class="text-[11px] font-mono text-stone-300">${t('workshop.total_level', { tier: skin.tier, lvl: totalLvl })}${wsCap < 999 ? ` · MAX ${wsCap}` : ''}</div>
                 </div>
               </div>
 
@@ -1679,6 +1790,15 @@ window.AppUI = {
             <div class="space-y-1.5 overflow-y-auto flex-1 pr-0.5">
               ${upgHTML}
             </div>
+
+            ${wsNext ? `
+              <button
+                type="button"
+                onclick="AppUI.confirmBuildOrUpgrade('workshop')"
+                class="w-full py-1.5 px-3 rounded-lg border text-[11px] font-black uppercase tracking-wider ${canWsUpg ? 'bg-orange-500/25 border-orange-400 text-orange-200 hover:brightness-110 cursor-pointer' : 'bg-stone-950/70 border-stone-700 text-stone-500 cursor-not-allowed'}">
+                ${t('build.upg_btn', { lvl: wsNext.nextLvl, cost: wsNext.cost })}
+              </button>
+            ` : ''}
 
             <button
               type="button"
@@ -1753,17 +1873,20 @@ window.AppUI = {
         `;
       }).join('');
 
+      const smNext = window.getBuildingNextCost(save, 'smelter');
+      const canSmUpg = smNext && (save.ingots || 0) >= smNext.cost;
+
       return `
         <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
           <div class="ui-modal-frame-tall w-full max-w-md space-y-2.5 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-orange-300 drop-shadow truncate">${t('smelter.title')}</h2>
-                <p class="text-[11px] text-stone-300/90 leading-snug break-words">${t('smelter.subtitle', { cost: cfg.goldCost })}</p>
+                <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-orange-300 drop-shadow truncate">${t('smelter.title')} · LV.${sm.lvl || 1}</h2>
+                <p class="text-[11px] text-stone-300/90 leading-snug break-words">${t('smelter.subtitle', { cost: cfg.goldCost })} (${sm.durationMin || 5}m)</p>
               </div>
               <div class="flex flex-col items-end gap-1 shrink-0 text-[11px] font-mono font-black">
                 <span class="px-2 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-amber-300">${save.gold} G</span>
-                <span class="px-2 py-0.5 rounded bg-stone-950/90 border border-orange-500/60 text-orange-300">🔶 ${save.ingots || 0}</span>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-stone-950/90 border border-orange-500/60 text-orange-300">${window.UI_ICONS.ingot}${save.ingots || 0}</span>
               </div>
             </div>
 
@@ -1774,6 +1897,15 @@ window.AppUI = {
             <div class="space-y-1.5 overflow-y-auto flex-1 pr-0.5">
               ${slotsHTML}
             </div>
+
+            ${smNext ? `
+              <button
+                type="button"
+                onclick="AppUI.confirmBuildOrUpgrade('smelter')"
+                class="w-full py-1.5 px-3 rounded-lg border text-[11px] font-black uppercase tracking-wider ${canSmUpg ? 'bg-orange-500/25 border-orange-400 text-orange-200 hover:brightness-110 cursor-pointer' : 'bg-stone-950/70 border-stone-700 text-stone-500 cursor-not-allowed'}">
+                ${t('build.upg_btn', { lvl: smNext.nextLvl, cost: smNext.cost })}
+              </button>
+            ` : ''}
 
             <div class="flex items-center gap-2 pt-1">
               ${sm.readyCount > 0 ? `

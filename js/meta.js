@@ -142,22 +142,151 @@ window.AUTOMINE_CONFIG = {
   costMult: 1.75
 };
 
+// Економіка будівництва та прокачки будівель бази (золото для старту -> злитки для апгрейдів і міду/ендгейму)
+window.BUILDING_ECONOMY = {
+  merchant: {
+    maxLvl: 3,
+    build: { currency: 'gold', cost: 100 },
+    upgrades: [
+      { lvl: 2, currency: 'ingots', cost: 2 },
+      { lvl: 3, currency: 'ingots', cost: 5 }
+    ]
+  },
+  workshop: {
+    maxLvl: 5,
+    build: { currency: 'gold', cost: 200 },
+    upgrades: [
+      { lvl: 2, currency: 'ingots', cost: 2 },
+      { lvl: 3, currency: 'ingots', cost: 4 },
+      { lvl: 4, currency: 'ingots', cost: 7 },
+      { lvl: 5, currency: 'ingots', cost: 10 }
+    ]
+  },
+  smelter: {
+    maxLvl: 3,
+    build: { currency: 'gold', cost: 350 },
+    upgrades: [
+      { lvl: 2, currency: 'ingots', cost: 3 },
+      { lvl: 3, currency: 'ingots', cost: 6 }
+    ]
+  },
+  radar: {
+    maxLvl: 3,
+    build: { currency: 'ingots', cost: 2 },
+    upgrades: [
+      { lvl: 2, currency: 'ingots', cost: 4 },
+      { lvl: 3, currency: 'ingots', cost: 6 }
+    ]
+  },
+  lab: {
+    maxLvl: 1,
+    build: { currency: 'ingots', cost: 4 },
+    upgrades: []
+  },
+  hangar: {
+    maxLvl: 1,
+    build: { currency: 'ingots', cost: 6 },
+    upgrades: []
+  },
+  automine: {
+    maxLvl: 5,
+    reqMineLvl: 15,
+    build: { currency: 'ingots', cost: 10 },
+    upgrades: [
+      { lvl: 2, currency: 'ingots', cost: 4 },
+      { lvl: 3, currency: 'ingots', cost: 7 },
+      { lvl: 4, currency: 'ingots', cost: 10 },
+      { lvl: 5, currency: 'ingots', cost: 15 }
+    ]
+  }
+};
+
+window.getBuildingLevel = function getBuildingLevel(save, id) {
+  if (id === 'mine') return 1;
+  if (!save || !save.buildings) return 0;
+  return Math.max(0, Math.floor(save.buildings[id] || 0));
+};
+
+window.getBuildingNextCost = function getBuildingNextCost(save, id) {
+  const econ = window.BUILDING_ECONOMY[id];
+  if (!econ) return null;
+  const cur = window.getBuildingLevel(save, id);
+  if (cur === 0) {
+    return { nextLvl: 1, currency: econ.build.currency, cost: econ.build.cost, reqMineLvl: econ.reqMineLvl || 1 };
+  }
+  const upg = econ.upgrades.find(u => u.lvl === cur + 1);
+  if (!upg) return null;
+  return { nextLvl: upg.lvl, currency: upg.currency, cost: upg.cost, reqMineLvl: 1 };
+};
+
+window.buildOrUpgradeBuilding = function buildOrUpgradeBuilding(save, id, nowMs = Date.now()) {
+  const info = window.getBuildingNextCost(save, id);
+  if (!info) return { ok: false, reason: 'max' };
+  if (info.reqMineLvl && (save.mineLevel || 1) < info.reqMineLvl) {
+    return { ok: false, reason: 'mine_lvl', req: info.reqMineLvl };
+  }
+  if (info.currency === 'gold') {
+    if ((save.gold || 0) < info.cost) return { ok: false, reason: 'gold' };
+    save.gold -= info.cost;
+  } else {
+    if ((save.ingots || 0) < info.cost) return { ok: false, reason: 'ingots' };
+    save.ingots -= info.cost;
+  }
+  if (!save.buildings) save.buildings = {};
+  save.buildings[id] = info.nextLvl;
+  if (id === 'radar') save.radarLvl = info.nextLvl;
+  if (id === 'automine') {
+    if (!save.automine) save.automine = { lvl: 1, lastClaimAt: nowMs };
+    save.automine.lvl = info.nextLvl;
+    if (!save.automine.lastClaimAt) save.automine.lastClaimAt = nowMs;
+  }
+  window.writeSave(save);
+  return { ok: true, newLvl: info.nextLvl };
+};
+
+window.getSmelterConfigForSave = function getSmelterConfigForSave(save) {
+  const lvl = Math.max(1, Math.min(3, window.getBuildingLevel(save, 'smelter') || 1));
+  const mins = lvl === 1 ? 5 : (lvl === 2 ? 4 : 3);
+  return {
+    goldCost: window.SMELTER_CONFIG.goldCost,
+    maxSlots: lvl,
+    durationMs: mins * 60 * 1000,
+    durationMin: mins,
+    lvl
+  };
+};
+
+window.getWorkshopStatCap = function getWorkshopStatCap(save) {
+  const lvl = Math.max(1, Math.min(5, window.getBuildingLevel(save, 'workshop') || 1));
+  return [5, 10, 15, 20, 999][lvl - 1];
+};
+
+window.getMerchantModifiers = function getMerchantModifiers(save) {
+  const lvl = Math.max(1, Math.min(3, window.getBuildingLevel(save, 'merchant') || 1));
+  return {
+    lvl,
+    sellMult: [1.0, 1.25, 1.50][lvl - 1],
+    supplyMult: [1.0, 0.85, 0.70][lvl - 1]
+  };
+};
+
 window.getAutoMineStatus = function getAutoMineStatus(save, nowMs = Date.now()) {
   const cfg = window.AUTOMINE_CONFIG;
   const mineLvl = Math.max(1, (save && save.mineLevel) || 1);
-  const unlocked = mineLvl >= cfg.unlockLevel;
+  const builtLvl = window.getBuildingLevel(save, 'automine');
+  const unlocked = builtLvl >= 1 && mineLvl >= cfg.unlockLevel;
   const am = (save && save.automine) || { lvl: 1, lastClaimAt: 0 };
-  const lvl = Math.max(1, Math.min(cfg.maxLvl, am.lvl || 1));
-  // Швидкість росте від рівня Автошахти та глибини відкритої шахти
+  const lvl = Math.max(1, Math.min(cfg.maxLvl, builtLvl || am.lvl || 1));
   const depthFactor = 1 + Math.max(0, mineLvl - cfg.unlockLevel) * 0.12;
   const ratePerHour = Math.round((75 + (lvl - 1) * 55) * depthFactor);
   const maxStorage = ratePerHour * cfg.maxHours;
   const lastAt = am.lastClaimAt > 0 ? am.lastClaimAt : nowMs;
   const elapsedHours = unlocked ? Math.min(cfg.maxHours, Math.max(0, (nowMs - lastAt) / 3600000)) : 0;
   const storedGold = unlocked ? Math.min(maxStorage, Math.floor(elapsedHours * ratePerHour)) : 0;
-  const nextCost = lvl < cfg.maxLvl ? Math.round(cfg.baseUpgradeCost * Math.pow(cfg.costMult, lvl - 1)) : null;
+  const nextInfo = window.getBuildingNextCost(save, 'automine');
   return {
     unlocked,
+    builtLvl,
     unlockLevel: cfg.unlockLevel,
     mineLvl,
     lvl,
@@ -166,7 +295,7 @@ window.getAutoMineStatus = function getAutoMineStatus(save, nowMs = Date.now()) 
     storedGold,
     maxStorage,
     pct: maxStorage > 0 ? Math.min(1, storedGold / maxStorage) : 0,
-    nextCost
+    nextCost: nextInfo && builtLvl >= 1 ? nextInfo.cost : null
   };
 };
 
@@ -174,7 +303,7 @@ window.claimAutoMine = function claimAutoMine(save, nowMs = Date.now()) {
   const st = window.getAutoMineStatus(save, nowMs);
   if (!st.unlocked || st.storedGold <= 0) return 0;
   save.gold = (save.gold || 0) + st.storedGold;
-  if (!save.automine) save.automine = { lvl: 1, lastClaimAt: nowMs };
+  if (!save.automine) save.automine = { lvl: st.lvl, lastClaimAt: nowMs };
   save.automine.lastClaimAt = nowMs;
   window.writeSave(save);
   return st.storedGold;
@@ -183,12 +312,9 @@ window.claimAutoMine = function claimAutoMine(save, nowMs = Date.now()) {
 window.upgradeAutoMine = function upgradeAutoMine(save, nowMs = Date.now()) {
   const st = window.getAutoMineStatus(save, nowMs);
   if (!st.unlocked || !st.nextCost) return { ok: false, reason: 'max' };
-  if ((save.gold || 0) < st.nextCost) return { ok: false, reason: 'gold' };
-  // Забираємо накопичене перед апгрейдом, щоб нічого не згоріло
   if (st.storedGold > 0) save.gold += st.storedGold;
-  save.gold -= st.nextCost;
-  if (!save.automine) save.automine = { lvl: 1, lastClaimAt: nowMs };
-  save.automine.lvl = Math.min(window.AUTOMINE_CONFIG.maxLvl, (save.automine.lvl || 1) + 1);
+  const res = window.buildOrUpgradeBuilding(save, 'automine', nowMs);
+  if (!res.ok) return res;
   save.automine.lastClaimAt = nowMs;
   window.writeSave(save);
   return { ok: true, claimed: st.storedGold };
@@ -206,6 +332,15 @@ window.createDefaultSave = function createDefaultSave() {
     soundOn: true,
     gold: 0,
     ingots: 0,
+    buildings: {
+      merchant: 0,
+      workshop: 0,
+      smelter: 0,
+      radar: 0,
+      lab: 0,
+      hangar: 0,
+      automine: 0
+    },
     smelter: { jobs: [] },
     lab: { reroll: 0, ban: 0, luck: 0, bannedPerks: [] },
     activeConsumables: [],
@@ -233,6 +368,18 @@ window.loadSave = function loadSave() {
     const rawLab = parsed.lab && typeof parsed.lab === 'object' ? parsed.lab : {};
     const rawAm = parsed.automine && typeof parsed.automine === 'object' ? parsed.automine : {};
     const mineLevel = Math.max(1, parsed.mineLevel || 1);
+    const upgs = { ...def.upgrades, ...(parsed.upgrades || {}) };
+    const hasAnyUpg = (upgs.drillDmg || 0) + (upgs.speed || 0) + (upgs.drillSize || 0) + (upgs.turretDmg || 0) > 0;
+    const rawB = parsed.buildings && typeof parsed.buildings === 'object' ? parsed.buildings : null;
+    const buildings = rawB ? { ...def.buildings, ...rawB } : {
+      merchant: 0,
+      workshop: hasAnyUpg ? 1 : 0,
+      smelter: (rawJobs.length > 0 || (parsed.ingots || 0) > 0) ? 1 : 0,
+      radar: Math.max(0, Math.min(3, Math.floor(parsed.radarLvl || 0))),
+      lab: ((rawLab.reroll || 0) + (rawLab.ban || 0) + (rawLab.luck || 0)) > 0 ? 1 : 0,
+      hangar: (Array.isArray(parsed.unlockedRigs) && parsed.unlockedRigs.length > 1) ? 1 : 0,
+      automine: 0
+    };
     return {
       ...def,
       ...parsed,
@@ -240,6 +387,7 @@ window.loadSave = function loadSave() {
       selectedRig: parsed.selectedRig || 'standard',
       unlockedRigs: Array.isArray(parsed.unlockedRigs) && parsed.unlockedRigs.length ? parsed.unlockedRigs : ['standard'],
       ingots: Math.max(0, Math.floor(parsed.ingots || 0)),
+      buildings,
       smelter: { jobs: rawJobs.filter(j => j && typeof j.startedAt === 'number') },
       lab: {
         reroll: Math.max(0, Math.min(4, Math.floor(rawLab.reroll || 0))),
@@ -248,15 +396,15 @@ window.loadSave = function loadSave() {
         bannedPerks: Array.isArray(rawLab.bannedPerks) ? rawLab.bannedPerks : []
       },
       activeConsumables: Array.isArray(parsed.activeConsumables) ? parsed.activeConsumables : [],
-      radarLvl: Math.max(0, Math.min(3, Math.floor(parsed.radarLvl || 0))),
+      radarLvl: buildings.radar || 0,
       automine: {
-        lvl: Math.max(1, Math.min(5, Math.floor(rawAm.lvl || 1))),
+        lvl: Math.max(1, Math.min(5, Math.floor(buildings.automine || rawAm.lvl || 1))),
         lastClaimAt: typeof rawAm.lastClaimAt === 'number' && rawAm.lastClaimAt > 0
           ? rawAm.lastClaimAt
-          : (mineLevel >= window.AUTOMINE_CONFIG.unlockLevel ? Date.now() : 0)
+          : (buildings.automine >= 1 ? Date.now() : 0)
       },
       kills: parsed.kills && typeof parsed.kills === 'object' ? parsed.kills : {},
-      upgrades: { ...def.upgrades, ...(parsed.upgrades || {}) },
+      upgrades: upgs,
       artifacts: Array.isArray(parsed.artifacts) ? parsed.artifacts : []
     };
   } catch (e) {
@@ -265,7 +413,7 @@ window.loadSave = function loadSave() {
 };
 
 window.getSmelterStatus = function getSmelterStatus(save, nowMs = Date.now()) {
-  const cfg = window.SMELTER_CONFIG;
+  const cfg = window.getSmelterConfigForSave(save);
   const rawJobs = (save && save.smelter && Array.isArray(save.smelter.jobs)) ? save.smelter.jobs : [];
   const jobs = rawJobs.map((j, idx) => {
     const dur = j.durationMs || cfg.durationMs;
@@ -277,11 +425,11 @@ window.getSmelterStatus = function getSmelterStatus(save, nowMs = Date.now()) {
   const readyCount = jobs.filter(j => j.ready).length;
   const activeCount = jobs.length - readyCount;
   const freeSlots = Math.max(0, cfg.maxSlots - jobs.length);
-  return { jobs, readyCount, activeCount, freeSlots, maxSlots: cfg.maxSlots };
+  return { jobs, readyCount, activeCount, freeSlots, maxSlots: cfg.maxSlots, durationMin: cfg.durationMin, lvl: cfg.lvl };
 };
 
 window.startSmeltJob = function startSmeltJob(save, nowMs = Date.now()) {
-  const cfg = window.SMELTER_CONFIG;
+  const cfg = window.getSmelterConfigForSave(save);
   if (!save.smelter || !Array.isArray(save.smelter.jobs)) save.smelter = { jobs: [] };
   if (save.smelter.jobs.length >= cfg.maxSlots) return { ok: false, reason: 'full' };
   if ((save.gold || 0) < cfg.goldCost) return { ok: false, reason: 'gold' };

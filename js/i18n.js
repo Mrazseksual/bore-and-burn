@@ -374,8 +374,26 @@ window.LOCALES = {
     'automine.claim': 'Зібрати +{val} G',
     'automine.claim_empty': 'Бур копає... (0 G)',
     'automine.claimed_toast': 'Автошахта: зібрано +{val} G!',
-    'automine.upgrade': 'Апгрейд бура LV.{lvl} ({cost} G)',
-    'automine.maxed': 'Автошахта на максимумі (LV.5)'
+    'automine.upgrade': 'Апгрейд бура LV.{lvl} ({cost} зл.)',
+    'automine.maxed': 'Автошахта на максимумі (LV.5)',
+
+    // Будівництво та прокачка будівель бази
+    'build.title': 'Відновити будівлю',
+    'build.btn_gold': 'Побудувати за {cost} G',
+    'build.btn_ingots': 'Побудувати за {cost} зл.',
+    'build.need_mine': 'Потрібен рівень шахти LV.{req} (зараз LV.{cur})',
+    'build.built_toast': 'Побудовано: {name}!',
+    'build.upgraded_toast': '{name} покращено до LV.{lvl}!',
+    'build.upg_btn': 'Апгрейд будівлі LV.{lvl} ({cost} зл.)',
+    'build.maxed': 'Макс. рівень будівлі',
+    'build.cap_hint': 'Ліміт прокачки: LV.{cap} (покращ Майстерню за злитки!)',
+    'build.desc.merchant': 'Скуповує знайдені артефакти та продає передбойові витратники перед спуском.',
+    'build.desc.workshop': 'Постійна прокачка урону бура, швидкості, розміру шнека та гармати.',
+    'build.desc.smelter': 'Переплавляє золото у Слитки сплаву (потрібні для нових будівель, апгрейдів і машин).',
+    'build.desc.radar': 'Показує розвідку наступного спуску та 360°-маяки жил, сундуків, нір і артефактів.',
+    'build.desc.lab': 'Відкриває рероли перків, бани зайвих карток, удачу та Бестіарій жуків.',
+    'build.desc.hangar': 'Відкриває нові класи бурових машин (Двохбурова та Вогнеметник) за слитки.',
+    'build.desc.automine': 'Автономна вишка пасивного видобутку золота в реальному часі (до 8 год сховища).'
   },
 
   en: {
@@ -749,8 +767,26 @@ window.LOCALES = {
     'automine.claim': 'Claim +{val} G',
     'automine.claim_empty': 'Drilling... (0 G)',
     'automine.claimed_toast': 'Auto-Mine: claimed +{val} G!',
-    'automine.upgrade': 'Upgrade Rig LV.{lvl} ({cost} G)',
-    'automine.maxed': 'Auto-Mine Maxed (LV.5)'
+    'automine.upgrade': 'Upgrade Rig LV.{lvl} ({cost} ing.)',
+    'automine.maxed': 'Auto-Mine Maxed (LV.5)',
+
+    // Building construction & upgrades
+    'build.title': 'Restore Building',
+    'build.btn_gold': 'Build for {cost} G',
+    'build.btn_ingots': 'Build for {cost} ing.',
+    'build.need_mine': 'Requires Mine LV.{req} (currently LV.{cur})',
+    'build.built_toast': 'Built: {name}!',
+    'build.upgraded_toast': '{name} upgraded to LV.{lvl}!',
+    'build.upg_btn': 'Upgrade Building LV.{lvl} ({cost} ing.)',
+    'build.maxed': 'Max Building Level',
+    'build.cap_hint': 'Stat cap: LV.{cap} (upgrade Workshop with ingots!)',
+    'build.desc.merchant': 'Buys recovered artifacts and sells pre-run supplies before each descent.',
+    'build.desc.workshop': 'Permanent upgrades for drill power, speed, drill size, and auto-turret.',
+    'build.desc.smelter': 'Smelts gold into Alloy Ingots required for new buildings, upgrades, and rigs.',
+    'build.desc.radar': 'Shows next descent intel and 360° pointers to veins, chests, burrows, and artifacts.',
+    'build.desc.lab': 'Unlocks perk rerolls, perk bans, rarity luck, and the Bug Bestiary.',
+    'build.desc.hangar': 'Unlocks new drill rig classes (Twin-Drill & Pyro Flamethrower) for ingots.',
+    'build.desc.automine': 'Autonomous rig that passively extracts gold in real time (up to 8h storage).'
   }
 };
 
