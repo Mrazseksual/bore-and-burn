@@ -684,13 +684,15 @@ window.MineGame = {
     const hasPhase = p.perks.phase_dash > 0;
     const phasePwr = hasPhase ? this.getPerkPower('phase_dash') : 0;
     p.boostCd = hasPhase ? Math.max(2.0, 5.0 * (1 - Math.min(0.55, 0.28 + phasePwr * 0.06))) : 5.0;
-    p.boostTimer = hasPhase ? 0.55 : 0.45;
-    p.invuln = Math.max(p.invuln, hasPhase ? 0.5 : 0.35);
+    p.boostTimer = hasPhase ? 0.58 : 0.48;
+    p.invuln = Math.max(p.invuln, hasPhase ? 0.55 : 0.42);
     st.shake = Math.max(st.shake, hasPhase ? 8 : 5);
+    this.ensureAudio();
     this.beep(hasPhase ? 260 : 180, 0.14, 'sawtooth', 0.05, 130);
+    st.rings.push({ x: p.x, y: p.y, r: 10, maxR: hasPhase ? 78 + phasePwr * 10 : 52, color: hasPhase ? '#22d3ee' : '#facc15', life: 0.28, maxLife: 0.28, width: 5 });
+    this.spawnParticles(p.x - Math.cos(p.angle) * 18, p.y - Math.sin(p.angle) * 18, hasPhase ? '#22d3ee' : '#fb923c', 12, 190, 4.2);
     if (hasPhase) {
       const blastR = 78 + phasePwr * 10;
-      st.rings.push({ x: p.x, y: p.y, r: 12, maxR: blastR, color: '#22d3ee', life: 0.3, maxLife: 0.3, width: 6 });
       const r0 = Math.max(1, Math.floor((p.y - blastR * 0.72) / TILE));
       const r1 = Math.min(st.totalRows - 2, Math.floor((p.y + blastR * 0.72) / TILE));
       const c0 = Math.max(1, Math.floor((p.x - blastR * 0.72) / TILE));
@@ -1633,10 +1635,16 @@ window.MineGame = {
     if (p.boostTimer > 0) p.boostTimer = Math.max(0, p.boostTimer - dt);
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
 
-    const boostMult = p.boostTimer > 0 ? 1.75 : 1.0;
-    const curSpeed = hasInput ? p.moveSpeedPx * throttle * boostMult : 0;
+    const isBoosting = p.boostTimer > 0;
+    const curSpeed = isBoosting
+      ? p.moveSpeedPx * 2.35
+      : (hasInput ? p.moveSpeedPx * throttle : 0);
     p.vx = Math.cos(p.angle) * curSpeed;
     p.vy = Math.sin(p.angle) * curSpeed;
+
+    if (isBoosting && Math.random() < 0.7) {
+      this.spawnParticles(p.x - Math.cos(p.angle) * 20, p.y - Math.sin(p.angle) * 20, '#fb923c', 1, 120, 3.6);
+    }
 
     p.x += p.vx * dt;
     p.y += p.vy * dt;
@@ -1648,7 +1656,7 @@ window.MineGame = {
     p.drillingBlock = null;
     let drillingStone = false;
 
-    if (hasInput) {
+    if (hasInput || isBoosting) {
       const reach = bodyRadius + 10 + (p.sizeScale - 1) * 18;
       const probeX = p.x + Math.cos(p.angle) * reach;
       const probeY = p.y + Math.sin(p.angle) * reach;
@@ -1660,12 +1668,12 @@ window.MineGame = {
         if (target && target.type !== B_EMPTY && target.type !== B_WALL) {
           p.drillingBlock = { r: tr, c: tc };
           p.continuousDrillSec = Math.min(4, p.continuousDrillSec + dt);
-          p.spinPhase += dt * 36;
+          p.spinPhase += dt * (isBoosting ? 54 : 36);
 
           const overdriveMult = p.perks.overdrive > 0
             ? 1 + Math.min(1, p.continuousDrillSec / 2.5) * (0.25 * p.perks.overdrive)
             : 1;
-          const dps = p.baseDrillDps * overdriveMult * (p.boostTimer > 0 ? 1.35 : 1) * this.getBerserkMult();
+          const dps = p.baseDrillDps * overdriveMult * (isBoosting ? 2.2 : 1) * this.getBerserkMult();
           target.hp -= dps * dt;
 
           if (target.type === B_STONE && dps < 22) {
@@ -2236,6 +2244,18 @@ window.MineGame = {
         nearestVisible = e;
       }
     }
+    // Авто-наведення також на відкриті портали / нори жуків (щоб не доводилось таранити їх буром!)
+    if (!nearestVisible && st.burrows) {
+      let bestBrwDist = 340;
+      for (const brw of st.burrows) {
+        if (!brw.alive || !brw.breached) continue;
+        const d = Math.hypot(brw.x - p.x, brw.y - p.y);
+        if (d < bestBrwDist && (d < bodyRadius + brw.radius + 26 || this.hasLineOfSight(p.x, p.y, brw.x, brw.y))) {
+          bestBrwDist = d;
+          nearestVisible = brw;
+        }
+      }
+    }
     const targetEnemy = nearestVisible || (bestAnyDist < bodyRadius + 30 ? nearestAny : null);
 
     // Десктоп: башта вільно обертається на курсор — Math.atan2(mouseY - turretY, mouseX - turretX),
@@ -2245,7 +2265,7 @@ window.MineGame = {
     if (mouseAim) {
       const mw = this.screenToWorld(this.mouse.x, this.mouse.y);
       p.turretAngle = window.RIG ? window.RIG.aimAt(this.rigOpts(p), mw.x, mw.y) : Math.atan2(mw.y - p.y, mw.x - p.x);
-      // Вогонь, коли видимий ворог у конусі прицілу (±16°), або жук упритул до корпусу
+      // Вогонь, коли видимий ворог або портал у конусі прицілу (±16°), або жук упритул до корпусу
       for (const e of st.enemies) {
         const d = Math.hypot(e.x - p.x, e.y - p.y);
         if (d < bodyRadius + e.r + 18) { fireAngle = Math.atan2(e.y - p.y, e.x - p.x); break; }
@@ -2254,6 +2274,20 @@ window.MineGame = {
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         if (Math.abs(diff) < 0.28 && this.hasLineOfSight(p.x, p.y, e.x, e.y)) fireAngle = p.turretAngle;
+      }
+      if (fireAngle === null && st.burrows) {
+        for (const brw of st.burrows) {
+          if (!brw.alive || !brw.breached) continue;
+          const d = Math.hypot(brw.x - p.x, brw.y - p.y);
+          if (d > 340) continue;
+          let diff = Math.atan2(brw.y - p.y, brw.x - p.x) - p.turretAngle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          if (Math.abs(diff) < 0.30 && this.hasLineOfSight(p.x, p.y, brw.x, brw.y)) {
+            fireAngle = p.turretAngle;
+            break;
+          }
+        }
       }
       if (fireAngle !== null) p.turretAngle = fireAngle;
     } else if (targetEnemy) {
@@ -2281,6 +2315,26 @@ window.MineGame = {
               cryo: p.perks.cryo > 0
             });
             hitAny = true;
+          }
+        }
+        if (st.burrows) {
+          for (const brw of st.burrows) {
+            if (!brw.alive || !brw.breached) continue;
+            if (Math.hypot(brw.x - p.x, brw.y - p.y) <= range + brw.radius) {
+              brw.hp -= p.baseTurretDmg * 0.65 * (p.fireBonus || 1);
+              brw.flash = 0.12;
+              this.spawnParticles(brw.x, brw.y, '#fb923c', 3, 90, 2.8);
+              if (brw.hp <= 0) {
+                brw.alive = false;
+                const reward = Math.round(15 + brw.depthFactor * 25);
+                st.runGold += reward;
+                this.gainRunXp(8);
+                this.spawnParticles(brw.x, brw.y, '#a855f7', 20, 180, 5);
+                this.addFloater(brw.x, brw.y - 12, window.I18N.t('float.burrow_destroyed', { val: reward }), '#e879f9', 14);
+                this.beep(140, 0.18, 'sawtooth', 0.06, -80);
+              }
+              hitAny = true;
+            }
           }
         }
         if (hitAny) {

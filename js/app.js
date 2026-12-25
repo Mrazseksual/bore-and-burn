@@ -669,7 +669,11 @@ window.AppUI = {
 
     const boostBtn = document.getElementById('hudBoostBtn');
     if (boostBtn) {
-      boostBtn.style.opacity = p.boostCd <= 0 ? '1' : '0.45';
+      boostBtn.style.opacity = p.boostCd <= 0 ? '1' : '0.5';
+      const cdEl = document.getElementById('hudBoostLabel');
+      if (cdEl) {
+        cdEl.textContent = p.boostCd > 0 ? `${Math.ceil(p.boostCd)}s` : t('hud.boost_btn');
+      }
     }
   },
 
@@ -1137,10 +1141,11 @@ window.AppUI = {
           <button
             id="hudBoostBtn"
             type="button"
+            ontouchstart="event.preventDefault(); event.stopPropagation(); MineGame.triggerBoost()"
             onclick="MineGame.triggerBoost()"
             class="pointer-events-auto w-16 h-16 rounded-full bg-amber-500 border-2 border-amber-200 text-stone-950 font-black text-xs shadow-xl flex flex-col items-center justify-center active:scale-95 transition cursor-pointer">
             <span class="text-base leading-none">⚡</span>
-            <span>${t('hud.boost_btn')}</span>
+            <span id="hudBoostLabel">${t('hud.boost_btn')}</span>
           </button>
         </div>
       </div>
@@ -1612,14 +1617,13 @@ window.AppUI = {
           onclick="AppUI.choosePerk(${idx})"
           class="${cardClass} w-full text-left hover:brightness-115 active:scale-[0.98] transition cursor-pointer space-y-1 drop-shadow-[0_6px_14px_rgba(0,0,0,0.75)]"
           style="background-image:url('${cardBg}');">
-          <div class="flex items-center justify-between gap-1.5 min-w-0">
-            <div class="text-xs sm:text-[13px] font-black uppercase tracking-wide ${titleColor} drop-shadow truncate min-w-0">
+          <div class="flex items-center justify-between gap-2 min-w-0">
+            <div class="text-xs sm:text-[13px] font-black uppercase tracking-wide ${titleColor} drop-shadow leading-tight break-words min-w-0">
               ${t(`perk.${offer.id}.name`)}
             </div>
-            <div class="flex items-center gap-1 shrink-0">
-              <span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${rInfo.badge}">${t(`rarity.${offer.rarity}`)}</span>
-              <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-stone-950/90 border border-amber-500/40 text-amber-200">${t('perk.lvl_badge', { lvl: offer.nextLvl })}</span>
-            </div>
+            <span class="shrink-0 min-w-[24px] h-5 px-1.5 rounded flex items-center justify-center text-[11px] font-mono font-black bg-stone-950/90 border border-amber-400/60 text-amber-200">
+              ${offer.nextLvl}
+            </span>
           </div>
           <div class="text-[11px] text-stone-200/90 leading-snug break-words">${t(`perk.${offer.id}.desc`)}</div>
           ${synHtml ? `<div class="flex flex-wrap gap-1 pt-0.5">${synHtml}</div>` : ''}
