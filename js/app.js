@@ -1313,14 +1313,14 @@ window.AppUI = {
     const buildings = [
       {
         id: 'lab',
-        x: 37.5, y: 16.5, w: 11.4,
+        x: 66.0, y: 19.0, w: 11.4,
         sprite: bLvl('lab') > 0 ? bPaths.lab : bPaths.ruins,
         title: t('building.lab.name'),
         unlocked: bLvl('lab') > 0
       },
       {
         id: 'smelter',
-        x: 66.0, y: 19.0, w: 11.6,
+        x: 37.5, y: 16.5, w: 11.6,
         sprite: bLvl('smelter') > 0 ? bPaths.smelter : bPaths.ruins,
         title: t('building.smelter.name'),
         subId: 'townSmelterSub',
@@ -1336,14 +1336,14 @@ window.AppUI = {
       },
       {
         id: 'workshop',
-        x: 59.0, y: 37.5, w: 11.8,
+        x: 48.5, y: 48.5, w: 11.8,
         sprite: bLvl('workshop') > 0 ? bPaths.workshop : bPaths.ruins,
         title: t('building.workshop.name'),
         unlocked: bLvl('workshop') > 0
       },
       {
         id: 'hangar',
-        x: 48.5, y: 48.5, w: 12.2,
+        x: 59.0, y: 37.5, w: 12.2,
         sprite: bLvl('hangar') > 0 ? bPaths.hangar : bPaths.ruins,
         title: t('building.hangar.name'),
         unlocked: bLvl('hangar') > 0,
@@ -1545,9 +1545,9 @@ window.AppUI = {
     };
 
     if (!window.AppState.townCam) {
-      // Відкриваємо камеру прямо біля Спуску в шахту (зручна нижньо-центральна зона під великий палець!)
-      const initX = -(worldW * 0.34 - vw / 2);
-      const initY = -(worldH * 0.535 - vh * 0.58);
+      // Відкриваємо камеру так, щоб одразу було видно Спуск у шахту + усі 3 стартові будівлі за золото (Торговець, Майстерня, Плавильня)!
+      const initX = -(worldW * 0.385 - vw / 2);
+      const initY = -(worldH * 0.50 - vh * 0.55);
       window.AppState.townCam = clamp(initX, initY);
     } else {
       window.AppState.townCam = clamp(window.AppState.townCam.x, window.AppState.townCam.y);
