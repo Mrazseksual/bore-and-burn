@@ -6,7 +6,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-JS_FILES = ['js/i18n.js', 'js/assets.js', 'js/rig.js', 'js/meta.js', 'js/mine.js', 'js/app.js']
+JS_FILES = ['js/i18n.js', 'js/assets.js', 'js/rig.js', 'js/meta.js', 'js/perks.js', 'js/mine.js', 'js/app.js']
 
 
 def to_data_uri(rel_path):
