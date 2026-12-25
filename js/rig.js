@@ -30,8 +30,8 @@ window.RIG_SPRITES = {
   }
 };
 
-// 1 su → 0.22 px світу при scale = 1 (корпус ≈ 42×28 px при тайлі 48 px)
-window.RIG_WORLD_SCALE = 0.22;
+// 1 su → 0.275 px світу при scale = 1 (корпус ≈ 53×35 px при тайлі 48 px)
+window.RIG_WORLD_SCALE = 0.275;
 
 window.RIG = {
   // Повний множник su → px для конкретного бура

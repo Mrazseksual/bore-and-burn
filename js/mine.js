@@ -2015,7 +2015,7 @@ window.MineGame = {
       this.spawnParticles(p.x - Math.cos(p.angle) * 24, p.y - Math.sin(p.angle) * 24, '#78716c', 1, 55, 6.5, 'smoke');
     }
 
-    const bodyRadius = Math.min(21, p.radius * (1 + (p.sizeScale - 1) * 0.22));
+    const bodyRadius = Math.min(25, p.radius * 1.18 * (1 + (p.sizeScale - 1) * 0.22));
     // Підкрокова фізика (sub-stepping): навіть на максимальному ривку бур ніколи не пролетить крізь стіну!
     const moveDist = Math.hypot(p.vx * dt, p.vy * dt);
     const steps = Math.min(4, Math.max(1, Math.ceil(moveDist / (SUB_CELL * 0.55))));
@@ -2032,10 +2032,10 @@ window.MineGame = {
     let drillingStone = false;
 
     if (hasInput || isBoosting) {
-      const tipDist = bodyRadius + 6 + (p.sizeScale - 1) * 8;
+      const tipDist = bodyRadius + 8 + (p.sizeScale - 1) * 8;
       const tipX = p.x + Math.cos(p.angle) * tipDist;
       const tipY = p.y + Math.sin(p.angle) * tipDist;
-      const carveR = (p.drillCount >= 2 ? 38 : 28) * (1 + (p.sizeScale - 1) * 0.16);
+      const carveR = (p.drillCount >= 2 ? 42 : 33) * (1 + (p.sizeScale - 1) * 0.16);
 
       const overdriveMult = p.perks.overdrive > 0
         ? 1 + Math.min(1, p.continuousDrillSec / 2.5) * (0.25 * p.perks.overdrive)
