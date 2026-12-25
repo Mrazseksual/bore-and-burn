@@ -99,6 +99,7 @@ window.AppUI = {
     window.writeSave(window.AppState.save);
     window.AppState.screen = 'town';
     window.AppState.modal = null;
+    window.AppState.townCam = null;
     window.AppState.resetConfirmPending = false;
     this.render();
   },
@@ -306,11 +307,12 @@ window.AppUI = {
           const subEl = document.getElementById('townSmelterSub');
           const cur = window.getSmelterStatus(window.AppState.save);
           if (subEl) {
+            const sName = window.I18N.t('building.smelter.name');
             if (cur.readyCount > 0) {
-              subEl.textContent = `🔶 +${cur.readyCount}`;
+              subEl.textContent = `${sName} · 🔶 +${cur.readyCount}`;
             } else if (cur.activeCount > 0) {
               const soonest = Math.min(...cur.jobs.filter(j => !j.ready).map(j => j.remainingMs));
-              subEl.textContent = `🔥 ${window.formatTimeMMSS(soonest / 1000)}`;
+              subEl.textContent = `${sName} · 🔥 ${window.formatTimeMMSS(soonest / 1000)}`;
             }
           }
           if (cur.readyCount > 0 && !cur._notifiedReady) {
@@ -325,6 +327,7 @@ window.AppUI = {
     window.MineGame.stop();
     window.AppState.screen = 'town';
     window.AppState.modal = null;
+    window.AppState.townCam = null;
     this.render();
   },
 
@@ -900,14 +903,13 @@ window.AppUI = {
         unlocked: save.townUnlocked
       },
       {
-        id: 'mine',
-        x: 66.0, y: 19.0, w: 11.8,
-        sprite: bPaths.mine,
-        title: t('building.mine.name'),
-        sub: `LV.${mineParams.level} · ${mineParams.displayDepth || mineParams.rows}m · ${window.formatTimeMMSS(mineParams.surviveSec)}`,
-        badge: t('building.mine.action'),
-        unlocked: true,
-        highlight: true
+        id: 'smelter',
+        x: 66.0, y: 19.0, w: 11.6,
+        sprite: save.townUnlocked ? bPaths.smelter : bPaths.ruins,
+        title: t('building.smelter.name'),
+        subId: 'townSmelterSub',
+        unlocked: save.townUnlocked,
+        highlight: save.townUnlocked && window.getSmelterStatus(save).readyCount > 0
       },
       {
         id: 'radar',
@@ -937,23 +939,14 @@ window.AppUI = {
         highlight: save.townUnlocked && (save.ingots || 0) >= 3 && (save.unlockedRigs || ['standard']).length < (window.RIG_CLASSES || []).length
       },
       {
-        id: 'smelter',
-        x: 30.8, y: 53.5, w: 11.6,
-        sprite: save.townUnlocked ? bPaths.smelter : bPaths.ruins,
-        title: t('building.smelter.name'),
-        subId: 'townSmelterSub',
-        sub: (() => {
-          if (!save.townUnlocked) return t('building.locked');
-          const sm = window.getSmelterStatus(save);
-          if (sm.readyCount > 0) return t('smelter.badge_ready', { n: sm.readyCount });
-          if (sm.activeCount > 0) {
-            const soonest = Math.min(...sm.jobs.filter(j => !j.ready).map(j => j.remainingMs));
-            return `🔥 ${sm.activeCount}/${sm.maxSlots} · ${window.formatTimeMMSS(soonest / 1000)}`;
-          }
-          return t('smelter.badge_idle', { cost: window.SMELTER_CONFIG.goldCost });
-        })(),
-        unlocked: save.townUnlocked,
-        highlight: save.townUnlocked && window.getSmelterStatus(save).readyCount > 0
+        id: 'mine',
+        x: 30.8, y: 53.5, w: 11.8,
+        sprite: bPaths.mine,
+        title: t('building.mine.name'),
+        sub: `LV.${mineParams.level} · ${mineParams.displayDepth || mineParams.rows}m · ${window.formatTimeMMSS(mineParams.surviveSec)}`,
+        badge: t('building.mine.action'),
+        unlocked: true,
+        highlight: true
       },
       {
         id: 'automine',
@@ -981,20 +974,10 @@ window.AppUI = {
       const dimClass = !b.unlocked ? 'opacity-85' : 'hover:scale-105 active:scale-95';
       const glowClass = b.highlight ? 'drop-shadow-[0_0_16px_rgba(251,191,36,0.55)]' : 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.8)]';
 
-      // Парящий маркер над дахом — тільки для центральних/нижніх будівель із живими подіями (не на верхньому краї карти!)
+      // Парящий маркер над дахом — тільки для центральних/нижніх будівель із живими подіями
       let bubbleText = '';
       let bubbleTone = 'bg-amber-400 text-stone-950 border-amber-100';
-      if (b.id === 'smelter' && b.unlocked) {
-        const sm = window.getSmelterStatus(save);
-        if (sm.readyCount > 0) {
-          bubbleText = `🔶 +${sm.readyCount}`;
-          bubbleTone = 'bg-gradient-to-b from-emerald-300 to-emerald-500 text-stone-950 border-emerald-100';
-        } else if (sm.activeCount > 0) {
-          const soonest = Math.min(...sm.jobs.filter(j => !j.ready).map(j => j.remainingMs));
-          bubbleText = `🔥 ${window.formatTimeMMSS(soonest / 1000)}`;
-          bubbleTone = 'bg-stone-950/90 text-orange-300 border-orange-400/80';
-        }
-      } else if (b.id === 'merchant' && b.unlocked && save.artifacts.length > 0) {
+      if (b.id === 'merchant' && b.unlocked && save.artifacts.length > 0) {
         bubbleText = `🏺 +${save.artifacts.length}`;
         bubbleTone = 'bg-gradient-to-b from-cyan-300 to-sky-500 text-stone-950 border-cyan-100';
       } else if (b.id === 'hangar' && b.highlight) {
@@ -1004,13 +987,23 @@ window.AppUI = {
 
       const bubbleHTML = bubbleText ? `
         <div
-          ${b.subId ? `id="${b.subId}"` : ''}
           class="town-bob mb-[-8px] z-10 px-2 py-0.5 rounded-full border text-[10px] font-black font-mono tracking-tight shadow-[0_4px_10px_rgba(0,0,0,0.75)] pointer-events-none whitespace-nowrap ${bubbleTone}">
           ${bubbleText}
         </div>
-      ` : (b.subId ? `<div id="${b.subId}" class="hidden"></div>` : '');
+      ` : '';
 
-      const labelText = b.id === 'mine' ? `${b.title} · LV.${mineParams.level}` : `${!b.unlocked ? '🔒 ' : ''}${b.title}`;
+      let labelText = `${!b.unlocked ? '🔒 ' : ''}${b.title}`;
+      if (b.id === 'mine') {
+        labelText = `${b.title} · LV.${mineParams.level}`;
+      } else if (b.id === 'smelter' && b.unlocked) {
+        const sm = window.getSmelterStatus(save);
+        if (sm.readyCount > 0) {
+          labelText = `${b.title} · 🔶 +${sm.readyCount}`;
+        } else if (sm.activeCount > 0) {
+          const soonest = Math.min(...sm.jobs.filter(j => !j.ready).map(j => j.remainingMs));
+          labelText = `${b.title} · 🔥 ${window.formatTimeMMSS(soonest / 1000)}`;
+        }
+      }
 
       return `
         <button
@@ -1029,7 +1022,7 @@ window.AppUI = {
         <div
           style="left:${b.x}%; top:${b.y + 6.8}%; z-index:200; transform:translate(-50%,-50%);"
           class="absolute pointer-events-none whitespace-nowrap text-center">
-          <div class="town-label-text text-[11px] sm:text-xs font-black uppercase tracking-wider ${b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-300/85')}">
+          <div ${b.subId ? `id="${b.subId}"` : ''} class="town-label-text text-[11px] sm:text-xs font-black uppercase tracking-wider ${b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-300/85')}">
             ${labelText}
           </div>
         </div>
@@ -1108,9 +1101,9 @@ window.AppUI = {
     };
 
     if (!window.AppState.townCam) {
-      // Стартуємо з фокусом на центр бази (Шахта, Майстерня, Ангар, Плавильня одразу перед очима)
-      const initX = -(worldW * 0.54 - vw / 2);
-      const initY = -(worldH * 0.42 - vh / 2);
+      // Відкриваємо камеру прямо біля Спуску в шахту (зручна нижньо-центральна зона під великий палець!)
+      const initX = -(worldW * 0.34 - vw / 2);
+      const initY = -(worldH * 0.535 - vh * 0.58);
       window.AppState.townCam = clamp(initX, initY);
     } else {
       window.AppState.townCam = clamp(window.AppState.townCam.x, window.AppState.townCam.y);
