@@ -181,6 +181,8 @@ window.LOCALES = {
 
     // Спливаючі написи в шахті
     'float.gold': '+{val} зол.',
+    'float.chest_gold': 'СУНДУК +{val} зол.!',
+    'float.burrow_destroyed': 'НОРУ ЗНИЩЕНО +{val} зол.',
     'float.heal': '+{val} ХП',
     'float.artifact': 'АРТЕФАКТ: {name}!',
 
@@ -374,6 +376,8 @@ window.LOCALES = {
 
     // Floating labels
     'float.gold': '+{val} gold',
+    'float.chest_gold': 'CHEST +{val} gold!',
+    'float.burrow_destroyed': 'BURROW CLEARED +{val} gold',
     'float.heal': '+{val} HP',
     'float.artifact': 'ARTIFACT: {name}!',
 

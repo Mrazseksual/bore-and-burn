@@ -17,6 +17,16 @@ const BLOCK_DEFS = {
   [B_GRAVEL]: { key: 'block.gravel', asset: 'blocks.gravel', hp: 50, fill: '#7c766e', shade: '#59544e', hi: '#9c968d', chip: '#918b82', xp: 4, gold: 5 }
 };
 
+// 6 типів підземних жуків + адаптивні контр-типи проти конкретних білдів гравця
+const ENEMY_TYPES = {
+  rusher:  { hp: 28,  speed: 108, dmg: 10, r: 10.5, fill: '#dc2626', stroke: '#450a0a', xp: 2, heavy: false },
+  spitter: { hp: 36,  speed: 82,  dmg: 11, r: 11.5, fill: '#65a30d', stroke: '#1a2e05', xp: 3, heavy: false, ranged: true },
+  armored: { hp: 82,  speed: 74,  dmg: 16, r: 15.5, fill: '#57534e', stroke: '#fbbf24', xp: 5, heavy: true,  bulletResist: 0.55, kbResist: 0.6 },
+  pyro:    { hp: 56,  speed: 98,  dmg: 14, r: 13.0, fill: '#ea580c', stroke: '#fef08a', xp: 4, heavy: true,  fireResist: 0.70, cryoWeak: 1.5 },
+  frost:   { hp: 52,  speed: 114, dmg: 13, r: 12.5, fill: '#0284c7', stroke: '#e0f2fe', xp: 4, heavy: false, cryoImmune: true, fireWeak: 1.5, stunResist: 0.5 },
+  brood:   { hp: 118, speed: 68,  dmg: 19, r: 17.5, fill: '#7e22ce', stroke: '#f0abfc', xp: 7, heavy: true,  kbResist: 0.75, splits: true }
+};
+
 window.MineGame = {
   canvas: null,
   ctx: null,
@@ -287,6 +297,90 @@ window.MineGame = {
       }
     }
 
+    // Рандомні підземні доріжки/тунелі по всій карті, по яких жуки патрулюють і заходять із флангів
+    const patrolSpots = [];
+    const tunnelCount = 12;
+    for (let t = 0; t < tunnelCount; t++) {
+      const ratio = 0.06 + (t / tunnelCount) * 0.84 + (Math.random() - 0.5) * 0.04;
+      let tr = Math.max(surfaceOffset + 3, Math.min(totalRows - 4, surfaceOffset + Math.floor(ratio * playRows)));
+      let tc = 2 + Math.floor(Math.random() * (playCols - 3));
+      const len = 10 + Math.floor(Math.random() * 14);
+      let dirC = Math.random() < 0.5 ? 1 : -1;
+      for (let s = 0; s < len; s++) {
+        if (tr > surfaceOffset + 1 && tr < totalRows - 2 && tc > 1 && tc < totalCols - 2) {
+          grid[tr][tc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
+          if (s % 5 === 2) patrolSpots.push({ r: tr, c: tc });
+          // Місцями робимо коридор шириною 2 блоки для розвороту жуків
+          if (Math.random() < 0.35 && tr + 1 < totalRows - 2) {
+            grid[tr + 1][tc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
+          }
+        }
+        if (Math.random() < 0.72) tc += dirC;
+        else tr += Math.random() < 0.65 ? 1 : -1;
+        if (tc <= 2) dirC = 1;
+        if (tc >= totalCols - 3) dirC = -1;
+        tr = Math.max(surfaceOffset + 2, Math.min(totalRows - 3, tr));
+      }
+    }
+
+    // «Нори» жуків (лігва) із сундуками золота всередині та виходами в тунелі
+    const burrows = [];
+    const chests = [];
+    const burrowCount = 7;
+    for (let b = 0; b < burrowCount; b++) {
+      const bRatio = 0.10 + (b / burrowCount) * 0.78 + Math.random() * 0.05;
+      const br = Math.max(surfaceOffset + 5, Math.min(totalRows - 5, surfaceOffset + Math.floor(bRatio * playRows)));
+      const bc = 4 + Math.floor(Math.random() * Math.max(1, playCols - 7));
+      const rx = 2.4;
+      const ry = 1.8;
+      for (let rr = Math.floor(br - ry); rr <= Math.ceil(br + ry); rr++) {
+        for (let cc = Math.floor(bc - rx); cc <= Math.ceil(bc + rx); cc++) {
+          if (rr <= surfaceOffset + 1 || rr >= totalRows - 2 || cc <= 1 || cc >= totalCols - 2) continue;
+          const dx = (cc - bc) / rx;
+          const dy = (rr - br) / ry;
+          if (dx * dx + dy * dy <= 1.05) {
+            grid[rr][cc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
+          }
+        }
+      }
+      // Короткий бічний хід із нори, щоб жуки вибігали назустріч гравцю
+      const exitDir = bc > playCols / 2 ? -1 : 1;
+      for (let k = 1; k <= 5; k++) {
+        const ec = bc + exitDir * k;
+        if (ec > 1 && ec < totalCols - 2) {
+          grid[br][ec] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
+        }
+      }
+
+      const depthFactor = b / Math.max(1, burrowCount - 1);
+      const bx = bc * TILE + TILE / 2;
+      const by = br * TILE + TILE / 2;
+      const nestHp = Math.round(95 + depthFactor * 140 + totalLvl * 5);
+      burrows.push({
+        id: b,
+        r: br,
+        c: bc,
+        x: bx - 18,
+        y: by,
+        radius: 18,
+        hp: nestHp,
+        maxHp: nestHp,
+        spawnCd: 1.5 + Math.random() * 2,
+        alive: true,
+        depthFactor,
+        flash: 0
+      });
+      // Сундук із золотом усередині нори (25..90 золота залежно від глибини)
+      chests.push({
+        id: b,
+        x: bx + 20,
+        y: by,
+        gold: Math.round(25 + depthFactor * 60 + Math.random() * 12),
+        opened: false,
+        burrowId: b
+      });
+    }
+
     // Золото тепер нараховується строго за кожен зруйнований блок:
     // Пісок = 1, Глина = 2, Гравій = 5 (Камінь далі = 10).
 
@@ -385,8 +479,11 @@ window.MineGame = {
       runArtifacts: [], // масив id знайдених у цьому рейді артефактів
       maxDepthReached: 0,
 
+      burrows,
+      chests,
       enemies: [],
       bullets: [],
+      enemyBullets: [],
       particles: [],
       trackDecals: [], // шар 1: сліди гусениць на ґрунті
       magmaZones: [],  // розпечені колії від перку magma
@@ -398,6 +495,26 @@ window.MineGame = {
       camX: startX,
       camY: startY + 70
     };
+
+    // Заселяємо доріжки патрульними жуками та нори їхніми охоронцями
+    for (const b of burrows) {
+      const guardCount = b.depthFactor > 0.55 ? 3 : 2;
+      for (let g = 0; g < guardCount; g++) {
+        const ang = (g / guardCount) * Math.PI * 2;
+        const gx = b.x + Math.cos(ang) * 26;
+        const gy = b.y + Math.sin(ang) * 22;
+        const gType = (g === 0 && b.depthFactor > 0.45) ? 'brood' : (g === 1 ? 'spitter' : 'armored');
+        this.spawnMonster(false, { x: gx, y: gy, type: gType, patrol: true, homeX: b.x, homeY: b.y });
+      }
+    }
+    const maxPatrols = Math.min(14, patrolSpots.length);
+    for (let i = 0; i < maxPatrols; i++) {
+      const spot = patrolSpots[Math.floor((i / maxPatrols) * patrolSpots.length)];
+      const px = spot.c * TILE + TILE / 2;
+      const py = spot.r * TILE + TILE / 2;
+      const pType = i % 4 === 0 ? 'spitter' : (i % 5 === 0 ? 'armored' : 'rusher');
+      this.spawnMonster(false, { x: px, y: py, type: pType, patrol: true, homeX: px, homeY: py });
+    }
 
     this.keys = {};
     this.pointer.active = false;
@@ -565,22 +682,45 @@ window.MineGame = {
     if (!e || e.hp <= 0) return false;
     const st = this.state;
     const p = st.player;
+    e.patrol = false; // отримавши урон, жук одразу кидається на гравця
     let dmg = rawDmg;
+
+    // Контр-опори та вразливості різних типів жуків
+    if (opts.isBullet && e.bulletResist) {
+      dmg *= (1 - e.bulletResist);
+    }
+    if (opts.isFire && e.fireResist) {
+      dmg *= (1 - e.fireResist);
+    }
+    if ((opts.isExplosion || opts.isDrill) && e.bulletResist) {
+      dmg *= 1.35; // Панцирник вразливий до бура, вибухів та звукових кілець
+    }
+    if (opts.cryo && e.cryoWeak) {
+      dmg *= e.cryoWeak; // Вогнежук вразливий до кріо
+    }
+    if (opts.isFire && e.fireWeak) {
+      dmg *= e.fireWeak; // Крижаний жук вразливий до вогню
+    }
     // Крихкість від Кріо-ядер (+30% урону від бура, вибухів та рикошету)
-    if (e.cryoTimer > 0 && (opts.isExplosion || opts.isDrill || opts.isRicochet)) {
+    if (e.cryoTimer > 0 && !e.cryoImmune && (opts.isExplosion || opts.isDrill || opts.isRicochet)) {
       dmg *= this.hasSynergy('frost_shatter') ? 1.4 : 1.3;
     }
+
     e.hp -= dmg;
-    e.hitFlash = 0.1;
-    if (opts.cryo) {
+    e.flash = 0.1;
+    if (opts.cryo && !e.cryoImmune) {
       e.cryoTimer = Math.max(e.cryoTimer || 0, opts.cryoDuration || 2.4);
     }
-    if (opts.burn) {
+    if (opts.burn && !e.fireResist) {
       e.burnTimer = Math.max(e.burnTimer || 0, opts.burn);
       e.burnDps = Math.max(e.burnDps || 0, opts.burnDps || 12);
+    } else if (opts.burn && e.fireResist) {
+      e.burnTimer = Math.max(e.burnTimer || 0, opts.burn * 0.4);
+      e.burnDps = Math.max(e.burnDps || 0, (opts.burnDps || 12) * (1 - e.fireResist));
     }
     if (opts.stun) {
-      e.stunTimer = Math.max(e.stunTimer || 0, opts.stun);
+      const sMult = e.stunResist ? (1 - e.stunResist) : 1;
+      e.stunTimer = Math.max(e.stunTimer || 0, opts.stun * sMult);
     }
     if (e.hp <= 0) {
       // Бур-вампір: кожен 5-й убитий упритул (або дроном при синергії) жук лікує корпус
@@ -652,7 +792,7 @@ window.MineGame = {
         const nx = d > 1 ? dx / d : 1, ny = d > 1 ? dy / d : 0;
         e.x += nx * 38;
         e.y += ny * 38;
-        this.damageEnemy(e, dmg, { isExplosion: true, burn: 3.0, burnDps: 10 + pwr * 4 });
+        this.damageEnemy(e, dmg, { isFire: true, isExplosion: true, burn: 3.0, burnDps: 10 + pwr * 4 });
         if (this.hasSynergy('storm_core')) {
           this.triggerChainLightning(e.x, e.y, e, p.baseTurretDmg * 0.65, 2);
         }
@@ -822,53 +962,119 @@ window.MineGame = {
     return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
   },
 
-  spawnMonster(aggressiveSurge = false) {
+  getTotalPerkPower() {
+    const p = this.state && this.state.player;
+    if (!p || !p.perkPower) return 0;
+    let sum = 0;
+    for (const k in p.perkPower) sum += (p.perkPower[k] || 0);
+    return sum;
+  },
+
+  pickAdaptiveEnemyType(aggressiveSurge = false) {
+    const st = this.state;
+    const p = st.player;
+    const pk = p.perks || {};
+    const progress = st.elapsed / Math.max(1, st.totalDuration);
+    const totalPwr = this.getTotalPerkPower();
+
+    // Базові ваги + адаптивне підсилення контр-жуків залежно від білда гравця
+    const fireBuild = (pk.magma || 0) + (pk.flamethrower || 0) + (pk.overheat || 0);
+    const cryoBuild = (pk.cryo || 0) + (pk.collapse || 0);
+    const gunBuild  = (pk.ricochet || 0) + (pk.shrapnel || 0) + (pk.arc || 0) + (pk.rapid || 0);
+
+    const weights = {
+      rusher:  36,
+      spitter: 16 + Math.round(progress * 14),
+      armored: (st.elapsed > 14 || gunBuild > 0 || aggressiveSurge ? 10 : 0) + gunBuild * 11 + Math.round(progress * 10),
+      pyro:    (fireBuild > 0 ? 12 + fireBuild * 14 : (progress > 0.25 ? 6 : 0)),
+      frost:   (cryoBuild > 0 ? 12 + cryoBuild * 14 : (progress > 0.30 ? 6 : 0)),
+      brood:   (st.elapsed > 40 || totalPwr >= 4 || aggressiveSurge ? 5 + Math.round(totalPwr * 1.6) : 0)
+    };
+
+    let sum = 0;
+    for (const k in weights) sum += weights[k];
+    let r = Math.random() * sum;
+    for (const k in weights) {
+      r -= weights[k];
+      if (r <= 0) return k;
+    }
+    return 'rusher';
+  },
+
+  spawnMonster(aggressiveSurge = false, opts = {}) {
     const st = this.state;
     const p = st.player;
     const cols = st.totalCols;
     const rows = st.totalRows;
 
-    const candidates = [];
-    if (st.distMap) {
-      for (let r = 1; r < rows - 1; r++) {
-        for (let c = 1; c < cols - 1; c++) {
-          const d = st.distMap[r * cols + c];
-          if (d >= 7 && d <= 17) {
-            candidates.push({ r, c, d });
+    let spawnX = opts.x;
+    let spawnY = opts.y;
+    if (spawnX === undefined || spawnY === undefined) {
+      const candidates = [];
+      if (st.distMap) {
+        for (let r = 1; r < rows - 1; r++) {
+          for (let c = 1; c < cols - 1; c++) {
+            const d = st.distMap[r * cols + c];
+            if (d >= 6 && d <= 16) {
+              candidates.push({ r, c, d });
+            }
           }
         }
       }
+      spawnX = Math.ceil(st.playCols / 2) * TILE + TILE / 2;
+      spawnY = 1.5 * TILE;
+      if (candidates.length > 0) {
+        const pick = candidates[Math.floor(Math.random() * candidates.length)];
+        spawnX = pick.c * TILE + TILE / 2;
+        spawnY = pick.r * TILE + TILE / 2;
+      }
     }
 
-    let spawnX = Math.ceil(st.playCols / 2) * TILE + TILE / 2;
-    let spawnY = 1.5 * TILE;
-    if (candidates.length > 0) {
-      const pick = candidates[Math.floor(Math.random() * candidates.length)];
-      spawnX = pick.c * TILE + TILE / 2;
-      spawnY = pick.r * TILE + TILE / 2;
-    }
+    const typeId = opts.type || this.pickAdaptiveEnemyType(aggressiveSurge);
+    const def = ENEMY_TYPES[typeId] || ENEMY_TYPES.rusher;
+    const progress = st.elapsed / Math.max(1, st.totalDuration);
+    const lvlScale = 1 + p.totalLvl * 0.045;
+    const perkScale = 1 + this.getTotalPerkPower() * 0.14;
+    const miniMult = opts.mini ? 0.55 : 1.0;
 
-    const progress = st.elapsed / st.totalDuration; // 0..1 за 5 хвилин
-    const lvlScale = 1 + p.totalLvl * 0.05;
-    // Великі жуки з'являються після 55-ї секунди (або одразу, якщо гравець вперто довбає непробивний Камінь!)
-    const heavyChance = st.elapsed < 55 ? 0 : (0.08 + progress * 0.14);
-    const isHeavy = aggressiveSurge || Math.random() < heavyChance;
-
-    const baseHp = (isHeavy ? 35 : 15) * (1 + progress * 0.68) * lvlScale;
-    const baseSpd = (isHeavy ? 52 : 66) + progress * 22 + (aggressiveSurge ? 38 : 0);
+    const baseHp = def.hp * (1 + progress * 1.15) * lvlScale * perkScale * miniMult;
+    const baseSpd = (def.speed + progress * 24 + (aggressiveSurge ? 28 : 0)) * (opts.mini ? 1.15 : 1.0);
+    const baseDmg = def.dmg * (1 + progress * 0.45 + this.getTotalPerkPower() * 0.04) * (opts.mini ? 0.65 : 1.0);
 
     st.enemies.push({
+      type: typeId,
       x: spawnX,
       y: spawnY,
       knockVx: 0,
       knockVy: 0,
       stunTimer: 0,
-      r: isHeavy ? 14.5 : 10.5,
+      cryoTimer: 0,
+      burnTimer: 0,
+      burnDps: 0,
+      r: def.r * (opts.mini ? 0.72 : 1.0),
       hp: baseHp,
       maxHp: baseHp,
       speed: baseSpd,
-      dmg: (isHeavy ? 13 : 8) * (1 + progress * 0.25),
-      heavy: isHeavy,
+      dmg: baseDmg,
+      xp: def.xp,
+      heavy: !!def.heavy,
+      ranged: !!def.ranged,
+      bulletResist: def.bulletResist || 0,
+      fireResist: def.fireResist || 0,
+      cryoWeak: def.cryoWeak || 0,
+      fireWeak: def.fireWeak || 0,
+      cryoImmune: !!def.cryoImmune,
+      stunResist: def.stunResist || 0,
+      kbResist: def.kbResist || 0,
+      splits: !!def.splits && !opts.mini,
+      fill: def.fill,
+      stroke: def.stroke,
+      patrol: !!opts.patrol,
+      homeX: opts.homeX || spawnX,
+      homeY: opts.homeY || spawnY,
+      patrolAng: Math.random() * Math.PI * 2,
+      patrolCd: 1 + Math.random() * 2,
+      spitCd: 1.2 + Math.random() * 1.2,
       flash: 0,
       atkCd: 0
     });
@@ -1108,6 +1314,7 @@ window.MineGame = {
     }
 
     // Оновлення магматичних зон, кілець та блискавок
+    for (const e of st.enemies) e.inMagma = false;
     for (let i = st.magmaZones.length - 1; i >= 0; i--) {
       const z = st.magmaZones[i];
       z.life -= dt;
@@ -1115,7 +1322,8 @@ window.MineGame = {
       for (const e of st.enemies) {
         if (e.hp <= 0) continue;
         if (Math.hypot(e.x - z.x, e.y - z.y) <= z.r + e.r) {
-          this.damageEnemy(e, z.dps * dt, { isExplosion: true, burn: 1.5, burnDps: z.dps * 0.65 });
+          e.inMagma = true;
+          this.damageEnemy(e, z.dps * dt, { isFire: true, isExplosion: true, burn: 1.5, burnDps: z.dps * 0.65 });
         }
       }
     }
@@ -1224,14 +1432,16 @@ window.MineGame = {
         if (b.lastHit === e) continue;
         if (this.pointToSegmentDist(e.x, e.y, prevX, prevY, b.x, b.y) <= e.r + b.r + 3) {
           this.damageEnemy(e, b.dmg, {
+            isBullet: true,
             cryo: b.isCryo,
             cryoDuration: this.hasSynergy('frost_shatter') ? 3.8 : 2.5,
             isRicochet: (b.bounces || 0) > 0
           });
           e.flash = 0.1;
           const bd = Math.hypot(b.vx, b.vy) || 1;
-          e.knockVx = (e.knockVx || 0) + (b.vx / bd) * 28;
-          e.knockVy = (e.knockVy || 0) + (b.vy / bd) * 28;
+          const kbMult = 1 - (e.kbResist || 0);
+          e.knockVx = (e.knockVx || 0) + (b.vx / bd) * 28 * kbMult;
+          e.knockVy = (e.knockVy || 0) + (b.vy / bd) * 28 * kbMult;
           this.spawnParticles(e.x, e.y, b.isCryo ? '#67e8f9' : '#f87171', 4, 90, 2.5);
           hitEnemy = e;
           // Плазмова дуга
@@ -1242,6 +1452,30 @@ window.MineGame = {
           }
           break;
         }
+      }
+      // Влучання куль у нору (лігво жуків)
+      if (!hitEnemy && st.burrows) {
+        let hitBurrow = false;
+        for (const brw of st.burrows) {
+          if (!brw.alive) continue;
+          if (this.pointToSegmentDist(brw.x, brw.y, prevX, prevY, b.x, b.y) <= brw.radius + b.r + 2) {
+            brw.hp -= b.dmg;
+            brw.flash = 0.12;
+            this.spawnParticles(brw.x, brw.y, '#c084fc', 4, 90, 2.8);
+            if (brw.hp <= 0) {
+              brw.alive = false;
+              const reward = Math.round(15 + brw.depthFactor * 25);
+              st.runGold += reward;
+              this.gainRunXp(8);
+              this.spawnParticles(brw.x, brw.y, '#a855f7', 20, 180, 5);
+              this.addFloater(brw.x, brw.y - 12, window.I18N.t('float.burrow_destroyed', { val: reward }), '#e879f9', 14);
+              this.beep(140, 0.18, 'sawtooth', 0.06, -80);
+            }
+            hitBurrow = true;
+            break;
+          }
+        }
+        if (hitBurrow) { st.bullets.splice(i, 1); continue; }
       }
       if (hitEnemy) {
         if (b.bouncesLeft > 0) {
@@ -1294,15 +1528,90 @@ window.MineGame = {
       }
     }
 
+    // Оновлення ворожих кислотних снарядів (від Кислотників)
+    for (let i = st.enemyBullets.length - 1; i >= 0; i--) {
+      const eb = st.enemyBullets[i];
+      eb.x += eb.vx * dt;
+      eb.y += eb.vy * dt;
+      eb.life -= dt;
+      if (eb.life <= 0) { st.enemyBullets.splice(i, 1); continue; }
+      const ebr = Math.floor(eb.y / TILE);
+      const ebc = Math.floor(eb.x / TILE);
+      if (st.grid[ebr] && st.grid[ebr][ebc] && st.grid[ebr][ebc].type !== B_EMPTY) {
+        this.spawnParticles(eb.x, eb.y, '#a3e635', 4, 80, 2.5);
+        st.enemyBullets.splice(i, 1);
+        continue;
+      }
+      if (Math.hypot(eb.x - p.x, eb.y - p.y) <= bodyRadius + eb.r) {
+        if (p.invuln <= 0) {
+          p.hp -= eb.dmg;
+          p.invuln = 0.45;
+          st.shake = Math.max(st.shake, 5);
+          this.beep(115, 0.09, 'sawtooth', 0.05, -40);
+          this.spawnParticles(p.x, p.y, '#a3e635', 8, 130, 3.2);
+          this.addFloater(p.x, p.y - 20, `-${Math.round(eb.dmg)}`, '#bef264', 13);
+          if (p.hp <= 0) {
+            p.hp = 0;
+            this.finishRun(false);
+            return;
+          }
+        }
+        st.enemyBullets.splice(i, 1);
+      }
+    }
+
+    // Нори жуків: спавнять підкріплення, коли гравець наближається, та сундуки із золотом усередині
+    const maxEnemiesGlobal = 30;
+    for (const brw of st.burrows) {
+      if (!brw.alive) continue;
+      if (brw.flash > 0) brw.flash -= dt;
+      const dToP = Math.hypot(brw.x - p.x, brw.y - p.y);
+      if (dToP < TILE * 11.5) {
+        brw.spawnCd -= dt;
+        if (brw.spawnCd <= 0 && st.enemies.length < maxEnemiesGlobal) {
+          brw.spawnCd = Math.max(3.2, 5.8 - brw.depthFactor * 1.6);
+          this.spawnMonster(false, { x: brw.x, y: brw.y });
+          this.spawnParticles(brw.x, brw.y, '#c084fc', 6, 90, 3);
+        }
+      }
+      // Бур може розтрощити нору тараном/шнеком упритул
+      if (dToP < bodyRadius + brw.radius + 8 && hasInput) {
+        brw.hp -= p.baseDrillDps * dt * 1.25;
+        brw.flash = 0.1;
+        if (brw.hp <= 0) {
+          brw.alive = false;
+          const reward = Math.round(15 + brw.depthFactor * 25);
+          st.runGold += reward;
+          this.gainRunXp(8);
+          this.spawnParticles(brw.x, brw.y, '#a855f7', 22, 190, 5);
+          this.addFloater(brw.x, brw.y - 12, window.I18N.t('float.burrow_destroyed', { val: reward }), '#e879f9', 14);
+        }
+      }
+    }
+    for (const ch of st.chests) {
+      if (ch.opened) continue;
+      if (Math.hypot(ch.x - p.x, ch.y - p.y) <= bodyRadius + 24) {
+        ch.opened = true;
+        st.runGold += ch.gold;
+        this.spawnParticles(ch.x, ch.y, '#facc15', 22, 200, 4.8);
+        this.beep(720, 0.16, 'triangle', 0.08, 320);
+        this.addFloater(ch.x, ch.y - 12, window.I18N.t('float.chest_gold', { val: ch.gold }), '#fde047', 16);
+        // Відкриття сундука тривожить найближчих жуків
+        for (const e of st.enemies) {
+          if (Math.hypot(e.x - ch.x, e.y - ch.y) < TILE * 9) e.patrol = false;
+        }
+      }
+    }
+
     // Спавн рою (агресивний уже з самого початку спуску!)
     const progress = st.elapsed / st.totalDuration;
     const isStalling = p.stallOnStoneSec > 2.0 || p.lowMoveSec > 5.0;
     st.spawnTimer -= dt * (isStalling ? 3.0 : 1.45);
-    const maxEnemies = isStalling ? 28 : Math.min(24, 14 + Math.floor(progress * 10));
-    if (st.spawnTimer <= 0 && st.enemies.length < maxEnemies && curDepthM >= 1 && st.elapsed > 1.2) {
+    const maxEnemies = isStalling ? 28 : Math.min(26, 15 + Math.floor(progress * 11));
+    if (st.spawnTimer <= 0 && st.enemies.length < maxEnemies && curDepthM >= 1 && st.elapsed > 1.0) {
       this.spawnMonster(isStalling);
-      if (isStalling || progress > 0.15 || Math.random() < 0.55) this.spawnMonster(isStalling);
-      st.spawnTimer = Math.max(0.95, 2.05 - progress * 1.05);
+      if (isStalling || progress > 0.12 || Math.random() < 0.6) this.spawnMonster(isStalling);
+      st.spawnTimer = Math.max(0.9, 1.95 - progress * 1.0);
     }
 
     // Рух ворогів + ТВЕРДЕ ВИШТОВХУВАННЯ з корпусу бура (жук ніколи не заїде всередину!)
@@ -1323,36 +1632,91 @@ window.MineGame = {
       }
 
       if (e.hp <= 0) {
-        this.spawnParticles(e.x, e.y, e.heavy ? '#fb923c' : '#ef4444', 10, 140, 3.8);
+        this.spawnParticles(e.x, e.y, e.fill || (e.heavy ? '#fb923c' : '#ef4444'), 10, 140, 3.8);
         this.beep(110, 0.06, 'square', 0.03, -40);
-        this.gainRunXp(e.heavy ? 4 : 2);
-        // Шанс вибити ремкомплект (+7 ХП) з убитого жука для підтримки у 5-хвилинному бою
-        if (p.hp < p.maxHp && Math.random() < (e.heavy ? 0.40 : 0.14)) {
-          p.hp = Math.min(p.maxHp, p.hp + 7);
-          this.addFloater(e.x, e.y - 8, window.I18N.t('float.heal', { val: 7 }), '#4ade80', 12);
+        this.gainRunXp(e.xp || (e.heavy ? 4 : 2));
+        // Матка нори після смерті розпадається на 2 швидких дрібних ройовиків
+        if (e.splits && st.enemies.length < maxEnemiesGlobal) {
+          for (let s = 0; s < 2; s++) {
+            const sa = Math.random() * Math.PI * 2;
+            this.spawnMonster(false, {
+              x: e.x + Math.cos(sa) * 14,
+              y: e.y + Math.sin(sa) * 14,
+              type: 'rusher',
+              mini: true
+            });
+          }
+        }
+        // Збалансований шанс ремкомплекту (+5 ХП), щоб ухиляння і перк вампіризму мали сенс
+        if (p.hp < p.maxHp && Math.random() < (e.heavy ? 0.18 : 0.06)) {
+          p.hp = Math.min(p.maxHp, p.hp + 5);
+          this.addFloater(e.x, e.y - 8, window.I18N.t('float.heal', { val: 5 }), '#4ade80', 12);
         }
         st.enemies.splice(i, 1);
         continue;
       }
 
-      let targetX = p.x;
-      let targetY = p.y;
+      const distToPlayer = Math.hypot(p.x - e.x, p.y - e.y);
       const er = Math.floor(e.y / TILE);
       const ec = Math.floor(e.x / TILE);
-      if (st.distMap && er >= 0 && er < st.totalRows && ec >= 0 && ec < cols) {
-        const curD = st.distMap[er * cols + ec];
-        if (curD > 1) {
-          let bestD = curD;
-          const neighbors = [[er - 1, ec], [er + 1, ec], [er, ec - 1], [er, ec + 1]];
-          for (const [nr, nc] of neighbors) {
-            if (nr >= 0 && nr < st.totalRows && nc >= 0 && nc < cols) {
-              const nd = st.distMap[nr * cols + nc];
-              if (nd !== -1 && nd < bestD) {
-                bestD = nd;
-                targetX = nc * TILE + TILE / 2;
-                targetY = nr * TILE + TILE / 2;
-              }
+      const curD = (st.distMap && er >= 0 && er < st.totalRows && ec >= 0 && ec < cols)
+        ? st.distMap[er * cols + ec]
+        : -1;
+
+      // Якщо жук патрулював тунель/нору — активується, коли гравець близько або підключив його тунель
+      if (e.patrol && (distToPlayer < TILE * 9.5 || (curD !== -1 && curD <= 13))) {
+        e.patrol = false;
+      }
+
+      let targetX = p.x;
+      let targetY = p.y;
+      if (e.patrol) {
+        e.patrolCd -= dt;
+        if (e.patrolCd <= 0) {
+          e.patrolCd = 1.6 + Math.random() * 2.0;
+          const homeD = Math.hypot(e.homeX - e.x, e.homeY - e.y);
+          if (homeD > TILE * 4.5) {
+            e.patrolAng = Math.atan2(e.homeY - e.y, e.homeX - e.x);
+          } else {
+            e.patrolAng = Math.random() * Math.PI * 2;
+          }
+        }
+        targetX = e.x + Math.cos(e.patrolAng) * 40;
+        targetY = e.y + Math.sin(e.patrolAng) * 40;
+      } else if (curD > 1) {
+        let bestD = curD;
+        const neighbors = [[er - 1, ec], [er + 1, ec], [er, ec - 1], [er, ec + 1]];
+        for (const [nr, nc] of neighbors) {
+          if (nr >= 0 && nr < st.totalRows && nc >= 0 && nc < cols) {
+            const nd = st.distMap[nr * cols + nc];
+            if (nd !== -1 && nd < bestD) {
+              bestD = nd;
+              targetX = nc * TILE + TILE / 2;
+              targetY = nr * TILE + TILE / 2;
             }
+          }
+        }
+      }
+
+      // Кислотник (spitter): стріляє кислотою на середній дистанції при прямому прострілі
+      let pauseForSpit = false;
+      if (e.ranged && !e.patrol && e.stunTimer <= 0) {
+        e.spitCd -= dt;
+        if (distToPlayer > 85 && distToPlayer < 255 && this.hasLineOfSight(e.x, e.y, p.x, p.y)) {
+          pauseForSpit = true;
+          if (e.spitCd <= 0) {
+            e.spitCd = Math.max(1.5, 2.35 - progress * 0.65);
+            const ang = Math.atan2(p.y - e.y, p.x - e.x);
+            st.enemyBullets.push({
+              x: e.x + Math.cos(ang) * (e.r + 3),
+              y: e.y + Math.sin(ang) * (e.r + 3),
+              vx: Math.cos(ang) * 235,
+              vy: Math.sin(ang) * 235,
+              dmg: e.dmg * 0.9,
+              r: 5.5,
+              life: 1.6
+            });
+            this.beep(260, 0.06, 'sine', 0.03, -90);
           }
         }
       }
@@ -1360,7 +1724,11 @@ window.MineGame = {
       const dx = targetX - e.x;
       const dy = targetY - e.y;
       const d = Math.hypot(dx, dy) || 1;
-      const spdMult = e.stunTimer > 0 ? 0.15 : (isStalling ? 1.32 : 1.0);
+      let spdMult = e.stunTimer > 0 ? 0.15 : (e.patrol ? 0.52 : (isStalling ? 1.32 : 1.0));
+      if (e.cryoTimer > 0 && !e.cryoImmune) spdMult *= 0.60; // Кріо сповільнення -40%
+      if (e.inMagma && e.fireResist) spdMult *= 1.25;        // Вогнежук прискорюється в магмі!
+      if (pauseForSpit) spdMult *= 0.25;
+
       let vx = (dx / d) * e.speed * spdMult + (e.knockVx || 0);
       let vy = (dy / d) * e.speed * spdMult + (e.knockVy || 0);
 
@@ -1422,11 +1790,10 @@ window.MineGame = {
         if (p.boostTimer > 0 || (hasInput && frontDot > 0.55)) {
           // Шнек / Ривок перемелює жука спереду і відкидає його!
           const ramDmg = p.boostTimer > 0 ? Math.max(24, p.baseDrillDps * 1.8) : p.baseDrillDps * 0.85;
-          e.hp -= ramDmg;
-          e.flash = 0.12;
-          e.stunTimer = 0.35;
-          e.knockVx = dirToBugX * 220;
-          e.knockVy = dirToBugY * 220;
+          const kbMult = 1 - (e.kbResist || 0);
+          this.damageEnemy(e, ramDmg, { isDrill: true, stun: 0.35 });
+          e.knockVx = dirToBugX * 220 * kbMult;
+          e.knockVy = dirToBugY * 220 * kbMult;
           this.spawnParticles(e.x, e.y, '#fde047', 6, 130, 3);
           this.beep(150, 0.07, 'sawtooth', 0.04, -40);
         } else if (e.atkCd <= 0 && p.invuln <= 0) {
@@ -1672,6 +2039,57 @@ window.MineGame = {
     // Шари 0–1 (тінь + сліди гусениць) — на ґрунті, під кулями та ворогами
     window.drawDrillRig(ctx, Object.assign({}, rigDrawOpts, { layers: 'ground' }));
 
+    // Нори жуків (лігва)
+    for (const brw of st.burrows) {
+      if (!brw.alive) continue;
+      const pulse = 1 + Math.sin(st.elapsed * 4.5 + brw.id) * 0.08;
+      ctx.save();
+      ctx.translate(brw.x, brw.y);
+      ctx.fillStyle = brw.flash > 0 ? '#ffffff' : '#3b0764';
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, brw.radius * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Темний вхід у нору
+      ctx.fillStyle = '#09090b';
+      ctx.beginPath();
+      ctx.arc(0, 0, brw.radius * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      if (brw.hp < brw.maxHp) {
+        const bw = 38;
+        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        ctx.fillRect(brw.x - bw / 2, brw.y - brw.radius - 9, bw, 4);
+        ctx.fillStyle = '#c084fc';
+        ctx.fillRect(brw.x - bw / 2, brw.y - brw.radius - 9, bw * Math.max(0, brw.hp / brw.maxHp), 4);
+      }
+    }
+
+    // Сундуки із золотом усередині нір
+    for (const ch of st.chests) {
+      if (ch.opened) continue;
+      const glow = 0.55 + Math.sin(st.elapsed * 5 + ch.id) * 0.25;
+      ctx.save();
+      ctx.translate(ch.x, ch.y);
+      ctx.fillStyle = `rgba(250, 204, 21, ${glow * 0.35})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+      // Корпус сундука
+      ctx.fillStyle = '#92400e';
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(-13, -10, 26, 20);
+      ctx.strokeRect(-13, -10, 26, 20);
+      // Золота смуга і замок
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-13, -2, 26, 3);
+      ctx.fillRect(-3, -4, 6, 7);
+      ctx.restore();
+    }
+
     // Сейсмо-міни
     for (const m of st.mines) {
       const blink = Math.sin(st.elapsed * 10) > 0;
@@ -1769,23 +2187,75 @@ window.MineGame = {
       ctx.fill();
     }
 
-    // Вороги
+    // Ворожі кислотні снаряди
+    for (const eb of st.enemyBullets) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(163, 230, 53, 0.35)';
+      ctx.beginPath();
+      ctx.arc(eb.x, eb.y, eb.r * 1.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#a3e635';
+      ctx.beginPath();
+      ctx.arc(eb.x, eb.y, eb.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Вороги (6 унікальних типів + індикатори кріо/вогню)
     for (const e of st.enemies) {
       const enemyImg = window.getLoadedImage(e.heavy ? 'enemies.bugHeavy' : 'enemies.bugSmall');
       ctx.save();
       ctx.translate(e.x, e.y);
-      ctx.rotate(Math.atan2(p.y - e.y, p.x - e.x));
-      if (enemyImg) {
+      ctx.rotate(e.patrol ? e.patrolAng : Math.atan2(p.y - e.y, p.x - e.x));
+      if (enemyImg && e.type === 'rusher') {
         const sz = e.r * 2.4;
         ctx.drawImage(enemyImg, -sz / 2, -sz / 2, sz, sz);
       } else {
-        ctx.fillStyle = e.flash > 0 ? '#ffffff' : (e.heavy ? '#991b1b' : '#dc2626');
+        const baseFill = e.flash > 0 ? '#ffffff' : (e.cryoTimer > 0 && !e.cryoImmune ? '#38bdf8' : (e.fill || '#dc2626'));
+        ctx.fillStyle = baseFill;
         ctx.beginPath();
         ctx.ellipse(0, 0, e.r * 1.15, e.r * 0.85, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = e.heavy ? '#fca5a5' : '#450a0a';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = e.burnTimer > 0 ? '#fb923c' : (e.stroke || '#450a0a');
+        ctx.lineWidth = e.type === 'armored' ? 3.2 : 2;
         ctx.stroke();
+
+        // Унікальні деталі кожного типу
+        if (e.type === 'armored') {
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(-e.r * 0.4, -e.r * 0.7);
+          ctx.lineTo(-e.r * 0.4, e.r * 0.7);
+          ctx.moveTo(e.r * 0.2, -e.r * 0.75);
+          ctx.lineTo(e.r * 0.2, e.r * 0.75);
+          ctx.stroke();
+        } else if (e.type === 'spitter') {
+          ctx.fillStyle = '#bef264';
+          ctx.beginPath();
+          ctx.arc(-e.r * 0.35, 0, e.r * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (e.type === 'pyro') {
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.arc(0, 0, e.r * 0.38, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (e.type === 'frost') {
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(-e.r * 0.5, 0); ctx.lineTo(e.r * 0.5, 0);
+          ctx.moveTo(0, -e.r * 0.5); ctx.lineTo(0, e.r * 0.5);
+          ctx.stroke();
+        } else if (e.type === 'brood') {
+          ctx.fillStyle = '#f0abfc';
+          ctx.beginPath();
+          ctx.arc(-e.r * 0.3, -e.r * 0.25, 3.2, 0, Math.PI * 2);
+          ctx.arc(-e.r * 0.3, e.r * 0.25, 3.2, 0, Math.PI * 2);
+          ctx.arc(-e.r * 0.6, 0, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
         // Щелепи
         ctx.fillStyle = '#fde047';
         ctx.beginPath();
@@ -1800,10 +2270,10 @@ window.MineGame = {
       ctx.restore();
 
       if (e.hp < e.maxHp) {
-        const bw = e.r * 2;
+        const bw = e.r * 2.1;
         ctx.fillStyle = 'rgba(0,0,0,0.65)';
         ctx.fillRect(e.x - bw / 2, e.y - e.r - 7, bw, 3.5);
-        ctx.fillStyle = '#ef4444';
+        ctx.fillStyle = e.fill || '#ef4444';
         ctx.fillRect(e.x - bw / 2, e.y - e.r - 7, bw * Math.max(0, e.hp / e.maxHp), 3.5);
       }
     }
@@ -1829,6 +2299,28 @@ window.MineGame = {
         ctx.moveTo(9, 0);
         ctx.lineTo(-5, -5);
         ctx.lineTo(-5, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Стрілка-радар на близький сундук у норі (у радіусі 8.5 блоків)
+    for (const ch of st.chests) {
+      if (ch.opened) continue;
+      const distBlocks = Math.hypot(ch.x - p.x, ch.y - p.y) / TILE;
+      if (distBlocks <= 8.5 && distBlocks > 1.5) {
+        const ang = Math.atan2(ch.y - p.y, ch.x - p.x);
+        const mx = p.x + Math.cos(ang) * 44;
+        const my = p.y + Math.sin(ang) * 44;
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(-4, -4.5);
+        ctx.lineTo(-4, 4.5);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
