@@ -12,9 +12,9 @@ const B_STONE = B_GRAVEL; // зворотна сумісність посила�
 const B_WALL = 9;   // Незруйновні стіни шахти
 
 const BLOCK_DEFS = {
-  [B_SAND]:   { key: 'block.sand',   asset: 'blocks.sand',   hp: 10, fill: '#d6a15c', shade: '#b5803d', hi: '#eab975', chip: '#d8b47c', xp: 1 },
-  [B_CLAY]:   { key: 'block.clay',   asset: 'blocks.clay',   hp: 20, fill: '#9e583c', shade: '#7c3f28', hi: '#b86e50', chip: '#a86b4c', xp: 2 },
-  [B_GRAVEL]: { key: 'block.gravel', asset: 'blocks.gravel', hp: 50, fill: '#7c766e', shade: '#59544e', hi: '#9c968d', chip: '#918b82', xp: 4 }
+  [B_SAND]:   { key: 'block.sand',   asset: 'blocks.sand',   hp: 10, fill: '#d6a15c', shade: '#b5803d', hi: '#eab975', chip: '#d8b47c', xp: 1, gold: 1 },
+  [B_CLAY]:   { key: 'block.clay',   asset: 'blocks.clay',   hp: 20, fill: '#9e583c', shade: '#7c3f28', hi: '#b86e50', chip: '#a86b4c', xp: 2, gold: 2 },
+  [B_GRAVEL]: { key: 'block.gravel', asset: 'blocks.gravel', hp: 50, fill: '#7c766e', shade: '#59544e', hi: '#9c968d', chip: '#918b82', xp: 4, gold: 5 }
 };
 
 window.MineGame = {
@@ -287,31 +287,8 @@ window.MineGame = {
       }
     }
 
-    // Вбудовуємо ЗОЛОТО у вже існуючі блоки (вікнами 5x5 блоків — гарантовано >= 1-2 золотих блоки на будь-якому екрані!)
-    for (let wr = surfaceOffset; wr < totalRows - 1; wr += 5) {
-      for (let wc = 1; wc <= playCols; wc += 5) {
-        const candidates = [];
-        for (let dr = 0; dr < 5 && wr + dr < totalRows - 1; dr++) {
-          for (let dc = 0; dc < 5 && wc + dc <= playCols; dc++) {
-            const cell = grid[wr + dr][wc + dc];
-            if (cell && (cell.type === B_SAND || cell.type === B_CLAY || cell.type === B_STONE)) {
-              candidates.push(cell);
-            }
-          }
-        }
-        if (candidates.length > 0) {
-          // 1 або 2 блоки золота на кожен квадрат 5x5 (це ~5.5% карти, рівномірно без пустих екранів)
-          const picks = Math.random() < 0.38 ? 2 : 1;
-          for (let p = 0; p < picks && candidates.length > 0; p++) {
-            const idx = Math.floor(Math.random() * candidates.length);
-            const chosen = candidates.splice(idx, 1)[0];
-            if (chosen.type === B_SAND) chosen.gold = 9 + Math.floor(Math.random() * 5);       // 9..13
-            else if (chosen.type === B_CLAY) chosen.gold = 16 + Math.floor(Math.random() * 8); // 16..23
-            else chosen.gold = 36 + Math.floor(Math.random() * 15);                            // 36..50
-          }
-        }
-      }
-    }
+    // Золото тепер нараховується строго за кожен зруйнований блок:
+    // Пісок = 1, Глина = 2, Гравій = 5 (Камінь далі = 10).
 
     // Ховаємо 3 РІДКІСНІ АРТЕФАКТИ всередині блоків на різних глибинах
     const bands = [
@@ -383,6 +360,7 @@ window.MineGame = {
         perks: {
           ricochet: 0, magma: 0, shrapnel: 0, overheat: 0, drone: 0,
           arc: 0, collapse: 0, cryo: 0, leech: 0, sonic: 0,
+          flamethrower: 0, mines: 0, magnet: 0, overload: 0,
           rapid: 0, overdrive: 0
         },
         perkPower: {},        // накопичений множник рарності по перку
@@ -393,6 +371,9 @@ window.MineGame = {
         sonicCd: 0,
         overheatCd: 0,
         magmaCd: 0,
+        flameCd: 0,
+        mineCd: 0,
+        magnetCd: 0,
         droneAngle: 0,
         droneHitCd: 0,
         // Модульний рендер (js/rig.js)
@@ -409,10 +390,11 @@ window.MineGame = {
       particles: [],
       trackDecals: [], // шар 1: сліди гусениць на ґрунті
       magmaZones: [],  // розпечені колії від перку magma
+      mines: [],       // сейсмо-міни в тунелі
       rings: [],       // ударні / звукові / вогняні кільця
       arcs: [],        // ланцюгові блискавки
       floaters: [],
-      spawnTimer: 2.0,
+      spawnTimer: 1.0,
       camX: startX,
       camY: startY + 70
     };
@@ -528,7 +510,8 @@ window.MineGame = {
 
   gainRunXp(amount) {
     const p = this.state.player;
-    p.xp += amount;
+    const bonusMult = p.perks.magnet > 0 ? 1 + this.getPerkPower('magnet') * 0.35 : 1;
+    p.xp += amount * bonusMult;
     if (p.xp >= p.xpNeed && !this.paused) {
       p.xp -= p.xpNeed;
       p.runLvl += 1;
@@ -610,6 +593,19 @@ window.MineGame = {
           const heal = 6 + Math.round(this.getPerkPower('leech') * 4);
           p.hp = Math.min(p.maxHp, p.hp + heal);
           this.addFloater(p.x, p.y - 26, `+${heal} HP`, '#4ade80', 13);
+        }
+      }
+      // Ланцюговий вибух (overload): підпалені або заморожені жуки вибухають після смерті
+      if (p.perks.overload > 0 && !opts.isOverload && (e.burnTimer > 0 || e.cryoTimer > 0)) {
+        const opwr = this.getPerkPower('overload');
+        const blastR = 72 + opwr * 12;
+        const blastDmg = p.baseTurretDmg * (0.85 + opwr * 0.35);
+        st.rings.push({ x: e.x, y: e.y, r: 8, maxR: blastR, color: e.cryoTimer > 0 ? '#67e8f9' : '#fb923c', life: 0.25, maxLife: 0.25, width: 5 });
+        for (const e2 of st.enemies) {
+          if (e2 === e || e2.hp <= 0) continue;
+          if (Math.hypot(e2.x - e.x, e2.y - e.y) <= blastR) {
+            this.damageEnemy(e2, blastDmg, { isExplosion: true, isOverload: true });
+          }
         }
       }
       return true;
@@ -743,14 +739,16 @@ window.MineGame = {
     this.spawnParticles(wx, wy, def ? def.chip : '#cbd5e1', 9, 130, 4);
     this.beep(cell.type === B_STONE ? 120 : 190, 0.05, 'square', 0.025, -40);
 
-    // Видача вбудованого золота
-    if (cell.gold > 0) {
-      st.runGold += cell.gold;
-      this.spawnParticles(wx, wy, '#facc15', 11, 160, 4.2);
-      this.beep(660, 0.09, 'triangle', 0.05, 220);
-      this.addFloater(wx, wy - 6, window.I18N.t('float.gold', { val: cell.gold }), '#fde047', 14);
-      // Бур-вампір: блок із золотом відновлює міцність
-      if (p.perks.leech > 0) {
+    // Нарахування золота строго за кількість зруйнованих блоків (Пісок=1, Глина=2, Гравій=5, Камінь=10)
+    const blockGold = def ? (def.gold || 0) : 0;
+    if (blockGold > 0) {
+      st.runGold += blockGold;
+      if (cell.type === B_GRAVEL) {
+        this.spawnParticles(wx, wy, '#facc15', 8, 130, 3.6);
+        this.addFloater(wx, wy - 6, window.I18N.t('float.gold', { val: blockGold }), '#fde047', 12);
+      }
+      // Бур-вампір: гравійний блок відновлює міцність
+      if (p.perks.leech > 0 && cell.type === B_GRAVEL) {
         const heal = 4 + Math.round(this.getPerkPower('leech') * 2.5);
         p.hp = Math.min(p.maxHp, p.hp + heal);
         this.addFloater(p.x, p.y - 24, `+${heal} HP`, '#4ade80', 12);
@@ -1296,15 +1294,15 @@ window.MineGame = {
       }
     }
 
-    // Спавн рою (агресивніший, зростає з глибиною та часом)
+    // Спавн рою (агресивний уже з самого початку спуску!)
     const progress = st.elapsed / st.totalDuration;
-    const isStalling = p.stallOnStoneSec > 2.2 || p.lowMoveSec > 5.5;
-    st.spawnTimer -= dt * (isStalling ? 2.8 : 1.25);
-    const maxEnemies = isStalling ? 24 : Math.min(20, 10 + Math.floor(progress * 10));
-    if (st.spawnTimer <= 0 && st.enemies.length < maxEnemies && curDepthM >= 2 && st.elapsed > 2.5) {
+    const isStalling = p.stallOnStoneSec > 2.0 || p.lowMoveSec > 5.0;
+    st.spawnTimer -= dt * (isStalling ? 3.0 : 1.45);
+    const maxEnemies = isStalling ? 28 : Math.min(24, 14 + Math.floor(progress * 10));
+    if (st.spawnTimer <= 0 && st.enemies.length < maxEnemies && curDepthM >= 1 && st.elapsed > 1.2) {
       this.spawnMonster(isStalling);
-      if (isStalling || progress > 0.35 || Math.random() < 0.35) this.spawnMonster(isStalling);
-      st.spawnTimer = Math.max(1.15, 2.75 - progress * 1.45);
+      if (isStalling || progress > 0.15 || Math.random() < 0.55) this.spawnMonster(isStalling);
+      st.spawnTimer = Math.max(0.95, 2.05 - progress * 1.05);
     }
 
     // Рух ворогів + ТВЕРДЕ ВИШТОВХУВАННЯ з корпусу бура (жук ніколи не заїде всередину!)
@@ -1673,6 +1671,24 @@ window.MineGame = {
     });
     // Шари 0–1 (тінь + сліди гусениць) — на ґрунті, під кулями та ворогами
     window.drawDrillRig(ctx, Object.assign({}, rigDrawOpts, { layers: 'ground' }));
+
+    // Сейсмо-міни
+    for (const m of st.mines) {
+      const blink = Math.sin(st.elapsed * 10) > 0;
+      ctx.save();
+      ctx.fillStyle = '#292524';
+      ctx.strokeStyle = blink ? '#ef4444' : '#f59e0b';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = blink ? '#ef4444' : '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Магматичний шлейф
     for (const z of st.magmaZones) {

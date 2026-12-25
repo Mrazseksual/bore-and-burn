@@ -16,7 +16,11 @@ window.PERK_DEFS = [
   { id: 'collapse', icon: '🪨', maxLvl: 5 },
   { id: 'cryo',     icon: '❄️', maxLvl: 5 },
   { id: 'leech',    icon: '🩸', maxLvl: 5 },
-  { id: 'sonic',    icon: '🔊', maxLvl: 5 }
+  { id: 'sonic',    icon: '🔊', maxLvl: 5 },
+  { id: 'flamethrower', icon: '🧯', maxLvl: 5 },
+  { id: 'mines',    icon: '💣', maxLvl: 5 },
+  { id: 'magnet',   icon: '🧲', maxLvl: 5 },
+  { id: 'overload', icon: '☄️', maxLvl: 5 }
 ];
 
 window.SYNERGY_DEFS = [
