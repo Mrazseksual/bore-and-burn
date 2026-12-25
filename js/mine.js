@@ -758,7 +758,7 @@ window.MineGame = {
     this.paused = false;
     this.computeTunnelBFS();
     if (params.mutator) {
-      this.showEventBanner(`${params.mutator.icon} ${window.I18N.t('mutator.banner', { lvl: params.level, name: window.I18N.t('mutator.' + params.mutator.id) })}`, '#facc15');
+      this.showEventBanner(window.I18N.t('mutator.banner', { lvl: params.level, name: window.I18N.t('mutator.' + params.mutator.id) }), '#facc15');
     }
     this.lastTime = performance.now();
     if (!this.rafId) {
@@ -944,7 +944,7 @@ window.MineGame = {
     p.invuln = 0.7;
     st.rings.push({ x: p.x, y: p.y, r: 16, maxR: 135, color: '#38bdf8', life: 0.35, maxLife: 0.35, width: 7 });
     this.beep(420, 0.18, 'triangle', 0.07, -180);
-    this.addFloater(p.x, p.y - 24, '🛡️ AEGIS!', '#38bdf8', 14);
+    this.addFloater(p.x, p.y - 24, 'AEGIS!', '#38bdf8', 14);
     for (const e of st.enemies) {
       if (e.hp <= 0) continue;
       const d = Math.hypot(e.x - p.x, e.y - p.y);
@@ -1008,7 +1008,7 @@ window.MineGame = {
         const next = window.getActiveSynergies(p.perks);
         next.forEach(sid => {
           if (!prev.has(sid)) {
-            this.addFloater(p.x, p.y - 38, '⚡ ' + window.I18N.t('synergy.' + sid), '#e879f9', 16);
+            this.addFloater(p.x, p.y - 38, window.I18N.t('synergy.' + sid), '#e879f9', 16);
           }
         });
         p.activeSynergies = next;
@@ -3590,21 +3590,7 @@ window.MineGame = {
         }
 
         if (cell.artifact) {
-          const pulse = 0.65 + Math.sin(st.elapsed * 6 + r) * 0.35;
-          const gx = x + TILE / 2;
-          const gy = y + TILE / 2;
-          const ag = ctx.createRadialGradient(gx, gy, 2, gx, gy, 24);
-          ag.addColorStop(0, `rgba(56, 189, 248, ${0.42 * pulse})`);
-          ag.addColorStop(1, 'rgba(56, 189, 248, 0)');
-          ctx.fillStyle = ag;
-          ctx.beginPath();
-          ctx.arc(gx, gy, 24, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.font = '18px system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(cell.artifact.icon, gx, gy + 1);
-          ctx.textBaseline = 'alphabetic';
+          this.drawArtifactRelic(ctx, x + TILE / 2, y + TILE / 2, cell.artifact, st.elapsed, r * 0.7 + c * 1.3);
         }
       }
     }
@@ -4536,6 +4522,204 @@ window.MineGame = {
       ctx.fill();
       ctx.restore();
     }
+  },
+
+  drawArtifactRelic(ctx, gx, gy, artDef, elapsed, seed) {
+    const col = (artDef && artDef.color) || '#38bdf8';
+    const id = (artDef && artDef.id) || 'core_shard';
+    const pulse = 0.72 + Math.sin(elapsed * 5.2 + seed) * 0.28;
+    const bob = Math.sin(elapsed * 3.4 + seed) * 1.8;
+
+    ctx.save();
+    ctx.translate(gx, gy + bob);
+
+    // 1. Wide luminous aura in relic's signature color so it stands out through rock
+    const aura = ctx.createRadialGradient(0, 0, 3, 0, 0, 34);
+    aura.addColorStop(0, col + 'bb');
+    aura.addColorStop(0.45, col + '44');
+    aura.addColorStop(1, col + '00');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Expanding sonar ping ring
+    const ping = (elapsed * 0.85 + seed * 0.37) % 1;
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = (1 - ping) * 0.75;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14 + ping * 22, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 3. Rotating 4-ray diamond star flare behind socket
+    ctx.save();
+    ctx.rotate(elapsed * 0.9 + seed);
+    ctx.globalAlpha = 0.55 * pulse;
+    ctx.fillStyle = '#fef9c3';
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, -25);
+      ctx.lineTo(2.4, -8);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(-2.4, -8);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 4. High-contrast dark stone relic socket with glowing beveled rim
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(10, 12, 18, 0.88)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 16.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, 13.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 5. Bespoke vector relic icon
+    if (id === 'amber_fossil') {
+      // Faceted glowing amber gemstone with trapped fossil silhouette
+      const g = ctx.createLinearGradient(-9, -11, 9, 11);
+      g.addColorStop(0, '#fef08a');
+      g.addColorStop(0.5, '#f59e0b');
+      g.addColorStop(1, '#9a3412');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, -11.5);
+      ctx.lineTo(8.5, -5);
+      ctx.lineTo(7, 8);
+      ctx.lineTo(0, 11.5);
+      ctx.lineTo(-7, 8);
+      ctx.lineTo(-8.5, -5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fde68a';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      // Fossil beetle core inside
+      ctx.fillStyle = '#451a03';
+      ctx.beginPath();
+      ctx.ellipse(0, 0.5, 3, 4.8, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      // Specular glint
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.beginPath();
+      ctx.ellipse(-3.5, -5.5, 1.8, 3, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (id === 'ancient_gear') {
+      // Ancient clockwork bronze/cyan cog
+      ctx.save();
+      ctx.rotate(elapsed * 0.7);
+      ctx.fillStyle = '#38bdf8';
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 1.1;
+      const teeth = 8;
+      ctx.beginPath();
+      for (let i = 0; i < teeth * 2; i++) {
+        const a = (i * Math.PI) / teeth;
+        const rad = i % 2 === 0 ? 11.5 : 8.2;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#0c4a6e';
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (id === 'obsidian_idol') {
+      // Carved violet-obsidian totem mask with glowing eyes
+      const g = ctx.createLinearGradient(0, -11, 0, 11);
+      g.addColorStop(0, '#c084fc');
+      g.addColorStop(0.55, '#581c87');
+      g.addColorStop(1, '#1e1b4b');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(-6, -10.5);
+      ctx.lineTo(0, -12);
+      ctx.lineTo(6, -10.5);
+      ctx.lineTo(8.5, -2);
+      ctx.lineTo(6, 10);
+      ctx.lineTo(0, 11.5);
+      ctx.lineTo(-6, 10);
+      ctx.lineTo(-8.5, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#e9d5ff';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      // Glowing idol eyes
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(-5, -4, 3.2, 2.2);
+      ctx.fillRect(1.8, -4, 3.2, 2.2);
+      // Brow & mouth rune
+      ctx.fillStyle = '#f0abfc';
+      ctx.fillRect(-3.5, 3, 7, 1.8);
+    } else if (id === 'star_compass') {
+      // Brass star compass with glowing 4-point rose
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(0, -10.5); ctx.lineTo(2.6, -2.6); ctx.lineTo(10.5, 0); ctx.lineTo(2.6, 2.6);
+      ctx.lineTo(0, 10.5); ctx.lineTo(-2.6, 2.6); ctx.lineTo(-10.5, 0); ctx.lineTo(-2.6, -2.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.moveTo(0, -10.5); ctx.lineTo(2.4, -2.4); ctx.lineTo(-2.4, -2.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#422006';
+      ctx.beginPath();
+      ctx.arc(0, 0, 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // core_shard (default): radiant crystalline diamond prism
+      const g = ctx.createLinearGradient(-8, -11, 8, 11);
+      g.addColorStop(0, '#ecfeff');
+      g.addColorStop(0.4, '#22d3ee');
+      g.addColorStop(1, '#0369a1');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, -12);
+      ctx.lineTo(9, -2);
+      ctx.lineTo(0, 12);
+      ctx.lineTo(-9, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#cffafe';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      // Inner crystal facet
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath();
+      ctx.moveTo(0, -12);
+      ctx.lineTo(4, -2);
+      ctx.lineTo(0, 2);
+      ctx.lineTo(-4, -2);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.restore();
   },
 
   loop(now) {

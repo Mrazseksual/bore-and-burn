@@ -4,18 +4,18 @@
 const SAVE_KEY = 'bur_titan_mvp_save_v1';
 
 window.ARTIFACTS_CATALOG = [
-  { id: 'amber_fossil', icon: '🟠', color: '#f59e0b', value: 45 },
-  { id: 'ancient_gear', icon: '⚙️', color: '#38bdf8', value: 60 },
-  { id: 'obsidian_idol', icon: '🗿', color: '#c084fc', value: 85 },
-  { id: 'core_shard', icon: '💎', color: '#22d3ee', value: 115 },
-  { id: 'star_compass', icon: '🧭', color: '#facc15', value: 150 }
+  { id: 'amber_fossil', icon: 'amber_fossil', color: '#f59e0b', value: 45 },
+  { id: 'ancient_gear', icon: 'ancient_gear', color: '#38bdf8', value: 60 },
+  { id: 'obsidian_idol', icon: 'obsidian_idol', color: '#c084fc', value: 85 },
+  { id: 'core_shard', icon: 'core_shard', color: '#22d3ee', value: 115 },
+  { id: 'star_compass', icon: 'star_compass', color: '#facc15', value: 150 }
 ];
 
 window.WORKSHOP_UPGRADES = [
   {
     id: 'drillDmg',
     max: 999,
-    icon: '⛏️',
+    icon: 'drillDmg',
     baseCost: 55,
     costMult: 1.32,
     getValue(lvl) {
@@ -30,7 +30,7 @@ window.WORKSHOP_UPGRADES = [
   {
     id: 'speed',
     max: 35,
-    icon: '⚙️',
+    icon: 'speed',
     baseCost: 50,
     costMult: 1.30,
     getValue(lvl) {
@@ -43,7 +43,7 @@ window.WORKSHOP_UPGRADES = [
   {
     id: 'drillSize',
     max: 25,
-    icon: '📐',
+    icon: 'drillSize',
     baseCost: 65,
     costMult: 1.32,
     getValue(lvl) {
@@ -56,7 +56,7 @@ window.WORKSHOP_UPGRADES = [
   {
     id: 'turretDmg',
     max: 999,
-    icon: '🔫',
+    icon: 'turretDmg',
     baseCost: 55,
     costMult: 1.31,
     getValue(lvl) {
@@ -77,9 +77,9 @@ window.SMELTER_CONFIG = {
 
 // Дослідження Лабораторії (Рероли карток, Бани зайвих перків, Шанс рідкісних/епічних)
 window.LAB_UPGRADES = [
-  { id: 'reroll', icon: '🔄', max: 4, baseCost: 220, costMult: 1.85 },
-  { id: 'ban',    icon: '🚫', max: 4, baseCost: 250, costMult: 1.85 },
-  { id: 'luck',   icon: '🍀', max: 5, baseCost: 200, costMult: 1.75 }
+  { id: 'reroll', icon: 'reroll', max: 4, baseCost: 220, costMult: 1.85 },
+  { id: 'ban',    icon: 'ban',    max: 4, baseCost: 250, costMult: 1.85 },
+  { id: 'luck',   icon: 'luck',   max: 5, baseCost: 200, costMult: 1.75 }
 ];
 
 window.getLabUpgradeCost = function getLabUpgradeCost(def, curLvl) {
@@ -109,9 +109,9 @@ window.getBestiaryBonuses = function getBestiaryBonuses(save, enemyType) {
 
 // Класи машин-бурів (купівля за злитки в Ангарі)
 window.RIG_CLASSES = [
-  { id: 'standard', icon: '🚜', ingotCost: 0, drillCount: 1, weapon: 'turret',       hpMult: 1.0, speedMult: 1.0,  fireBonus: 1.0 },
-  { id: 'twin',     icon: '⚒️', ingotCost: 3, drillCount: 2, weapon: 'turret',       hpMult: 1.2, speedMult: 0.92, fireBonus: 1.0 },
-  { id: 'pyro',     icon: '🔥', ingotCost: 5, drillCount: 1, weapon: 'flamethrower', hpMult: 1.1, speedMult: 1.04, fireBonus: 1.15 }
+  { id: 'standard', icon: 'standard', ingotCost: 0, drillCount: 1, weapon: 'turret',       hpMult: 1.0, speedMult: 1.0,  fireBonus: 1.0 },
+  { id: 'twin',     icon: 'twin',     ingotCost: 3, drillCount: 2, weapon: 'turret',       hpMult: 1.2, speedMult: 0.92, fireBonus: 1.0 },
+  { id: 'pyro',     icon: 'pyro',     ingotCost: 5, drillCount: 1, weapon: 'flamethrower', hpMult: 1.1, speedMult: 1.04, fireBonus: 1.15 }
 ];
 
 window.getSelectedRigClass = function getSelectedRigClass(save) {
@@ -121,9 +121,9 @@ window.getSelectedRigClass = function getSelectedRigClass(save) {
 
 // Передбойові витратники Торговця (діють на наступний спуск, купуються за золото)
 window.MERCHANT_CONSUMABLES = [
-  { id: 'repair_kit',  icon: '🛠️', cost: 140 },
-  { id: 'nitro_pack',  icon: '⚡', cost: 160 },
-  { id: 'gold_magnet', icon: '🧲', cost: 190 }
+  { id: 'repair_kit',  icon: 'repair_kit',  cost: 140 },
+  { id: 'nitro_pack',  icon: 'nitro_pack',  cost: 160 },
+  { id: 'gold_magnet', icon: 'gold_magnet', cost: 190 }
 ];
 
 // Апгрейди Радарної вишки (LV.1..3: підсвітка жил, сундуків, нір і артефактів)
@@ -515,11 +515,11 @@ window.getUpgradeCost = function getUpgradeCost(upgDef, currentLvl) {
 };
 
 window.MINE_MUTATORS = [
-  { id: 'magma_vein',  icon: '🌋', goldMult: 1.25, xpMult: 1.0,  enemyHpMult: 1.0,  extraBurrows: 0, boostType: 'pyro' },
-  { id: 'permafrost',  icon: '❄️', goldMult: 1.0,  xpMult: 1.25, enemyHpMult: 1.0,  extraBurrows: 0, boostType: 'frost' },
-  { id: 'unstable',    icon: '💣', goldMult: 1.15, xpMult: 1.0,  enemyHpMult: 1.0,  extraBurrows: 2, boostType: 'kamikaze' },
-  { id: 'digger_nest', icon: '⛏️', goldMult: 1.35, xpMult: 1.0,  enemyHpMult: 1.05, extraBurrows: 1, boostType: 'digger' },
-  { id: 'elite_swarm', icon: '👑', goldMult: 1.40, xpMult: 1.15, enemyHpMult: 1.25, extraBurrows: 1, boostType: 'brood' }
+  { id: 'magma_vein',  icon: 'magma_vein',  goldMult: 1.25, xpMult: 1.0,  enemyHpMult: 1.0,  extraBurrows: 0, boostType: 'pyro' },
+  { id: 'permafrost',  icon: 'permafrost',  goldMult: 1.0,  xpMult: 1.25, enemyHpMult: 1.0,  extraBurrows: 0, boostType: 'frost' },
+  { id: 'unstable',    icon: 'unstable',    goldMult: 1.15, xpMult: 1.0,  enemyHpMult: 1.0,  extraBurrows: 2, boostType: 'kamikaze' },
+  { id: 'digger_nest', icon: 'digger_nest', goldMult: 1.35, xpMult: 1.0,  enemyHpMult: 1.05, extraBurrows: 1, boostType: 'digger' },
+  { id: 'elite_swarm', icon: 'elite_swarm', goldMult: 1.40, xpMult: 1.15, enemyHpMult: 1.25, extraBurrows: 1, boostType: 'brood' }
 ];
 
 window.getMineParams = function getMineParams(save) {

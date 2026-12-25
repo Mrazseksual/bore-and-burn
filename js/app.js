@@ -1,14 +1,7 @@
 // Керування екранами: Головне Меню -> Інтерактивне Містечко -> Шахта -> Підсумки -> Анімація Еволюції Бура.
 // Жодного зашитого слова — весь текст береться виключно з window.I18N.t(...).
 
-// Стійкі дизельпанк SVG-іконки замість системних емодзі у HUD та підписах
-window.UI_ICONS = {
-  coin: `<svg viewBox="0 0 16 16" class="w-3 h-3 shrink-0 inline-block" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="#d97706" stroke="#fde68a" stroke-width="1.2"/><circle cx="8" cy="8" r="4" fill="#f59e0b" stroke="#92400e" stroke-width="0.9"/><path d="M8 5.2l1.6 2.8L8 10.8 6.4 8z" fill="#fef3c7"/></svg>`,
-  ingot: `<svg viewBox="0 0 16 16" class="w-3 h-3 shrink-0 inline-block" aria-hidden="true"><path d="M2.5 11.5L4.5 5.5h7l2 6z" fill="#ea580c" stroke="#fed7aa" stroke-width="1.1" stroke-linejoin="round"/><path d="M4.8 6.4h6.4l1 2.2H3.8z" fill="#fb923c"/></svg>`,
-  relic: `<svg viewBox="0 0 16 16" class="w-3 h-3 shrink-0 inline-block" aria-hidden="true"><path d="M8 1.5l4.2 5.2L8 14.5 3.8 6.7z" fill="#0284c7" stroke="#bae6fd" stroke-width="1.1" stroke-linejoin="round"/><path d="M8 2.8l2.2 3.9L8 12.6 5.8 6.7z" fill="#38bdf8"/></svg>`,
-  lock: `<svg viewBox="0 0 16 16" class="w-3 h-3 shrink-0 inline-block align-[-1.5px] mr-0.5" aria-hidden="true"><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="#d6d3d1" stroke-width="1.7" stroke-linecap="round"/><rect x="3.5" y="7" width="9" height="6.8" rx="1.4" fill="#57534e" stroke="#e7e5e4" stroke-width="1.1"/><circle cx="8" cy="10.4" r="1.1" fill="#fbbf24"/></svg>`,
-  flame: `<svg viewBox="0 0 16 16" class="w-3 h-3 shrink-0 inline-block align-[-1.5px]" aria-hidden="true"><path d="M8.5 1.8c1.8 2.4 4 4.3 4 7.3a4.5 4.5 0 1 1-9 0c0-1.9 1-3.5 2.2-4.7.2 1.2.8 2 1.6 2.3-.5-1.6-.2-3.4 1.2-4.9z" fill="#f97316" stroke="#fde68a" stroke-width="0.9"/></svg>`
-};
+// SVG-іконки (window.UI_ICONS та window.getIconSVG) визначені у js/assets.js
 
 window.AppState = {
   screen: 'menu', // 'menu' | 'town' | 'mine'
@@ -268,7 +261,7 @@ window.AppUI = {
     window.writeSave(save);
     window.MineGame.ensureAudio();
     window.MineGame.beep(520, 0.12, 'triangle', 0.05, 180);
-    this.showToast(`🚜 ${window.I18N.t(`rig.${rigId}.name`)}`);
+    this.showToast(window.I18N.t(`rig.${rigId}.name`));
     this.render();
   },
 
@@ -322,10 +315,10 @@ window.AppUI = {
           if (subEl) {
             const sName = window.I18N.t('building.smelter.name');
             if (cur.readyCount > 0) {
-              subEl.textContent = `${sName} · 🔶 +${cur.readyCount}`;
+              subEl.innerHTML = `${sName} · ${window.UI_ICONS.ingot} +${cur.readyCount}`;
             } else if (cur.activeCount > 0) {
               const soonest = Math.min(...cur.jobs.filter(j => !j.ready).map(j => j.remainingMs));
-              subEl.textContent = `${sName} · 🔥 ${window.formatTimeMMSS(soonest / 1000)}`;
+              subEl.innerHTML = `${sName} · ${window.UI_ICONS.flame} ${window.formatTimeMMSS(soonest / 1000)}`;
             }
           }
           if (cur.readyCount > 0 && !cur._notifiedReady) {
@@ -1261,9 +1254,9 @@ window.AppUI = {
     const t = k => window.I18N.t(k);
     const customImg = assetKey && window.ASSET_PATHS.buildings[assetKey];
     const stateBadge = comingSoon
-      ? `<span class="px-2 py-0.5 rounded-md bg-stone-800 text-stone-400 border border-stone-700 text-xs font-semibold">🔒 ${t('building.coming_soon')}</span>`
+      ? `<span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-stone-800 text-stone-400 border border-stone-700 text-xs font-semibold">${window.UI_ICONS.lock}${t('building.coming_soon')}</span>`
       : !unlocked
-        ? `<span class="px-2 py-0.5 rounded-md bg-red-950/70 text-red-300 border border-red-800/60 text-xs font-semibold">🔒 ${t('building.locked')}</span>`
+        ? `<span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-red-950/70 text-red-300 border border-red-800/60 text-xs font-semibold">${window.UI_ICONS.lock}${t('building.locked')}</span>`
         : badge
           ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/40 text-xs font-bold">${badge}</span>`
           : '';
@@ -1754,7 +1747,7 @@ window.AppUI = {
         return `
           <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${cCommon}');">
             <div class="flex items-center gap-2 min-w-0">
-              <div class="w-7 h-7 rounded bg-stone-950/90 border border-amber-500/40 flex items-center justify-center text-base shrink-0">${def.icon}</div>
+              <div class="w-8 h-8 rounded bg-stone-950/90 border border-amber-500/40 flex items-center justify-center shrink-0">${window.getIconSVG(def.id, 'w-6 h-6')}</div>
               <div class="min-w-0">
                 <div class="text-xs font-extrabold text-amber-100 truncate">${t(`artifact.${def.id}`)}</div>
                 <div class="text-[11px] font-mono font-bold text-amber-300">+${sellVal} G</div>
@@ -1777,7 +1770,7 @@ window.AppUI = {
         return `
           <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${isArmed ? cRare : cCommon}');">
             <div class="flex items-center gap-2 min-w-0">
-              <div class="w-8 h-8 rounded bg-stone-950/90 border ${isArmed ? 'border-emerald-400/70' : 'border-amber-500/40'} flex items-center justify-center text-base shrink-0">${c.icon}</div>
+              <div class="w-8 h-8 rounded bg-stone-950/90 border ${isArmed ? 'border-emerald-400/70' : 'border-amber-500/40'} flex items-center justify-center shrink-0">${window.getIconSVG(c.id, 'w-5 h-5')}</div>
               <div class="min-w-0">
                 <div class="text-xs font-extrabold text-amber-100 truncate">${t(`cons.${c.id}.name`)}</div>
                 <div class="text-[10px] text-stone-300 leading-snug">${t(`cons.${c.id}.desc`)}</div>
@@ -2008,7 +2001,7 @@ window.AppUI = {
                   ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
                   : 'bg-stone-900 border-stone-700 text-stone-400'
               }">
-                ${u.icon} ${Math.min(cur, targetMilestone)}/${targetMilestone}${reached ? ' ✓' : ''}
+                ${window.getIconSVG(u.id, 'w-3.5 h-3.5')} ${Math.min(cur, targetMilestone)}/${targetMilestone}
               </span>
             `;
           }).join('')
@@ -2179,7 +2172,7 @@ window.AppUI = {
         return `
           <div class="ui-card-rare space-y-1.5" style="background-image:url('${cRare}');">
             <div class="flex items-center justify-between gap-2 min-w-0">
-              <span class="text-xs font-black uppercase tracking-wide text-orange-200 truncate">${t('smelter.slot_title', { n: i + 1 })} · 🔥</span>
+              <span class="inline-flex items-center gap-1 text-xs font-black uppercase tracking-wide text-orange-200 truncate">${t('smelter.slot_title', { n: i + 1 })} ${window.UI_ICONS.flame}</span>
               <span class="text-xs font-mono font-black text-amber-300 shrink-0">${window.formatTimeMMSS(job.remainingMs / 1000)}</span>
             </div>
             <div class="w-full h-2 rounded-full bg-stone-950/90 border border-orange-500/40 overflow-hidden">
@@ -2206,8 +2199,8 @@ window.AppUI = {
               </div>
             </div>
 
-            <div class="px-2.5 py-1.5 rounded-lg bg-stone-950/80 border border-orange-500/35 text-[11px] text-orange-200/90 leading-snug break-words">
-              👑 ${t('smelter.boss_tip')}
+            <div class="flex items-start gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-950/80 border border-orange-500/35 text-[11px] text-orange-200/90 leading-snug break-words">
+              <span class="mt-0.5 shrink-0">${window.UI_ICONS.crown}</span><span>${t('smelter.boss_tip')}</span>
             </div>
 
             <div class="space-y-1.5 overflow-y-auto flex-1 pr-0.5">
@@ -2261,7 +2254,7 @@ window.AppUI = {
           <div class="${cardCls} space-y-1.5" style="background-image:url('${cardImg}');">
             <div class="flex items-start justify-between gap-2 min-w-0">
               <div class="min-w-0">
-                <div class="text-xs font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'} truncate">${r.icon} ${t(`rig.${r.id}.name`)}</div>
+                <div class="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'} truncate">${window.getIconSVG(r.id, 'w-4 h-4')}<span>${t(`rig.${r.id}.name`)}</span></div>
                 <div class="text-[11px] text-stone-300/90 leading-snug mt-0.5 break-words">${t(`rig.${r.id}.desc`)}</div>
               </div>
             </div>
@@ -2298,8 +2291,8 @@ window.AppUI = {
                 <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 drop-shadow truncate">${t('hangar.title')}</h2>
                 <p class="text-[11px] text-stone-300/90 leading-snug break-words">${t('hangar.subtitle')}</p>
               </div>
-              <span class="px-2.5 py-1 rounded bg-stone-950/90 border border-orange-500/60 text-xs font-mono font-black text-orange-300 shrink-0">
-                🔶 ${save.ingots || 0}
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-stone-950/90 border border-orange-500/60 text-xs font-mono font-black text-orange-300 shrink-0">
+                ${window.UI_ICONS.ingot}${save.ingots || 0}
               </span>
             </div>
 
@@ -2311,8 +2304,8 @@ window.AppUI = {
               <button
                 type="button"
                 onclick="AppUI.openBuilding('smelter')"
-                class="flex-1 py-2 px-3 rounded-lg bg-gradient-to-b from-orange-500/80 to-amber-700/80 border border-orange-300/60 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 cursor-pointer">
-                🔥 ${t('building.smelter.name')}
+                class="flex-1 inline-flex items-center justify-center gap-1 py-2 px-3 rounded-lg bg-gradient-to-b from-orange-500/80 to-amber-700/80 border border-orange-300/60 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 cursor-pointer">
+                ${window.UI_ICONS.flame}<span>${t('building.smelter.name')}</span>
               </button>
               <button
                 type="button"
@@ -2352,7 +2345,7 @@ window.AppUI = {
             <div class="${isMax ? 'ui-card-rare' : 'ui-card-common'} space-y-1.5" style="background-image:url('${isMax ? cRare : cCommon}');">
               <div class="flex items-start justify-between gap-2 min-w-0">
                 <div class="min-w-0">
-                  <div class="text-xs font-black uppercase tracking-wide text-cyan-200 leading-tight">${u.icon} ${t(`lab.upg.${u.id}.name`)}</div>
+                  <div class="inline-flex items-center gap-1 text-xs font-black uppercase tracking-wide text-cyan-200 leading-tight">${window.getIconSVG(u.id, 'w-3.5 h-3.5')}<span>${t(`lab.upg.${u.id}.name`)}</span></div>
                   <div class="text-[11px] text-stone-300/90 leading-snug mt-0.5 break-words">${t(`lab.upg.${u.id}.desc`)}</div>
                 </div>
                 <span class="shrink-0 text-[11px] font-mono font-black text-cyan-300">${statStr}</span>
@@ -2385,8 +2378,8 @@ window.AppUI = {
                   ? 'bg-red-950/90 border-red-400/80 text-red-200'
                   : 'bg-stone-950/85 border-stone-700/80 text-stone-200 hover:border-cyan-400/60'
               }">
-              <span class="text-[10px] font-bold leading-tight truncate min-w-0">${t(`perk.${p.id}.name`)}</span>
-              <span class="text-xs shrink-0">${isBanned ? '🚫' : '✓'}</span>
+              <span class="inline-flex items-center gap-1 text-[10px] font-bold leading-tight truncate min-w-0">${window.getIconSVG(p.id, 'w-3.5 h-3.5')}<span class="truncate">${t(`perk.${p.id}.name`)}</span></span>
+              <span class="shrink-0 flex items-center">${isBanned ? window.UI_ICONS.ban : '<span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>'}</span>
             </button>
           `;
         }).join('');
@@ -2448,16 +2441,16 @@ window.AppUI = {
         <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
           <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[94vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
             <div class="flex items-center justify-between gap-2">
-              <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-cyan-300 drop-shadow truncate">🧪 ${t('lab.title')}</h2>
+              <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-cyan-300 drop-shadow truncate">${t('lab.title')}</h2>
               <span class="px-2 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-xs font-mono font-black text-amber-300 shrink-0">
                 ${save.gold} G
               </span>
             </div>
 
             <div class="flex items-center gap-1.5">
-              ${tabBtn('upgrades', `🧬 ${t('lab.tab_upgrades')}`)}
-              ${tabBtn('bans', `🚫 ${t('lab.tab_bans')}`)}
-              ${tabBtn('bestiary', `🪲 ${t('lab.tab_bestiary')}`)}
+              ${tabBtn('upgrades', t('lab.tab_upgrades'))}
+              ${tabBtn('bans', t('lab.tab_bans'))}
+              ${tabBtn('bestiary', t('lab.tab_bestiary'))}
             </div>
 
             <div class="space-y-1.5 overflow-y-auto flex-1 pr-0.5">
@@ -2485,7 +2478,7 @@ window.AppUI = {
           <div class="w-full max-w-md bg-gradient-to-b from-stone-900 via-stone-950 to-stone-900 border-2 border-amber-400 rounded-3xl p-5 shadow-2xl space-y-4 text-center">
             <div class="space-y-1">
               <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-500/20 border border-amber-300/50 text-amber-300 text-xs font-black tracking-wider animate-pulse">
-                ✨ ${t('evo.badge')}
+                ${t('evo.badge')}
               </div>
               <h2 class="text-xl sm:text-2xl font-black text-amber-300 drop-shadow">
                 ${t('evo.title', { name: t(toSkin.key) })}
@@ -2508,7 +2501,7 @@ window.AppUI = {
                 <span class="text-xs text-stone-400 truncate max-w-[115px]">${t(fromSkin.key)}</span>
               </div>
 
-              <div class="text-xl font-black text-amber-400 px-0.5">➜</div>
+              <div class="text-lg font-black text-amber-400 px-0.5">&raquo;</div>
 
               <div class="flex flex-col items-center gap-1 p-1.5 rounded-xl bg-amber-950/30 border border-amber-400/60">
                 <span class="text-xs font-black uppercase text-amber-300">${t('evo.after')} · Mk.${evo.toTier}</span>
@@ -2517,8 +2510,8 @@ window.AppUI = {
               </div>
             </div>
 
-            <div class="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs font-bold text-emerald-200">
-              🛡️ ${t('evo.bonus', { tier: evo.toTier })}
+            <div class="inline-flex items-center justify-center gap-1.5 w-full px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs font-bold text-emerald-200">
+              ${window.UI_ICONS.shield}<span>${t('evo.bonus', { tier: evo.toTier })}</span>
             </div>
 
             <button
@@ -2568,8 +2561,8 @@ window.AppUI = {
           class="${cardClass} w-full text-left hover:brightness-115 active:scale-[0.98] transition cursor-pointer space-y-1 drop-shadow-[0_6px_14px_rgba(0,0,0,0.75)]"
           style="background-image:url('${cardBg}');">
           <div class="flex items-center justify-between gap-2 min-w-0">
-            <div class="text-xs sm:text-[13px] font-black uppercase tracking-wide ${titleColor} drop-shadow leading-tight break-words min-w-0">
-              ${t(`perk.${offer.id}.name`)}
+            <div class="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-black uppercase tracking-wide ${titleColor} drop-shadow leading-tight break-words min-w-0">
+              ${window.getIconSVG(offer.id, 'w-4 h-4')}<span>${t(`perk.${offer.id}.name`)}</span>
             </div>
             <span class="shrink-0 min-w-[24px] h-5 px-1.5 rounded flex items-center justify-center text-[11px] font-mono font-black bg-stone-950/90 border border-amber-400/60 text-amber-200">
               ${offer.nextLvl}
@@ -2595,8 +2588,8 @@ window.AppUI = {
               <button
                 type="button"
                 onclick="AppUI.rerollPerks()"
-                class="w-full py-2 px-3 rounded-lg bg-gradient-to-b from-cyan-400 to-sky-600 border border-cyan-200/80 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition cursor-pointer shadow-lg">
-                🔄 ${t('perk.reroll_btn', { n: rerollsLeft })}
+                class="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-gradient-to-b from-cyan-400 to-sky-600 border border-cyan-200/80 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition cursor-pointer shadow-lg">
+                ${window.UI_ICONS.reroll}<span>${t('perk.reroll_btn', { n: rerollsLeft })}</span>
               </button>
             ` : ''}
           </div>
@@ -2620,25 +2613,25 @@ window.AppUI = {
             </div>
 
             <div class="p-3.5 rounded-xl bg-stone-950 border border-stone-800 space-y-1.5 text-xs font-mono text-left">
-              <div class="${res.won ? 'text-amber-300 font-bold' : 'text-red-400 line-through'}">
-                🪙 ${res.won ? t('result.gold_kept', { val: res.goldEarned }) : t('result.gold_lost', { val: res.goldEarned })}
+              <div class="flex items-center gap-1.5 ${res.won ? 'text-amber-300 font-bold' : 'text-red-400 line-through'}">
+                ${window.UI_ICONS.coin}<span>${res.won ? t('result.gold_kept', { val: res.goldEarned }) : t('result.gold_lost', { val: res.goldEarned })}</span>
               </div>
               ${(res.ingotsEarned || 0) > 0 ? `
-                <div class="text-orange-300 font-bold">
-                  🔶 ${t('result.ingots_kept', { n: res.ingotsEarned })}
+                <div class="flex items-center gap-1.5 text-orange-300 font-bold">
+                  ${window.UI_ICONS.ingot}<span>${t('result.ingots_kept', { n: res.ingotsEarned })}</span>
                 </div>
               ` : ''}
-              <div class="text-cyan-300 font-bold">
-                🏺 ${t('result.artifacts_kept', { n: res.artifactsFound.length })}
+              <div class="flex items-center gap-1.5 text-cyan-300 font-bold">
+                ${window.UI_ICONS.relic}<span>${t('result.artifacts_kept', { n: res.artifactsFound.length })}</span>
               </div>
-              <div class="text-stone-300">
-                📏 ${t('result.depth_reached', { d: res.maxDepth })}
+              <div class="flex items-center gap-1.5 text-stone-300">
+                ${window.UI_ICONS.depth}<span>${t('result.depth_reached', { d: res.maxDepth })}</span>
               </div>
             </div>
 
             ${res.newlyUnlocked ? `
               <div class="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs font-bold text-emerald-200">
-                🔓 ${t('town.unlocked_banner')}
+                ${t('town.unlocked_banner')}
               </div>
             ` : ''}
 
