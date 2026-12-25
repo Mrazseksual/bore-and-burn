@@ -5,9 +5,14 @@
 
 window.ASSET_PATHS = {
   ui: {
-    menuBg: 'assets/ui/menu_bg.jpg',         // фон головного меню BORE & BURN
+    menuBg: 'assets/ui/menu_bg.jpg',           // фон головного меню BORE & BURN
     buttonFrame: 'assets/ui/button_frame.png', // прозора PNG-рамка під кнопки
-    townBg: null                             // 'assets/ui/town_bg.png' — фон шахтарського містечка
+    cardCommon: 'assets/ui/card_common.png',   // рамка звичайного перку / апгрейду
+    cardRare: 'assets/ui/card_rare.png',       // рамка рідкісного перку
+    cardEpic: 'assets/ui/card_epic.png',       // рамка епічного перку
+    cardSynergy: 'assets/ui/card_synergy.png', // рамка синергії / еволюції
+    modalFrame: 'assets/ui/modal_frame.png',   // металева панель для модальних вікон
+    townBg: null                               // 'assets/ui/town_bg.png' — фон шахтарського містечка
   },
   buildings: {
     mine: null,           // 'assets/town/mine.png'
