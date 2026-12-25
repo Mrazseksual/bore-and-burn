@@ -1,20 +1,20 @@
 // Offline-first Service Worker for BORE & BURN (caches entire game for instant offline load)
-const CACHE_NAME = 'bore-and-burn-v20261225zj';
+const CACHE_NAME = 'bore-and-burn-v20261225zk';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './js/vendor/pixi.min.js?v=20261225zj',
-  './js/i18n.js?v=20261225zj',
-  './js/assets.js?v=20261225zj',
-  './js/rig.js?v=20261225zj',
-  './js/meta.js?v=20261225zj',
-  './js/perks.js?v=20261225zj',
-  './js/audio_haptics.js?v=20261225zj',
-  './js/pixi_engine.js?v=20261225zj',
-  './js/mine.js?v=20261225zj',
-  './js/app.js?v=20261225zj',
+  './js/vendor/pixi.min.js?v=20261225zk',
+  './js/i18n.js?v=20261225zk',
+  './js/assets.js?v=20261225zk',
+  './js/rig.js?v=20261225zk',
+  './js/meta.js?v=20261225zk',
+  './js/perks.js?v=20261225zk',
+  './js/audio_haptics.js?v=20261225zk',
+  './js/pixi_engine.js?v=20261225zk',
+  './js/mine.js?v=20261225zk',
+  './js/app.js?v=20261225zk',
   './assets/ui/menu_bg.webp',
   './assets/ui/town_bg.webp',
   './assets/ui/town_hud.webp',

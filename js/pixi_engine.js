@@ -18,6 +18,7 @@
     uniform float uHeat;       // 0..1 drill heat
     uniform float uBoost;      // 0..1 boost active
     uniform float uDepth;      // 0..1 depth progress
+    uniform vec4 uShock;       // xy = center (0..1), z = radius (0..0.6), w = strength (0..1)
 
     float luma(vec3 c) {
       return dot(c, vec3(0.299, 0.587, 0.114));
@@ -26,11 +27,27 @@
     void main(void) {
       vec2 uv = vTextureCoord;
       vec2 screenPos = clamp(uv, 0.0, 1.0);
+      vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
+      float shockGlow = 0.0;
+
+      // GPU radial shockwave air distortion on explosions, boss kills, and phase dash
+      if (uShock.w > 0.005) {
+        vec2 toWave = (screenPos - uShock.xy) * aspect;
+        float dw = length(toWave);
+        float ringDist = abs(dw - uShock.z);
+        float band = 1.0 - smoothstep(0.0, 0.065, ringDist);
+        if (band > 0.001) {
+          vec2 dirW = toWave / max(dw, 0.0001);
+          uv -= (dirW / aspect) * band * uShock.w * 0.022;
+          shockGlow = band * uShock.w;
+        }
+      }
+
       vec2 centered = screenPos - vec2(0.5);
       float distCenter = length(centered);
 
       // Subtle chromatic aberration punch on big explosions / hits
-      vec2 caOff = centered * (uPulse * 0.0085);
+      vec2 caOff = centered * (uPulse * 0.0085 + shockGlow * 0.006);
       vec4 base;
       base.r = texture2D(uSampler, uv + caOff).r;
       base.g = texture2D(uSampler, uv).g;
@@ -44,11 +61,10 @@
       vec3 b3 = texture2D(uSampler, uv + vec2(px.x, -px.y)).rgb;
       vec3 b4 = texture2D(uSampler, uv + vec2(-px.x, -px.y)).rgb;
       vec3 bloomAvg = (b1 + b2 + b3 + b4) * 0.25;
-      float bright = smoothstep(0.56, 0.96, luma(bloomAvg));
-      vec3 col = base.rgb + bloomAvg * bright * 0.42;
+      float bright = smoothstep(0.54, 0.94, luma(bloomAvg));
+      vec3 col = base.rgb + bloomAvg * bright * 0.46;
 
       // Volumetric headlight atmospheric scatter in front of the drill rig
-      vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
       vec2 toFrag = (screenPos - uHeadlight.xy) * aspect;
       float dLight = length(toFrag);
       vec2 dirFrag = toFrag / max(dLight, 0.0001);
@@ -56,12 +72,12 @@
       float coneMask = smoothstep(0.58, 0.96, cone) * (1.0 - smoothstep(0.02, 0.58, dLight));
       float haloMask = 1.0 - smoothstep(0.0, 0.30, dLight);
       vec3 warmLight = vec3(1.0, 0.88, 0.65);
-      col += warmLight * (coneMask * 0.14 + haloMask * 0.06);
+      col += warmLight * (coneMask * 0.14 + haloMask * 0.05);
 
       // Underground cave depth vignette + warm overheat/boost rim
-      float vig = smoothstep(0.32, 0.98, distCenter);
-      vec3 caveDark = mix(vec3(0.05, 0.04, 0.04), vec3(0.03, 0.05, 0.08), uDepth);
-      col = mix(col, col * 0.52 + caveDark * 0.22, vig * 0.62);
+      float vig = smoothstep(0.35, 1.0, distCenter);
+      vec3 caveDark = mix(vec3(0.05, 0.04, 0.04), vec3(0.03, 0.05, 0.09), uDepth);
+      col = mix(col, col * 0.62 + caveDark * 0.18, vig * 0.52);
 
       // Warm rim glow during boost or high drill heat
       float rimEnergy = max(uBoost * 0.75, max(0.0, uHeat - 0.55) * 0.9);
@@ -69,13 +85,16 @@
         col += vec3(1.0, 0.42, 0.12) * vig * rimEnergy * 0.24;
       }
 
-      // Brief radial impact flash on explosions
+      // Shockwave ring gleam + brief radial impact flash
+      if (shockGlow > 0.005) {
+        col += vec3(1.0, 0.86, 0.62) * shockGlow * 0.28;
+      }
       if (uPulse > 0.01) {
-        col += vec3(1.0, 0.78, 0.45) * uPulse * (0.10 + (1.0 - vig) * 0.08);
+        col += vec3(1.0, 0.78, 0.45) * uPulse * (0.09 + (1.0 - vig) * 0.07);
       }
 
       // Rich contrast curve so rock & sprites pop instead of looking flat
-      col = clamp((col - 0.02) * 1.05 + 0.01, 0.0, 1.0);
+      col = clamp((col - 0.015) * 1.06 + 0.01, 0.0, 1.0);
       gl_FragColor = vec4(col, 1.0);
     }
   `;
@@ -304,6 +323,19 @@
       this.world.addChild(this.debrisLayer);
       this.debrisPool = createSpritePool(this.debrisLayer, this.shardTex);
 
+      // True 2D GPU Lightmap (half-res RenderTexture composited with MULTIPLY)
+      this.lightmapRT = PIXI.RenderTexture.create({ width: 256, height: 256 });
+      this.lightmapScene = new PIXI.Container();
+      this.lightmapBg = new PIXI.Graphics();
+      this.lightmapScene.addChild(this.lightmapBg);
+      this.lightmapLights = new PIXI.Container();
+      this.lightmapScene.addChild(this.lightmapLights);
+      this.lightmapPool = createSpritePool(this.lightmapLights, this.glowTex);
+
+      this.lightmapSprite = new PIXI.Sprite(this.lightmapRT);
+      this.lightmapSprite.blendMode = PIXI.BLEND_MODES.MULTIPLY;
+      this.world.addChild(this.lightmapSprite);
+
       this.lightLayer = new PIXI.Container();
       this.world.addChild(this.lightLayer);
       this.lightPool = createSpritePool(this.lightLayer, this.glowTex);
@@ -328,16 +360,17 @@
       this.bannerText.visible = false;
       this.screenHudLayer.addChild(this.bannerText);
 
-      // Custom GLSL atmosphere + bloom + volumetric headlight shader
+      // Custom GLSL atmosphere + bloom + shockwave + volumetric headlight shader
       try {
-        this.filter = new PIXI.Filter(null, ATMOSPHERE_FRAG, {
+        this.filter = new PIXI.Filter(undefined, ATMOSPHERE_FRAG, {
           uRes: [1280, 720],
           uTime: 0,
           uHeadlight: [0.5, 0.5, 0.0, 1.0],
           uPulse: 0,
           uHeat: 0,
           uBoost: 0,
-          uDepth: 0
+          uDepth: 0,
+          uShock: [0.5, 0.5, 0.0, 0.0]
         });
         this.world.filters = [this.filter];
       } catch (e) {
@@ -497,6 +530,7 @@
       this.enemyPool.begin();
       this.debrisPool.begin();
       this.lightPool.begin();
+      if (this.lightmapPool) this.lightmapPool.begin();
 
       const bg = this.worldBackGfx;
       bg.clear();
@@ -508,7 +542,20 @@
       // 2) Launch bay, rails, armored blast doors, and outer wall bevels
       this._drawLaunchBay(bg, st, minY, maxY);
 
-      // 3) Track decals
+      // 3) Track decals & persistent combat decals (blast scorch + bug ichor)
+      if (st.scorchDecals && st.scorchDecals.length) {
+        for (let i = 0; i < st.scorchDecals.length; i++) {
+          const sd = st.scorchDecals[i];
+          if (sd.x < minX || sd.x > maxX || sd.y < minY || sd.y > maxY) continue;
+          const col = parseHex(sd.color, 0x090706);
+          bg.beginFill(col, sd.alpha * 0.55);
+          bg.drawCircle(sd.x, sd.y, sd.r);
+          bg.endFill();
+          bg.beginFill(col, sd.alpha * 0.85);
+          bg.drawCircle(sd.x + Math.cos(sd.rot) * sd.r * 0.18, sd.y + Math.sin(sd.rot) * sd.r * 0.18, sd.r * 0.56);
+          bg.endFill();
+        }
+      }
       if (st.trackDecals && st.trackDecals.length) {
         for (let i = 0; i < st.trackDecals.length; i++) {
           const d = st.trackDecals[i];
@@ -542,7 +589,7 @@
       // 8) Combat FX: Bullets, Enemy Spits, Boomerangs, Missiles, Dynamites, Lasers, Lightning, Rings, Drones
       this._drawCombatFX(fx, st, minX, maxX, minY, maxY);
 
-      // 9) Physical spinning debris, smoke puffs & glowing sparks
+      // 9) Physical spinning debris, smoke puffs, brass casings & glowing sparks
       this._drawParticles(st, minX, maxX, minY, maxY);
 
       // 10) Floating damage/gold/XP text
@@ -554,8 +601,44 @@
       this.enemyPool.end();
       this.debrisPool.end();
       this.lightPool.end();
+      if (this.lightmapPool) this.lightmapPool.end();
 
-      // 11) Update GLSL shader uniforms
+      // 10b) Render half-res GPU Lightmap (MULTIPLY darkness + dynamic light punch-through)
+      if (this.lightmapRT && this.lightmapSprite) {
+        const lmW = Math.max(2, Math.ceil(w * 0.5));
+        const lmH = Math.max(2, Math.ceil(h * 0.5));
+        if (this.lightmapRT.width !== lmW || this.lightmapRT.height !== lmH) {
+          this.lightmapRT.resize(lmW, lmH);
+        }
+        const depthRatio = Math.min(1, (st.maxDepthReached || 0) / Math.max(1, st.playRows));
+        const ambR = Math.round(0x74 - depthRatio * 0x22);
+        const ambG = Math.round(0x6c - depthRatio * 0x1e);
+        const ambB = Math.round(0x68 - depthRatio * 0x0e);
+        const ambCol = (ambR << 16) | (ambG << 8) | ambB;
+
+        this.lightmapBg.clear();
+        this.lightmapBg.beginFill(ambCol, 1);
+        this.lightmapBg.drawRect(0, 0, lmW, lmH);
+        this.lightmapBg.endFill();
+
+        // Keep Launch Bay warmly lit above surface
+        const surfScreenY = (st.surfaceOffset * TILE + offY) * 0.5;
+        if (surfScreenY > 0) {
+          this.lightmapBg.beginFill(0xd8ccb8, 1);
+          this.lightmapBg.drawRect(0, 0, lmW, Math.min(lmH, surfScreenY + 12));
+          this.lightmapBg.endFill();
+        }
+
+        this.lightmapLights.position.set(offX * 0.5, offY * 0.5);
+        this.lightmapLights.scale.set(0.5);
+
+        this.app.renderer.render(this.lightmapScene, { renderTexture: this.lightmapRT, clear: true });
+        this.lightmapSprite.position.set(-offX, -offY);
+        this.lightmapSprite.width = w;
+        this.lightmapSprite.height = h;
+      }
+
+      // 11) Update GLSL shader uniforms (including radial shockwave)
       if (this.filter) {
         const u = this.filter.uniforms;
         u.uRes[0] = w;
@@ -569,6 +652,16 @@
         u.uHeat = p.heat || 0;
         u.uBoost = p.boostTimer > 0 ? Math.min(1, p.boostTimer * 2.5) : 0;
         u.uDepth = Math.min(1, (st.maxDepthReached || 0) / Math.max(1, st.playRows));
+        if (st.shockwave) {
+          const sw = st.shockwave;
+          const prog = Math.min(1, sw.t / Math.max(0.01, sw.dur));
+          u.uShock[0] = (sw.x + offX) / Math.max(1, w);
+          u.uShock[1] = (sw.y + offY) / Math.max(1, h);
+          u.uShock[2] = 0.03 + prog * 0.44;
+          u.uShock[3] = (1 - prog) * (1 - prog) * (sw.strength || 1);
+        } else {
+          u.uShock[3] = 0;
+        }
       }
 
       // 12) Screen-space HUD (virtual joystick, extraction arrow, event banner)
@@ -585,6 +678,16 @@
       sp.height = radius * 2;
       sp.tint = colorHex;
       sp.alpha = alpha;
+      // Also punch real illumination into the MULTIPLY Lightmap!
+      if (this.lightmapPool) {
+        const lm = this.lightmapPool.acquire(this.glowTex);
+        lm.blendMode = PIXI.BLEND_MODES.ADD;
+        lm.position.set(x, y);
+        lm.width = radius * 2.5;
+        lm.height = radius * 2.5;
+        lm.tint = colorHex;
+        lm.alpha = Math.min(1, alpha * 1.45);
+      }
       return sp;
     },
 
@@ -1068,7 +1171,7 @@
         ov.endFill();
       }
 
-      // GPU Additive Headlight Cones!
+      // GPU Additive Headlight Cones + Lightmap illumination!
       const hlLeft = this.lightPool.acquire(this.coneTex);
       hlLeft.blendMode = PIXI.BLEND_MODES.ADD;
       hlLeft.anchor.set(0, 0.5);
@@ -1080,7 +1183,7 @@
       hlLeft.width = 235;
       hlLeft.height = 115;
       hlLeft.tint = 0xfff3c4;
-      hlLeft.alpha = 0.30;
+      hlLeft.alpha = 0.24;
 
       const hlRight = this.lightPool.acquire(this.coneTex);
       hlRight.blendMode = PIXI.BLEND_MODES.ADD;
@@ -1090,10 +1193,30 @@
       hlRight.width = 235;
       hlRight.height = 115;
       hlRight.tint = 0xfff3c4;
-      hlRight.alpha = 0.30;
+      hlRight.alpha = 0.24;
+
+      if (this.lightmapPool) {
+        const lmCone = this.lightmapPool.acquire(this.coneTex);
+        lmCone.blendMode = PIXI.BLEND_MODES.ADD;
+        lmCone.anchor.set(0, 0.5);
+        lmCone.position.set(rx + ca * (frontOff * 0.5), ry + sa * (frontOff * 0.5));
+        lmCone.rotation = p.angle;
+        lmCone.width = 330;
+        lmCone.height = 220;
+        lmCone.tint = 0xfff6dc;
+        lmCone.alpha = 0.95;
+
+        const lmRig = this.lightmapPool.acquire(this.glowTex);
+        lmRig.blendMode = PIXI.BLEND_MODES.ADD;
+        lmRig.position.set(rx, ry);
+        lmRig.width = 290;
+        lmRig.height = 290;
+        lmRig.tint = 0xffe4b5;
+        lmRig.alpha = 0.85;
+      }
 
       // Warm ambient rig glow + drill friction/heat glow
-      this._addLight(rx, ry, 75, 0xfbbf24, 0.16);
+      this._addLight(rx, ry, 75, 0xfbbf24, 0.14);
       if (p.drillingBlock || p.heat > 0.25) {
         const tipX = rx + ca * (145 * k);
         const tipY = ry + sa * (145 * k);
@@ -1254,16 +1377,26 @@
           sp.height = sz;
           sp.tint = col;
           sp.alpha = a * 0.45;
+        } else if (kind === 'casing') {
+          const sp = this.debrisPool.acquire(PIXI.Texture.WHITE);
+          sp.blendMode = PIXI.BLEND_MODES.NORMAL;
+          sp.position.set(pt.x, pt.y);
+          sp.width = 5.2;
+          sp.height = 2.2;
+          sp.rotation = pt.rot || 0;
+          sp.tint = 0xfbbf24;
+          sp.alpha = Math.min(1, a * 1.6);
         } else if (kind === 'spark') {
           const sp = this.lightPool.acquire(this.glowTex);
           sp.blendMode = PIXI.BLEND_MODES.ADD;
           sp.position.set(pt.x, pt.y);
-          const sz = (pt.size || 3.5) * 3.4 * a;
-          sp.width = sz * 1.6;
-          sp.height = sz * 0.7;
+          const spd = Math.hypot(pt.vx || 0, pt.vy || 0);
+          const sz = (pt.size || 3.5) * 3.2 * a;
+          sp.width = sz * Math.min(2.8, 1.4 + spd / 160);
+          sp.height = sz * 0.58;
           sp.rotation = Math.atan2(pt.vy || 0, pt.vx || 1);
           sp.tint = col;
-          sp.alpha = Math.min(1, a * 1.1);
+          sp.alpha = Math.min(1, a * 1.15);
         } else {
           // Physical spinning rock shard / debris chunk
           const sp = this.debrisPool.acquire(this.shardTex);

@@ -760,7 +760,9 @@ window.MineGame = {
       camKickX: 0,
       camKickY: 0,
       hitStop: 0,
-      shaderPulse: 0
+      shaderPulse: 0,
+      scorchDecals: [],
+      shockwave: null
     };
 
     if (this.usePixi && window.MinePixiEngine) {
@@ -948,6 +950,40 @@ window.MineGame = {
         maxLife: maxL
       });
     }
+  },
+
+  addScorchDecal(x, y, radius, color = '#090706', alpha = 0.52) {
+    const st = this.state;
+    if (!st || !st.scorchDecals) return;
+    st.scorchDecals.push({ x, y, r: radius, color, alpha, rot: Math.random() * Math.PI * 2 });
+    if (st.scorchDecals.length > 140) st.scorchDecals.shift();
+  },
+
+  triggerShockwave(wx, wy, strength = 1.0) {
+    const st = this.state;
+    if (!st) return;
+    st.shockwave = { x: wx, y: wy, t: 0, dur: 0.38, strength };
+  },
+
+  spawnCasing(x, y, fireAngle) {
+    const st = this.state;
+    if (!st || st.particles.length > 380) return;
+    const ejectAng = fireAngle + Math.PI * 0.5 + (Math.random() - 0.5) * 0.45;
+    const sp = 65 + Math.random() * 45;
+    st.particles.push({
+      x: x + Math.cos(ejectAng) * 6,
+      y: y + Math.sin(ejectAng) * 6,
+      vx: Math.cos(ejectAng) * sp,
+      vy: Math.sin(ejectAng) * sp,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() > 0.5 ? 1 : -1) * (14 + Math.random() * 10),
+      drag: 0.91,
+      kind: 'casing',
+      color: '#fbbf24',
+      size: 2.6,
+      life: 0.55,
+      maxLife: 0.55
+    });
   },
 
   addFloater(x, y, text, color = '#ffffff', size = 13) {
@@ -1144,6 +1180,12 @@ window.MineGame = {
       e.stunTimer = Math.max(e.stunTimer || 0, opts.stun * sMult);
     }
     if (e.hp <= 0) {
+      this.addScorchDecal(e.x, e.y, e.r * 1.15, e.fill || '#991b1b', 0.36);
+      this.spawnParticles(e.x, e.y, e.fill || '#dc2626', e.heavy ? 12 : 7, e.heavy ? 170 : 130, e.heavy ? 4.4 : 3.4, 'shard');
+      if (e.boss) {
+        this.triggerShockwave(e.x, e.y, 1.1);
+        this.triggerImpact(10, 0.028, 0.7);
+      }
       // Бур-вампір: кожен 5-й убитий упритул (або кожен 3-й при еволюції Кривавої пили!) лікує корпус
       const dist = Math.hypot(e.x - p.x, e.y - p.y);
       const countsForLeech = (p.perks.leech > 0) && (dist < 95 || (opts.isDrone && this.hasSynergy('blood_saw')));
@@ -1621,9 +1663,14 @@ window.MineGame = {
     const p = st.player;
     const blastR = 76;
     st.rings.push({ x: e.x, y: e.y, r: 8, maxR: blastR, color: '#f97316', life: 0.34, maxLife: 0.34, width: 7 });
-    this.spawnParticles(e.x, e.y, '#fb923c', 22, 220, 5);
-    st.shake = Math.max(st.shake, 9);
-    this.beep(95, 0.22, 'sawtooth', 0.08, -60);
+    this.addScorchDecal(e.x, e.y, blastR * 0.58, '#090706', 0.68);
+    this.triggerShockwave(e.x, e.y, 1.0);
+    this.spawnParticles(e.x, e.y, '#fb923c', 22, 230, 5, 'spark');
+    this.spawnParticles(e.x, e.y, '#57534e', 8, 90, 8, 'smoke');
+    this.triggerImpact(9, 0.024, 0.7);
+    if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.explosion(1.1);
+    else this.beep(95, 0.22, 'sawtooth', 0.08, -60);
+    if (window.GameHaptics) window.GameHaptics.explosion();
 
     // Вибух у дусі Broforce: розносить породу навколо (може випадково вскрити сусідню нору!)
     const r0 = Math.max(1, Math.floor((e.y - blastR) / TILE));
@@ -2741,6 +2788,7 @@ window.MineGame = {
       p.fireCd = 0.34 / (rapidMult * this.getBerserkMult());
       p.muzzleFlash = 1;
       p.turretRecoil = 1;
+      this.spawnCasing(p.x, p.y, fireAngle);
       // Виліт кулі з самого центру башти (відступ 3 px), щоб не існувало мертвої зони впритул!
       const bx = p.x + Math.cos(fireAngle) * 3;
       const by = p.y + Math.sin(fireAngle) * 3;
@@ -3335,6 +3383,10 @@ window.MineGame = {
     }
     if (st.shake > 0) st.shake = Math.max(0, st.shake - 26 * dt);
     if (st.shaderPulse > 0) st.shaderPulse = Math.max(0, st.shaderPulse - 3.6 * dt);
+    if (st.shockwave) {
+      st.shockwave.t += dt;
+      if (st.shockwave.t >= st.shockwave.dur) st.shockwave = null;
+    }
     st.camKickX = (st.camKickX || 0) * Math.max(0, 1 - dt * 14);
     st.camKickY = (st.camKickY || 0) * Math.max(0, 1 - dt * 14);
 
@@ -3449,11 +3501,19 @@ window.MineGame = {
       const ly = wy - ci * CHUNK_ROWS * TILE;
       const cctx = chunk.ctx;
       cctx.save();
-      // 1) Об'ємна темна кромка обриву вздовж краю породи (3D-глибина тунелю)
+      // 1) М'яка 3D-кромка тунелю: легкий верхній блік породи + глибока тінь обриву
       cctx.globalCompositeOperation = 'source-atop';
-      cctx.fillStyle = 'rgba(12, 8, 5, 0.72)';
+      cctx.fillStyle = 'rgba(255, 226, 178, 0.16)';
       cctx.beginPath();
-      cctx.arc(wx, ly, radius + 4.5, 0, Math.PI * 2);
+      cctx.arc(wx, ly - 2.2, radius + 5.8, 0, Math.PI * 2);
+      cctx.fill();
+      cctx.fillStyle = 'rgba(10, 6, 4, 0.45)';
+      cctx.beginPath();
+      cctx.arc(wx, ly + 1.2, radius + 7.5, 0, Math.PI * 2);
+      cctx.fill();
+      cctx.fillStyle = 'rgba(8, 5, 3, 0.80)';
+      cctx.beginPath();
+      cctx.arc(wx, ly, radius + 4.2, 0, Math.PI * 2);
       cctx.fill();
       // 2) Плавний органічний виріз породи
       cctx.globalCompositeOperation = 'destination-out';
@@ -3488,31 +3548,65 @@ window.MineGame = {
     const cctx = canvas.getContext('2d');
     cctx.clearRect(0, 0, chunkW, chunkH);
 
-    // 1) Малюємо суцільні безшовні шари породи (перехідні вкраплення інших порід — органічними округлими плямами, без квадратів!)
+    // М'який буфер для плавного розтушовування переходів між породами (без різких круглих латок!)
+    if (!this._blobScratch) {
+      const sc = document.createElement('canvas');
+      sc.width = 96;
+      sc.height = 96;
+      this._blobScratch = sc;
+      this._blobCtx = sc.getContext('2d');
+    }
+    const bScr = this._blobScratch;
+    const bCtx = this._blobCtx;
+
+    // 1) Малюємо суцільні безшовні шари породи з м'якими градієнтними вкрапленнями
     const tilesPerTex = 6;
     const drawRockTile = (bType, r, c, x, ly, asBlob) => {
       const def = BLOCK_DEFS[bType] || BLOCK_DEFS[B_SAND];
       const img = def.asset ? window.getLoadedImage(def.asset) : null;
-      cctx.save();
       if (asBlob) {
         const j = (((r * 73856093) ^ (c * 19349663)) & 7) - 3.5;
-        cctx.beginPath();
-        cctx.arc(x + TILE * 0.5 + j * 1.1, ly + TILE * 0.5 - j * 0.8, TILE * 0.68, 0, Math.PI * 2);
-        cctx.clip();
+        const size = 90;
+        bCtx.clearRect(0, 0, 96, 96);
+        bCtx.save();
+        bCtx.globalCompositeOperation = 'source-over';
+        if (img) {
+          const sw = img.naturalWidth / tilesPerTex;
+          const sh = img.naturalHeight / tilesPerTex;
+          const tsx = (c % tilesPerTex) * sw;
+          const tsy = (r % tilesPerTex) * sh;
+          bCtx.drawImage(img, tsx, tsy, sw, sh, 3, 3, size, size);
+        } else {
+          bCtx.fillStyle = def.fill;
+          bCtx.fillRect(3, 3, size, size);
+        }
+        // М'яка радіальна альфа-маска: центр насичений, краї плавно розчиняються
+        bCtx.globalCompositeOperation = 'destination-in';
+        const grad = bCtx.createRadialGradient(48, 48, 12, 48, 48, 44);
+        grad.addColorStop(0, 'rgba(0,0,0,0.92)');
+        grad.addColorStop(0.55, 'rgba(0,0,0,0.55)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        bCtx.fillStyle = grad;
+        bCtx.fillRect(0, 0, 96, 96);
+        bCtx.restore();
+        cctx.drawImage(bScr, x + TILE * 0.5 - 48 + j * 1.4, ly + TILE * 0.5 - 48 - j * 1.1);
+        return;
       }
+      cctx.save();
       if (img) {
         const sw = img.naturalWidth / tilesPerTex;
         const sh = img.naturalHeight / tilesPerTex;
         const tsx = (c % tilesPerTex) * sw;
         const tsy = (r % tilesPerTex) * sh;
-        cctx.drawImage(img, tsx, tsy, sw, sh, x - (asBlob ? 10 : 0), ly - (asBlob ? 10 : 0), TILE + (asBlob ? 20 : 0.5), TILE + (asBlob ? 20 : 0.5));
+        cctx.drawImage(img, tsx, tsy, sw, sh, x, ly, TILE + 0.5, TILE + 0.5);
       } else {
         cctx.fillStyle = def.fill;
-        cctx.fillRect(x - (asBlob ? 10 : 0), ly - (asBlob ? 10 : 0), TILE + (asBlob ? 20 : 0.5), TILE + (asBlob ? 20 : 0.5));
+        cctx.fillRect(x, ly, TILE + 0.5, TILE + 0.5);
       }
       cctx.restore();
     };
 
+    let prevDomType = null;
     for (let r = r0; r < r1; r++) {
       if (r < st.surfaceOffset) continue;
       const ly = (r - r0) * TILE;
@@ -3530,7 +3624,16 @@ window.MineGame = {
         if (st.grid[r][c].type === B_WALL) continue;
         drawRockTile(domType, r, c, c * TILE, ly, false);
       }
-      // Накладаємо вкраплення іншої породи (перехід шарів) органічними колами
+      // М'яке зшивання горизонтального стику, якщо змінився домінуючий шар
+      if (prevDomType !== null && prevDomType !== domType) {
+        for (let c = 1; c < st.totalCols - 1; c += 1) {
+          if (st.grid[r][c].type !== B_WALL) {
+            drawRockTile(prevDomType, r, c, c * TILE, ly - TILE * 0.45, true);
+          }
+        }
+      }
+      prevDomType = domType;
+      // Накладаємо вкраплення іншої породи (перехід шарів) м'якими органічними плямами
       for (let c = 1; c < st.totalCols - 1; c++) {
         const bt = st.grid[r][c].type;
         if (bt > 0 && bt !== B_WALL && bt !== domType) {
