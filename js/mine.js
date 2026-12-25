@@ -943,7 +943,8 @@ window.MineGame = {
     }
 
     e.hp -= dmg;
-    e.flash = 0.1;
+    e.flash = 0.11;
+    e.recoil = 1.0;
     if (opts.cryo && !e.cryoImmune) {
       e.cryoTimer = Math.max(e.cryoTimer || 0, opts.cryoDuration || 2.4);
     }
@@ -2694,6 +2695,7 @@ window.MineGame = {
           const cell = st.grid[pr] && st.grid[pr][pc];
           if (cell && cell.type !== B_EMPTY && cell.type !== B_WALL) {
             e.digCd = 0.22;
+            e.diggingTimer = 0.28;
             cell.hp -= e.boss ? 22 : 11;
             this.spawnParticles(probeX, probeY, '#a8a29e', 3, 70, 2.5);
             if (cell.hp <= 0) {
@@ -2717,14 +2719,19 @@ window.MineGame = {
         }
       }
 
-      // Кислотник (spitter): стріляє кислотою на середній дистанції при прямому прострілі
+      // Кислотник (spitter): телеграф заряду + стріляє кислотою на середній дистанції
       let pauseForSpit = false;
+      e.spitCharge = 0;
       if (e.ranged && !e.patrol && e.stunTimer <= 0) {
         e.spitCd -= dt;
         if (distToPlayer > 85 && distToPlayer < 255 && this.hasLineOfSight(e.x, e.y, p.x, p.y)) {
           pauseForSpit = true;
+          if (e.spitCd < 0.65 && e.spitCd > 0) {
+            e.spitCharge = 1 - e.spitCd / 0.65;
+          }
           if (e.spitCd <= 0) {
             e.spitCd = Math.max(1.5, 2.35 - progress * 0.65);
+            e.spitRecoil = 1.0;
             const ang = Math.atan2(p.y - e.y, p.x - e.x);
             st.enemyBullets.push({
               x: e.x + Math.cos(ang) * (e.r + 3),
@@ -2735,6 +2742,7 @@ window.MineGame = {
               r: 5.5,
               life: 1.6
             });
+            this.spawnParticles(e.x + Math.cos(ang) * (e.r + 2), e.y + Math.sin(ang) * (e.r + 2), '#a3e635', 5, 110, 2.8);
             this.beep(260, 0.06, 'sine', 0.03, -90);
           }
         }
@@ -2767,6 +2775,29 @@ window.MineGame = {
 
       e.x += vx * dt;
       e.y += vy * dt;
+
+      // Плавна фізика анімації кожного жука (хід лап від реальної швидкості, плавний поворот, віддача)
+      const moveSpd = Math.hypot(vx, vy);
+      e.gaitPhase = (e.gaitPhase || Math.random() * 6.28) + moveSpd * dt * (e.heavy ? 0.13 : 0.18);
+      if (e.recoil > 0) e.recoil = Math.max(0, e.recoil - dt * 6.5);
+      if (e.spitRecoil > 0) e.spitRecoil = Math.max(0, e.spitRecoil - dt * 5.0);
+      if (e.diggingTimer > 0) e.diggingTimer = Math.max(0, e.diggingTimer - dt);
+      const desiredFacing = pauseForSpit
+        ? Math.atan2(p.y - e.y, p.x - e.x)
+        : (e.patrol ? e.patrolAng : (moveSpd > 8 ? Math.atan2(vy, vx) : Math.atan2(p.y - e.y, p.x - e.x)));
+      if (typeof e.facing !== 'number') {
+        e.facing = desiredFacing;
+      } else {
+        let adiff = desiredFacing - e.facing;
+        while (adiff > Math.PI) adiff -= Math.PI * 2;
+        while (adiff < -Math.PI) adiff += Math.PI * 2;
+        e.facing += adiff * Math.min(1, dt * 11);
+      }
+      if (e.type === 'pyro' && Math.random() < dt * 3.5) {
+        this.spawnParticles(e.x, e.y, '#fb923c', 1, 35, 2.2);
+      } else if (e.type === 'frost' && Math.random() < dt * 2.5) {
+        this.spawnParticles(e.x, e.y, '#bae6fd', 1, 28, 2.0);
+      }
 
       // 1) Тверде фізичне виштовхування жука за межі корпусу бура (minDist = bodyRadius + e.r)
       let relX = e.x - p.x;
@@ -3064,24 +3095,49 @@ window.MineGame = {
     // Шари 0–1 (тінь + сліди гусениць) — на ґрунті, під кулями та ворогами
     window.drawDrillRig(ctx, Object.assign({}, rigDrawOpts, { layers: 'ground' }));
 
-    // Нори жуків (лігва / портали)
+    // Нори жуків (лігва / портали) — двошарова анімація: дихаючий хітин + зустрічний енергетичний вихор
     const burrowImg = window.getLoadedImage('enemies.burrow');
     for (const brw of st.burrows) {
       if (!brw.alive) continue;
-      const pulse = 1 + Math.sin(st.elapsed * 4.5 + brw.id) * 0.07;
+      const pulse = 1 + Math.sin(st.elapsed * 4.2 + brw.id) * 0.065;
       ctx.save();
       ctx.translate(brw.x, brw.y);
       if (burrowImg) {
+        // Зовнішнє м'яке фіолетове світіння порталу
+        const glowR = brw.radius * 1.95 * pulse;
+        const g = ctx.createRadialGradient(0, 0, brw.radius * 0.25, 0, 0, glowR);
+        g.addColorStop(0, 'rgba(192, 132, 252, 0.32)');
+        g.addColorStop(1, 'rgba(88, 28, 135, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+        ctx.fill();
+
         const sz = brw.radius * 2.85 * pulse;
-        ctx.rotate(st.elapsed * 0.25 + brw.id);
+        ctx.save();
+        ctx.rotate(st.elapsed * 0.22 + brw.id);
         ctx.drawImage(burrowImg, -sz / 2, -sz / 2, sz, sz);
         if (brw.flash > 0) {
           ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = Math.min(0.8, brw.flash * 7);
+          ctx.globalAlpha = Math.min(0.85, brw.flash * 7.5);
           ctx.drawImage(burrowImg, -sz / 2, -sz / 2, sz, sz);
           ctx.globalCompositeOperation = 'source-over';
           ctx.globalAlpha = 1;
         }
+        ctx.restore();
+
+        // Внутрішні енергетичні дуги вихору, що крутяться у зворотний бік
+        ctx.save();
+        ctx.rotate(-st.elapsed * 1.85 + brw.id);
+        ctx.strokeStyle = 'rgba(232, 121, 249, 0.55)';
+        ctx.lineWidth = 2;
+        for (let k = 0; k < 3; k++) {
+          const a0 = k * ((Math.PI * 2) / 3);
+          ctx.beginPath();
+          ctx.arc(0, 0, brw.radius * 0.52, a0, a0 + 1.15);
+          ctx.stroke();
+        }
+        ctx.restore();
       } else {
         ctx.fillStyle = brw.flash > 0 ? '#ffffff' : '#3b0764';
         ctx.strokeStyle = '#a855f7';
@@ -3382,75 +3438,141 @@ window.MineGame = {
       ctx.restore();
     }
 
-    // Вороги (8 унікальних типів + процедурна анімація спрайтів на 60 FPS + кріо/вогонь/бос-аура)
+    // Вороги (8 унікальних типів: чиста Canvas 2D процедурна фізика анімації, 0 CSS-трюків)
     for (const e of st.enemies) {
       const enemyImg = window.getLoadedImage(`enemies.${e.type}`);
-      const baseAng = e.patrol ? e.patrolAng : Math.atan2(p.y - e.y, p.x - e.x);
+      const baseAng = typeof e.facing === 'number'
+        ? e.facing
+        : (e.patrol ? e.patrolAng : Math.atan2(p.y - e.y, p.x - e.x));
       const seed = ((e.id || 0) * 1.73) % 6.28;
-      const spdFreq = (e.cryoTimer > 0 && !e.cryoImmune) ? 6.5 : (e.heavy ? 11.5 : 16.5);
-      const phase = st.elapsed * spdFreq + seed;
-      const wobble = Math.sin(phase) * (e.heavy ? 0.085 : 0.135);
-      let sx = 1 + Math.sin(phase * 2) * 0.055;
-      let sy = 1 - Math.sin(phase * 2) * 0.05;
+      const gait = e.gaitPhase || (st.elapsed * 12 + seed);
+      const isFrozen = e.cryoTimer > 0 && !e.cryoImmune;
+      const isStunned = e.stunTimer > 0;
+      const motionAmp = isStunned ? 0.15 : (isFrozen ? 0.45 : 1.0);
+      const wobble = Math.sin(gait) * (e.heavy ? 0.08 : 0.13) * motionAmp;
+      const swayLat = Math.cos(gait) * (e.heavy ? 1.0 : 1.6) * motionAmp;
+
+      // Пружинисте стискання/розтягування + віддача від влучання + унікальна анімація архетипу
+      const rec = e.recoil || 0;
+      const sRec = e.spitRecoil || 0;
+      const sChg = e.spitCharge || 0;
+      let sx = 1 + Math.sin(gait * 2) * 0.055 * motionAmp - rec * 0.14 - sRec * 0.12 + sChg * 0.14;
+      let sy = 1 - Math.sin(gait * 2) * 0.048 * motionAmp + rec * 0.12 + sRec * 0.10 + sChg * 0.14;
+
+      let jitterX = -rec * 3.5 - sRec * 3.0;
+      let jitterY = swayLat;
+      if (e.diggingTimer > 0) {
+        jitterX += (Math.random() - 0.5) * 3.2;
+        jitterY += (Math.random() - 0.5) * 3.2;
+      }
+
+      const distP = Math.hypot(p.x - e.x, p.y - e.y);
+      let kamikazeDanger = 0;
       if (e.type === 'kamikaze') {
-        const kp = 1 + Math.sin(st.elapsed * 22 + seed) * 0.11;
+        kamikazeDanger = Math.max(0, 1 - distP / 135);
+        const kFreq = 16 + kamikazeDanger * 18;
+        const kp = 1 + Math.sin(st.elapsed * kFreq + seed) * (0.08 + kamikazeDanger * 0.10);
         sx *= kp; sy *= kp;
-      } else if (e.boss) {
-        const bp = 1 + Math.sin(st.elapsed * 5 + seed) * 0.04;
+      } else if (e.type === 'brood' || e.boss) {
+        const bp = 1 + Math.sin(st.elapsed * 4.5 + seed) * 0.05;
         sx *= bp; sy *= bp;
       }
 
       ctx.save();
       ctx.translate(e.x, e.y);
+
+      // Телеграф вибуху Камікадзе (пульсуюче червоно-помаранчеве кільце небезпеки!)
+      if (kamikazeDanger > 0.05) {
+        const kRing = 0.25 + Math.abs(Math.sin(st.elapsed * 22)) * 0.55;
+        ctx.strokeStyle = `rgba(249, 115, 22, ${kRing * kamikazeDanger})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r * 3.4 * (0.85 + kamikazeDanger * 0.2), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Аура боса (подвійне зустрічне золоте кільце)
+      if (e.boss) {
+        ctx.save();
+        ctx.rotate(st.elapsed * 1.4);
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([9, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r * 1.55, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
       ctx.rotate(baseAng + wobble);
 
       if (enemyImg) {
-        // М'яка тінь під жуком для об'єму
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        // М'яка тінь на землі під жуком
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
         ctx.beginPath();
-        ctx.ellipse(-2, 3, e.r * 1.25, e.r * 0.95, 0, 0, Math.PI * 2);
+        ctx.ellipse(-2, 3.5, e.r * 1.25, e.r * 0.92, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        if (e.boss) {
-          const pulse = 0.65 + Math.sin(st.elapsed * 6) * 0.35;
-          ctx.strokeStyle = `rgba(250, 204, 21, ${pulse})`;
-          ctx.lineWidth = 3;
+        // Стихійне світіння під корпусом для унікальних видів
+        if (e.type === 'pyro') {
+          ctx.fillStyle = `rgba(249, 115, 22, ${0.22 + Math.sin(st.elapsed * 9 + seed) * 0.08})`;
           ctx.beginPath();
-          ctx.arc(0, 0, e.r * 1.48, 0, Math.PI * 2);
-          ctx.stroke();
+          ctx.arc(0, 0, e.r * 1.45, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (e.type === 'frost') {
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.20)';
+          ctx.beginPath();
+          ctx.arc(0, 0, e.r * 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (sChg > 0) {
+          ctx.fillStyle = `rgba(163, 230, 53, ${0.35 * sChg})`;
+          ctx.beginPath();
+          ctx.arc(e.r * 0.2, 0, e.r * (1.2 + sChg * 0.45), 0, Math.PI * 2);
+          ctx.fill();
         }
 
-        const drawSize = e.r * 3.15;
+        const drawSize = e.r * 3.18;
         const aspect = (enemyImg.naturalWidth || 1) / (enemyImg.naturalHeight || 1);
         const dw = aspect >= 1 ? drawSize : drawSize * aspect;
         const dh = aspect >= 1 ? drawSize / aspect : drawSize;
+        ctx.translate(jitterX, jitterY);
         ctx.scale(sx, sy);
         ctx.drawImage(enemyImg, -dw / 2, -dh / 2, dw, dh);
 
-        // Ефекти влучання, заморозки та підпалу поверх спрайту
+        // Влучання (адитивний спалах + стискання)
         if (e.flash > 0) {
           ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = Math.min(0.75, e.flash * 7);
+          ctx.globalAlpha = Math.min(0.85, e.flash * 7.5);
           ctx.drawImage(enemyImg, -dw / 2, -dh / 2, dw, dh);
           ctx.globalCompositeOperation = 'source-over';
           ctx.globalAlpha = 1;
         }
-        if (e.cryoTimer > 0 && !e.cryoImmune) {
-          ctx.strokeStyle = 'rgba(103, 232, 249, 0.85)';
-          ctx.lineWidth = 2.2;
+        // Кріо-заморозка (крижані грані навколо жука)
+        if (isFrozen) {
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.88)';
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(0, 0, e.r * 1.15, 0, Math.PI * 2);
+          for (let k = 0; k < 6; k++) {
+            const a = (k * Math.PI) / 3;
+            const rx = Math.cos(a) * e.r * 1.25;
+            const ry = Math.sin(a) * e.r * 1.1;
+            if (k === 0) ctx.moveTo(rx, ry);
+            else ctx.lineTo(rx, ry);
+          }
+          ctx.closePath();
           ctx.stroke();
         }
+        // Горіння (живі язики полум'я)
         if (e.burnTimer > 0) {
-          ctx.strokeStyle = 'rgba(251, 146, 60, 0.9)';
-          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = `rgba(251, 146, 60, ${0.7 + Math.sin(st.elapsed * 20 + seed) * 0.25})`;
+          ctx.lineWidth = 2.4;
           ctx.beginPath();
-          ctx.arc(0, 0, e.r * 1.25, 0, Math.PI * 2);
+          ctx.arc(0, 0, e.r * (1.2 + Math.sin(st.elapsed * 18 + seed) * 0.08), 0, Math.PI * 2);
           ctx.stroke();
         }
       } else {
-        const baseFill = e.flash > 0 ? '#ffffff' : (e.cryoTimer > 0 && !e.cryoImmune ? '#38bdf8' : (e.fill || '#dc2626'));
+        const baseFill = e.flash > 0 ? '#ffffff' : (isFrozen ? '#38bdf8' : (e.fill || '#dc2626'));
         ctx.fillStyle = baseFill;
         ctx.beginPath();
         ctx.ellipse(0, 0, e.r * 1.15, e.r * 0.85, 0, 0, Math.PI * 2);
