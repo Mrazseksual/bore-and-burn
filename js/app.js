@@ -1,6 +1,15 @@
 // Керування екранами: Головне Меню -> Інтерактивне Містечко -> Шахта -> Підсумки -> Анімація Еволюції Бура.
 // Жодного зашитого слова — весь текст береться виключно з window.I18N.t(...).
 
+// Стійкі дизельпанк SVG-іконки замість системних емодзі у HUD та підписах
+window.UI_ICONS = {
+  coin: `<svg viewBox="0 0 16 16" class="w-3 h-3 shrink-0 inline-block" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="#d97706" stroke="#fde68a" stroke-width="1.2"/><circle cx="8" cy="8" r="4" fill="#f59e0b" stroke="#92400e" stroke-width="0.9"/><path d="M8 5.2l1.6 2.8L8 10.8 6.4 8z" fill="#fef3c7"/></svg>`,
+  ingot: `<svg viewBox="0 0 16 16" class="w-3 h-3 shrink-0 inline-block" aria-hidden="true"><path d="M2.5 11.5L4.5 5.5h7l2 6z" fill="#ea580c" stroke="#fed7aa" stroke-width="1.1" stroke-linejoin="round"/><path d="M4.8 6.4h6.4l1 2.2H3.8z" fill="#fb923c"/></svg>`,
+  relic: `<svg viewBox="0 0 16 16" class="w-3 h-3 shrink-0 inline-block" aria-hidden="true"><path d="M8 1.5l4.2 5.2L8 14.5 3.8 6.7z" fill="#0284c7" stroke="#bae6fd" stroke-width="1.1" stroke-linejoin="round"/><path d="M8 2.8l2.2 3.9L8 12.6 5.8 6.7z" fill="#38bdf8"/></svg>`,
+  lock: `<svg viewBox="0 0 16 16" class="w-3 h-3 shrink-0 inline-block align-[-1.5px] mr-0.5" aria-hidden="true"><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="#d6d3d1" stroke-width="1.7" stroke-linecap="round"/><rect x="3.5" y="7" width="9" height="6.8" rx="1.4" fill="#57534e" stroke="#e7e5e4" stroke-width="1.1"/><circle cx="8" cy="10.4" r="1.1" fill="#fbbf24"/></svg>`,
+  flame: `<svg viewBox="0 0 16 16" class="w-3 h-3 shrink-0 inline-block align-[-1.5px]" aria-hidden="true"><path d="M8.5 1.8c1.8 2.4 4 4.3 4 7.3a4.5 4.5 0 1 1-9 0c0-1.9 1-3.5 2.2-4.7.2 1.2.8 2 1.6 2.3-.5-1.6-.2-3.4 1.2-4.9z" fill="#f97316" stroke="#fde68a" stroke-width="0.9"/></svg>`
+};
+
 window.AppState = {
   screen: 'menu', // 'menu' | 'town' | 'mine'
   save: window.loadSave(),
@@ -726,9 +735,13 @@ window.AppUI = {
     document.getElementById('hudTimer').textContent = window.formatTimeMMSS(st.timeRemaining);
 
     const curDepth = Math.max(0, Math.floor(p.y / 48) - st.surfaceOffset + 1);
-    document.getElementById('hudDepth').textContent = t('hud.depth', { d: curDepth, max: st.playRows });
-    document.getElementById('hudGold').textContent = `🪙 ${st.runGold}`;
-    document.getElementById('hudArt').textContent = `🏺 ${st.runArtifacts.length}`;
+    const unit = window.I18N.lang === 'en' ? 'm' : 'м';
+    const depthEl = document.getElementById('hudDepth');
+    if (depthEl) depthEl.textContent = `${curDepth}/${st.playRows} ${unit}`;
+    const goldVal = document.getElementById('hudGoldVal');
+    if (goldVal) goldVal.textContent = `${st.runGold}`;
+    const artVal = document.getElementById('hudArtVal');
+    if (artVal) artVal.textContent = `${st.runArtifacts.length}`;
 
     const radarEl = document.getElementById('hudRadar');
     let closestArt = null;
@@ -739,10 +752,12 @@ window.AppUI = {
       if (d < minArtD) { minArtD = d; closestArt = a; }
     }
     if (closestArt && minArtD <= 7.5) {
-      radarEl.textContent = `🏺 ${t('hud.radar', { d: Math.max(1, Math.round(minArtD)) })}`;
+      radarEl.innerHTML = `${window.UI_ICONS.relic}<span>${t('hud.radar', { d: Math.max(1, Math.round(minArtD)) })}</span>`;
       radarEl.classList.remove('hidden');
+      radarEl.classList.add('inline-flex');
     } else {
       radarEl.classList.add('hidden');
+      radarEl.classList.remove('inline-flex');
     }
 
     const boostBtn = document.getElementById('hudBoostBtn');
@@ -969,38 +984,42 @@ window.AppUI = {
     const nodesHTML = buildings.map(b => {
       const clickable = b.unlocked;
       const dimClass = !b.unlocked ? 'opacity-85' : 'hover:scale-105 active:scale-95';
-      const glowClass = b.highlight ? 'drop-shadow-[0_0_16px_rgba(251,191,36,0.55)]' : 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.8)]';
+      const glowClass = b.id === 'mine'
+        ? 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.9)]'
+        : (b.highlight ? 'drop-shadow-[0_0_10px_rgba(251,191,36,0.45)]' : 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.8)]');
 
       // Парящий маркер над дахом — тільки для центральних/нижніх будівель із живими подіями
       let bubbleText = '';
       let bubbleTone = 'bg-amber-400 text-stone-950 border-amber-100';
       if (b.id === 'merchant' && b.unlocked && save.artifacts.length > 0) {
-        bubbleText = `🏺 +${save.artifacts.length}`;
+        bubbleText = `${window.UI_ICONS.relic}<span>+${save.artifacts.length}</span>`;
         bubbleTone = 'bg-gradient-to-b from-cyan-300 to-sky-500 text-stone-950 border-cyan-100';
       } else if (b.id === 'hangar' && b.highlight) {
-        bubbleText = '🚜 NEW';
+        bubbleText = 'NEW';
         bubbleTone = 'bg-gradient-to-b from-orange-300 to-amber-500 text-stone-950 border-amber-100';
       }
 
       const bubbleHTML = bubbleText ? `
         <div
-          class="town-bob mb-[-8px] z-10 px-2 py-0.5 rounded-full border text-[10px] font-black font-mono tracking-tight shadow-[0_4px_10px_rgba(0,0,0,0.75)] pointer-events-none whitespace-nowrap ${bubbleTone}">
+          class="town-bob mb-[-8px] z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-black font-mono tracking-tight shadow-[0_4px_10px_rgba(0,0,0,0.75)] pointer-events-none whitespace-nowrap ${bubbleTone}">
           ${bubbleText}
         </div>
       ` : '';
 
-      let labelText = `${!b.unlocked ? '🔒 ' : ''}${b.title}`;
+      let labelHTML = `${!b.unlocked ? window.UI_ICONS.lock : ''}${b.title}`;
       if (b.id === 'mine') {
-        labelText = `${b.title} · LV.${mineParams.level}`;
+        labelHTML = `${b.title} · LV.${mineParams.level}`;
       } else if (b.id === 'smelter' && b.unlocked) {
         const sm = window.getSmelterStatus(save);
         if (sm.readyCount > 0) {
-          labelText = `${b.title} · 🔶 +${sm.readyCount}`;
+          labelHTML = `${b.title} · ${window.UI_ICONS.ingot} +${sm.readyCount}`;
         } else if (sm.activeCount > 0) {
           const soonest = Math.min(...sm.jobs.filter(j => !j.ready).map(j => j.remainingMs));
-          labelText = `${b.title} · 🔥 ${window.formatTimeMMSS(soonest / 1000)}`;
+          labelHTML = `${b.title} · ${window.UI_ICONS.flame} ${window.formatTimeMMSS(soonest / 1000)}`;
         }
       }
+
+      const labelTopOffset = b.id === 'mine' ? 8.3 : 7.1;
 
       return `
         <button
@@ -1017,10 +1036,10 @@ window.AppUI = {
             class="w-full h-auto pointer-events-none ${glowClass}" />
         </button>
         <div
-          style="left:${b.x}%; top:${b.y + 6.8}%; z-index:200; transform:translate(-50%,-50%);"
+          style="left:${b.x}%; top:${b.y + labelTopOffset}%; z-index:200; transform:translate(-50%,-50%);"
           class="absolute pointer-events-none whitespace-nowrap text-center">
-          <div ${b.subId ? `id="${b.subId}"` : ''} class="town-label-text text-[11px] sm:text-xs font-black uppercase tracking-wider ${b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-300/85')}">
-            ${labelText}
+          <div ${b.subId ? `id="${b.subId}"` : ''} class="town-label-text inline-flex items-center justify-center gap-0.5 text-[11px] sm:text-xs font-black uppercase tracking-wider ${b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-300/85')}">
+            ${labelHTML}
           </div>
         </div>
       `;
@@ -1029,41 +1048,44 @@ window.AppUI = {
     const townHudUrl = window.ASSET_PATHS.ui.townHud;
     return `
       <div class="relative w-full h-full flex flex-col bg-stone-950 overflow-hidden select-none">
-        <!-- Дизельпанк верхній HUD городка поверх карти -->
+        <!-- Дизельпанк верхній HUD городка поверх карти (точні координати слотів 780x128) -->
         <header class="z-20 bg-stone-950 px-1.5 py-1.5 flex items-center justify-center shadow-2xl border-b border-stone-800/80">
-          <div class="relative w-full max-w-[460px] aspect-[5.8/1] min-h-[54px] max-h-[68px]" style="background-image:url('${townHudUrl}'); background-size:100% 100%; background-repeat:no-repeat;">
+          <div class="relative w-full max-w-[460px] aspect-[6.09/1] min-h-[54px] max-h-[68px]" style="background-image:url('${townHudUrl}'); background-size:100% 100%; background-repeat:no-repeat;">
             <!-- Ліва кнопка повернення в меню -->
             <button
               type="button"
               onclick="AppUI.goToMenu()"
               aria-label="${t('town.to_menu')}"
-              style="left:4.2%; top:18%; width:8.6%; height:64%;"
+              style="left:4.1%; top:18%; width:8.6%; height:64%;"
               class="absolute flex items-center justify-center text-amber-200 hover:text-amber-300 active:scale-95 font-black text-base cursor-pointer">
               ←
             </button>
 
             <!-- Центральна табличка назви та рівня -->
-            <div style="left:16.5%; top:20%; width:38.5%; height:60%;" class="absolute flex flex-col justify-center px-1.5 min-w-0 pointer-events-none">
-              <div class="text-[10px] sm:text-xs font-black uppercase tracking-wider text-amber-300 truncate leading-tight drop-shadow">${t('town.title')}</div>
+            <div style="left:18.5%; top:20%; width:35.4%; height:60%;" class="absolute flex flex-col justify-center px-1 min-w-0 pointer-events-none">
+              <div class="text-[10px] sm:text-[11px] font-black uppercase tracking-wide text-amber-300 truncate leading-tight drop-shadow">${t('town.title')}</div>
               <div class="text-[9px] sm:text-[10px] text-stone-300/90 truncate leading-tight">Mk.${skin.tier} · LV.${mineParams.level}</div>
             </div>
 
-            <!-- 3 вбудовані капсули ресурсів (Золото / Злитки / Артефакти) -->
-            <div style="left:58.2%; top:24%; width:10.6%; height:52%;" class="absolute flex items-center justify-center pointer-events-none">
-              <span class="text-[10px] sm:text-[11px] font-mono font-black text-amber-300 truncate px-0.5">${save.gold}</span>
+            <!-- 3 вбудовані капсули ресурсів (Золото / Злитки / Артефакти) строго по центру вікон -->
+            <div style="left:59.6%; top:24%; width:10.2%; height:52%;" class="absolute flex items-center justify-center gap-0.5 pointer-events-none">
+              ${window.UI_ICONS.coin}
+              <span class="text-[10px] sm:text-[11px] font-mono font-black text-amber-300 leading-none truncate">${save.gold}</span>
             </div>
-            <div style="left:70.2%; top:24%; width:10.6%; height:52%;" class="absolute flex items-center justify-center pointer-events-none">
-              <span class="text-[10px] sm:text-[11px] font-mono font-black text-orange-300 truncate px-0.5">🔶${save.ingots || 0}</span>
+            <div style="left:72.6%; top:24%; width:10.4%; height:52%;" class="absolute flex items-center justify-center gap-0.5 pointer-events-none">
+              ${window.UI_ICONS.ingot}
+              <span class="text-[10px] sm:text-[11px] font-mono font-black text-orange-300 leading-none truncate">${save.ingots || 0}</span>
             </div>
-            <div style="left:82.2%; top:24%; width:10.6%; height:52%;" class="absolute flex items-center justify-center pointer-events-none">
-              <span class="text-[10px] sm:text-[11px] font-mono font-black text-cyan-300 truncate px-0.5">${save.artifacts.length}</span>
+            <div style="left:85.4%; top:24%; width:10.2%; height:52%;" class="absolute flex items-center justify-center gap-0.5 pointer-events-none">
+              ${window.UI_ICONS.relic}
+              <span class="text-[10px] sm:text-[11px] font-mono font-black text-cyan-300 leading-none truncate">${save.artifacts.length}</span>
             </div>
           </div>
         </header>
 
-        <!-- Спливаюча підказка першого спуску / розблокування поверх карти -->
+        <!-- Компактна металева табличка-підказка першого спуску -->
         ${(!save.townUnlocked || save.justUnlockedTown) ? `
-          <div class="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-lg bg-stone-950/90 border ${save.justUnlockedTown ? 'border-emerald-400/70 text-emerald-200' : 'border-amber-400/70 text-amber-200'} text-xs font-bold text-center shadow-2xl whitespace-nowrap max-w-[92vw] truncate">
+          <div class="pointer-events-none absolute top-[66px] left-1/2 -translate-x-1/2 z-20 px-3.5 py-1 rounded bg-gradient-to-b from-stone-800/95 to-stone-950/95 border ${save.justUnlockedTown ? 'border-emerald-400/60 text-emerald-200' : 'border-amber-500/55 text-amber-200'} text-[11px] font-extrabold tracking-wide text-center shadow-[inset_0_1px_0_rgba(255,220,160,0.18),0_6px_14px_rgba(0,0,0,0.85)] whitespace-nowrap max-w-[94vw] truncate">
             ${save.justUnlockedTown ? t('town.unlocked_banner') : t('town.first_hint')}
           </div>
         ` : ''}
@@ -1179,16 +1201,16 @@ window.AppUI = {
 
   renderMineScreenHUD() {
     const t = (k, p) => window.I18N.t(k, p);
-    const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || window.innerWidth < 768;
     const mineHudUrl = window.ASSET_PATHS.ui.mineHud;
     const boostBtnUrl = window.ASSET_PATHS.ui.boostBtn;
+    const unit = window.I18N.lang === 'en' ? 'm' : 'м';
 
     return `
       <div class="pointer-events-none absolute inset-0 flex flex-col justify-between p-2 sm:p-3 z-10">
         <div class="space-y-1 flex flex-col items-center">
-          <div class="relative w-full max-w-[440px] aspect-[4.9/1] min-h-[60px] max-h-[76px] drop-shadow-[0_6px_16px_rgba(0,0,0,0.85)]" style="background-image:url('${mineHudUrl}'); background-size:100% 100%; background-repeat:no-repeat;">
-            <!-- Ліве вікно: Корпус / ХП -->
-            <div style="left:9.5%; top:27%; width:35.5%; height:46%;" class="absolute flex flex-col justify-center px-1.5">
+          <div class="relative w-full max-w-[440px] aspect-[4.51/1] min-h-[62px] max-h-[80px] drop-shadow-[0_6px_16px_rgba(0,0,0,0.85)]" style="background-image:url('${mineHudUrl}'); background-size:100% 100%; background-repeat:no-repeat;">
+            <!-- Ліве вікно: Корпус / ХП (точні координати 6.4%..44.3%) -->
+            <div style="left:6.8%; top:25%; width:37.0%; height:50%;" class="absolute flex flex-col justify-center px-1.5">
               <div class="flex justify-between text-[10px] font-black text-stone-200 leading-none mb-1">
                 <span class="truncate">${t('hud.hull')}</span>
                 <span id="hudHpText" class="font-mono text-amber-200">100/100</span>
@@ -1198,36 +1220,38 @@ window.AppUI = {
               </div>
             </div>
 
-            <!-- Центральне шестикутне вікно: Таймер -->
-            <div style="left:49.5%; top:20%; width:20.5%; height:60%;" class="absolute flex flex-col items-center justify-center">
-              <div id="hudTimer" class="text-base sm:text-lg font-mono font-black text-amber-300 leading-none drop-shadow">05:00</div>
+            <!-- Центральне восьмикутне вікно: Таймер + Глибина (точні координати 50.6%..71.2%) -->
+            <div style="left:50.6%; top:16%; width:20.6%; height:68%;" class="absolute flex flex-col items-center justify-center">
+              <div id="hudTimer" class="text-[15px] sm:text-base font-mono font-black text-amber-300 leading-none drop-shadow">05:00</div>
+              <div id="hudDepth" class="text-[9px] sm:text-[10px] font-mono font-bold text-stone-300/90 leading-none mt-1 tracking-tight">0/150 ${unit}</div>
             </div>
 
-            <!-- Праве вікно: Золото та Артефакти -->
-            <div style="left:74.5%; top:24%; width:16.5%; height:52%;" class="absolute flex flex-col items-center justify-center text-[10px] sm:text-[11px] font-mono leading-tight">
-              <div id="hudGold" class="font-black text-amber-300 truncate">🪙 0</div>
-              <div id="hudArt" class="font-black text-cyan-300 truncate">🏺 0</div>
+            <!-- Праве вікно: Золото та Артефакти (точні координати 77.3%..93.6%) -->
+            <div style="left:77.0%; top:22%; width:16.8%; height:56%;" class="absolute flex flex-col items-center justify-center gap-0.5 text-[10px] sm:text-[11px] font-mono leading-none">
+              <div class="inline-flex items-center justify-center gap-1 font-black text-amber-300">
+                ${window.UI_ICONS.coin}<span id="hudGoldVal">0</span>
+              </div>
+              <div class="inline-flex items-center justify-center gap-1 font-black text-cyan-300">
+                ${window.UI_ICONS.relic}<span id="hudArtVal">0</span>
+              </div>
             </div>
           </div>
 
-          <div class="w-full max-w-[440px] flex flex-wrap items-center justify-between gap-1.5 px-1">
-            <span id="hudDepth" class="px-2.5 py-0.5 rounded bg-stone-950/85 border border-stone-700/80 text-[11px] font-mono font-bold text-stone-200">
-              ${t('hud.depth', { d: 0, max: 150 })}
-            </span>
-            <span id="hudRadar" class="hidden px-2.5 py-0.5 rounded bg-cyan-950/90 border border-cyan-400/50 text-[11px] font-bold text-cyan-200 animate-pulse"></span>
+          <div class="w-full max-w-[440px] flex items-center justify-center px-1">
+            <span id="hudRadar" class="hidden items-center gap-1 px-2.5 py-0.5 rounded bg-gradient-to-b from-cyan-950/95 to-stone-950/95 border border-cyan-400/55 text-[11px] font-bold text-cyan-200 shadow-lg animate-pulse"></span>
           </div>
         </div>
 
-        <div class="flex items-end justify-between gap-2">
-          <div class="bg-stone-950/75 backdrop-blur border border-stone-800 rounded-xl px-2.5 py-1.5 text-[11px] text-stone-300 max-w-[68%]">
-            ${isTouch ? t('hud.controls_mobile') : t('hud.controls_pc')}
+        <div class="flex items-end justify-end md:justify-between gap-2">
+          <div class="hidden md:block bg-stone-950/75 backdrop-blur border border-stone-800 rounded-xl px-2.5 py-1.5 text-[11px] text-stone-300 max-w-[68%]">
+            ${t('hud.controls_pc')}
           </div>
           <button
             id="hudBoostBtn"
             type="button"
             ontouchstart="event.preventDefault(); event.stopPropagation(); MineGame.triggerBoost()"
             onclick="MineGame.triggerBoost()"
-            class="pointer-events-auto relative w-[74px] h-[74px] flex items-center justify-center active:scale-90 transition cursor-pointer select-none">
+            class="pointer-events-auto relative w-[76px] h-[76px] flex items-center justify-center active:scale-90 transition cursor-pointer select-none">
             <img src="${boostBtnUrl}" alt="${t('hud.boost_btn')}" draggable="false" class="w-full h-full object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)] pointer-events-none" />
             <span id="hudBoostLabel" class="hidden absolute inset-0 flex items-center justify-center rounded-full bg-stone-950/65 text-amber-200 font-mono font-black text-base drop-shadow"></span>
           </button>

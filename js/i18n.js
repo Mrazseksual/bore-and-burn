@@ -21,12 +21,12 @@ window.LOCALES = {
     'menu.art_hint': 'Слоти під твій AI-арт меню та рамок кнопок готові в js/assets.js',
 
     // Містечко
-    'town.title': 'Шахтарське містечко',
+    'town.title': 'Шахтарська база',
     'town.to_menu': 'Меню',
     'town.gold': 'Золото',
     'town.artifacts': 'Артефакти',
     'town.drill_lvl': 'Рівень бура: {lvl}/100',
-    'town.first_hint': 'Усі будівлі зачинені. Здійсни перший спуск у шахту!',
+    'town.first_hint': 'Здійсни перший спуск, щоб відкрити базу',
     'town.unlocked_banner': 'Торговець та Майстерня відчинилися у містечку!',
 
     // Будівлі містечка
@@ -351,12 +351,12 @@ window.LOCALES = {
     'menu.art_hint': 'Slots for your AI menu art & button frames are ready in js/assets.js',
 
     // Town
-    'town.title': 'Mining Town',
+    'town.title': 'Mining Base',
     'town.to_menu': 'Menu',
     'town.gold': 'Gold',
     'town.artifacts': 'Artifacts',
     'town.drill_lvl': 'Drill Level: {lvl}/100',
-    'town.first_hint': 'All buildings are closed. Complete your first mine descent!',
+    'town.first_hint': 'Complete your first descent to unlock base',
     'town.unlocked_banner': 'Merchant & Workshop are now open in Town!',
 
     // Town Buildings

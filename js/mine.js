@@ -3081,9 +3081,17 @@ window.MineGame = {
           ctx.beginPath();
           ctx.rect(dx0, dy0, dw, dh);
           ctx.clip();
-          // Темний ангарний коридор за відкритими воротами
-          ctx.fillStyle = '#09090b';
+          // Глибокий освітлений ангарний коридор за відкритими воротами (без глухої чорної діри)
+          const gateGrad = ctx.createLinearGradient(dx0, dy0, dx0, dy0 + dh);
+          gateGrad.addColorStop(0, '#2a1f16');
+          gateGrad.addColorStop(0.55, '#191410');
+          gateGrad.addColorStop(1, '#221c17');
+          ctx.fillStyle = gateGrad;
           ctx.fillRect(dx0, dy0, dw, dh);
+          // Продовження рейок всередині шлюзу
+          ctx.fillStyle = 'rgba(180, 140, 90, 0.25)';
+          ctx.fillRect(dx0 + dw * 0.36, dy0, 2, dh);
+          ctx.fillRect(dx0 + dw * 0.64 - 2, dy0, 2, dh);
           // Ліва стулка броневоріт їде вліво
           ctx.drawImage(bayImg, iw * 0.335, ih * 0.055, iw * 0.165, ih * 0.135, dx0 - shift, dy0, dw * 0.5, dh);
           // Права стулка броневоріт їде вправо
@@ -3110,33 +3118,21 @@ window.MineGame = {
         if (cell.type === B_WALL) {
           ctx.fillStyle = this.wallPlatePat || '#1b2027';
           ctx.fillRect(x, y, TILE + 0.5, TILE + 0.5);
-          // Внутрішня сталева рама та ліхтарі на межі стіни з шахтою
+          // Внутрішня сталева балка на межі стіни з шахтою
           const rightPlay = c < st.totalCols - 1 && st.grid[r][c + 1].type !== B_WALL;
           const leftPlay = c > 0 && st.grid[r][c - 1].type !== B_WALL;
           const botPlay = r < st.totalRows - 1 && st.grid[r + 1][c].type !== B_WALL;
           if (rightPlay) {
             ctx.fillStyle = '#0f1318';
             ctx.fillRect(x + TILE - 6, y, 6, TILE);
-            ctx.fillStyle = r % 2 === 0 ? '#ca8a04' : '#334155';
+            ctx.fillStyle = r % 2 === 0 ? '#a16207' : '#334155';
             ctx.fillRect(x + TILE - 4, y + 4, 2.5, TILE - 8);
-            if (r % 5 === 2) {
-              ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
-              ctx.beginPath(); ctx.arc(x + TILE, y + TILE / 2, 22, 0, Math.PI * 2); ctx.fill();
-              ctx.fillStyle = '#fde047';
-              ctx.fillRect(x + TILE - 3, y + TILE / 2 - 4, 3, 8);
-            }
           }
           if (leftPlay) {
             ctx.fillStyle = '#0f1318';
             ctx.fillRect(x, y, 6, TILE);
-            ctx.fillStyle = r % 2 === 0 ? '#ca8a04' : '#334155';
+            ctx.fillStyle = r % 2 === 0 ? '#a16207' : '#334155';
             ctx.fillRect(x + 1.5, y + 4, 2.5, TILE - 8);
-            if (r % 5 === 2) {
-              ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
-              ctx.beginPath(); ctx.arc(x, y + TILE / 2, 22, 0, Math.PI * 2); ctx.fill();
-              ctx.fillStyle = '#fde047';
-              ctx.fillRect(x, y + TILE / 2 - 4, 3, 8);
-            }
           }
           if (botPlay) {
             ctx.fillStyle = '#0f1318';
