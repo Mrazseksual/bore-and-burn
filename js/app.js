@@ -731,104 +731,229 @@ window.AppUI = {
     const skin = window.getSkinTierInfo(save);
     const mineParams = window.getMineParams(save);
     const bgUrl = window.ASSET_PATHS.ui.townBg;
-    const bgStyle = bgUrl
-      ? `style="background-image:url('${bgUrl}'); background-size:cover; background-position:center;"`
-      : '';
+    const bPaths = window.ASSET_PATHS.buildings;
+
+    // 6 точних майданчиків на панорамній карті бази (відсоткові координати під town_bg.jpg 1920×824)
+    const buildings = [
+      {
+        id: 'mine',
+        x: 66.5, y: 31, w: 22,
+        sprite: bPaths.mine,
+        title: t('building.mine.name'),
+        sub: `LV.${mineParams.level} · ${mineParams.displayDepth || mineParams.rows}m · ${window.formatTimeMMSS(mineParams.surviveSec)}`,
+        badge: t('building.mine.action'),
+        unlocked: true,
+        highlight: true
+      },
+      {
+        id: 'workshop',
+        x: 37, y: 35, w: 20,
+        sprite: save.townUnlocked ? bPaths.workshop : bPaths.ruins,
+        title: t('building.workshop.name'),
+        sub: `Mk.${skin.tier} · ${totalLvl}`,
+        badge: save.townUnlocked ? null : t('building.locked'),
+        unlocked: save.townUnlocked
+      },
+      {
+        id: 'merchant',
+        x: 42.5, y: 74, w: 19,
+        sprite: save.townUnlocked ? bPaths.merchant : bPaths.ruins,
+        title: t('building.merchant.name'),
+        sub: save.townUnlocked ? t('building.merchant.badge', { n: save.artifacts.length }) : t('building.locked'),
+        badge: save.townUnlocked && save.artifacts.length > 0 ? `+${save.artifacts.length}` : null,
+        unlocked: save.townUnlocked,
+        highlight: save.townUnlocked && save.artifacts.length > 0
+      },
+      {
+        id: 'smelter',
+        x: 19, y: 55, w: 19,
+        sprite: save.townUnlocked ? bPaths.smelter : bPaths.ruins,
+        title: t('building.smelter.name'),
+        sub: t('building.coming_soon'),
+        unlocked: false,
+        comingSoon: true
+      },
+      {
+        id: 'lab',
+        x: 57, y: 57, w: 18,
+        sprite: save.townUnlocked ? bPaths.lab : bPaths.ruins,
+        title: t('building.lab.name'),
+        sub: t('building.coming_soon'),
+        unlocked: false,
+        comingSoon: true
+      },
+      {
+        id: 'hangar_slot',
+        x: 84, y: 56, w: 17,
+        sprite: bPaths.ruins,
+        title: t('rig.section_title'),
+        sub: t('building.coming_soon'),
+        unlocked: false,
+        comingSoon: true
+      }
+    ];
+
+    const nodesHTML = buildings.map(b => {
+      const clickable = b.unlocked;
+      const dimClass = !b.unlocked ? 'opacity-75 grayscale-[35%]' : 'hover:scale-105 active:scale-95';
+      const glowClass = b.highlight ? 'drop-shadow-[0_0_18px_rgba(251,191,36,0.55)]' : 'drop-shadow-[0_10px_14px_rgba(0,0,0,0.85)]';
+      return `
+        <button
+          type="button"
+          data-building-id="${b.id}"
+          data-clickable="${clickable ? '1' : '0'}"
+          style="left:${b.x}%; top:${b.y}%; width:${b.w}%; transform:translate(-50%,-58%);"
+          class="town-building-btn absolute flex flex-col items-center group transition-transform duration-150 select-none ${clickable ? 'cursor-pointer' : 'cursor-default'} ${dimClass}">
+          <img
+            src="${b.sprite}"
+            alt="${b.title}"
+            draggable="false"
+            class="w-full h-auto pointer-events-none ${glowClass}" />
+          <div class="-mt-2 px-2.5 py-1 rounded bg-stone-950/92 border ${b.highlight ? 'border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.4)]' : 'border-stone-600/80'} text-center pointer-events-none whitespace-nowrap">
+            <div class="text-[11px] sm:text-xs font-black uppercase tracking-wider ${b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-400')}">${b.title}</div>
+            ${b.sub ? `<div class="text-[10px] font-mono ${b.highlight ? 'text-amber-200/90' : 'text-stone-400'} leading-tight">${b.sub}</div>` : ''}
+          </div>
+        </button>
+      `;
+    }).join('');
 
     return `
-      <div ${bgStyle} class="relative w-full h-full flex flex-col bg-gradient-to-b from-stone-950 via-stone-900 to-stone-950 overflow-y-auto">
-        <header class="sticky top-0 z-10 bg-stone-950/90 backdrop-blur border-b border-stone-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
+      <div class="relative w-full h-full flex flex-col bg-stone-950 overflow-hidden select-none">
+        <!-- Компактний верхній індустріальний HUD -->
+        <header class="z-20 bg-stone-950/92 backdrop-blur border-b border-amber-500/30 px-3 py-2 flex items-center justify-between gap-2 shadow-lg">
+          <div class="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onclick="AppUI.goToMenu()"
-              class="px-2.5 py-1.5 rounded-lg bg-stone-800 border border-stone-700 text-xs font-semibold text-stone-200 hover:border-amber-400 cursor-pointer">
+              class="px-2.5 py-1.5 rounded bg-stone-900 border border-stone-600 text-xs font-extrabold uppercase tracking-wider text-stone-200 hover:border-amber-400 cursor-pointer shrink-0">
               ← ${t('town.to_menu')}
             </button>
-            <div>
-              <div class="text-sm font-black text-amber-400 leading-tight">${t('town.title')}</div>
-              <div class="text-xs text-stone-400">Mk.${skin.tier} ${t(skin.key)} · ${t('town.drill_lvl', { lvl: totalLvl })}</div>
+            <div class="min-w-0">
+              <div class="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-300 truncate leading-tight">${t('town.title')}</div>
+              <div class="text-[10px] sm:text-xs text-stone-400 truncate">Mk.${skin.tier} ${t(skin.key)} · LV.${mineParams.level}</div>
             </div>
           </div>
 
-          <div class="flex items-center gap-2 text-xs font-mono font-bold">
-            <span class="px-2.5 py-1 rounded-lg bg-stone-900 border border-amber-500/40 text-amber-300">
-              🪙 ${save.gold}
-            </span>
-            <span class="px-2.5 py-1 rounded-lg bg-stone-900 border border-cyan-500/40 text-cyan-300">
-              🏺 ${save.artifacts.length}
-            </span>
+          <div class="flex items-center gap-1.5 text-xs font-mono font-black shrink-0">
+            <span class="px-2.5 py-1 rounded bg-stone-900 border border-amber-500/50 text-amber-300">${save.gold} G</span>
+            <span class="px-2 py-1 rounded bg-stone-900 border border-cyan-500/50 text-cyan-300">${save.artifacts.length} ART</span>
           </div>
         </header>
 
-        <main class="w-full max-w-md mx-auto p-4 space-y-3 flex-1">
-          ${!save.townUnlocked ? `
-            <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-400/35 text-xs text-amber-200 font-medium text-center">
-              👇 ${t('town.first_hint')}
-            </div>
-          ` : ''}
-
-          ${save.justUnlockedTown ? `
-            <div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs text-emerald-200 font-bold text-center">
-              🎉 ${t('town.unlocked_banner')}
-            </div>
-          ` : ''}
-
-          ${this.renderBuildingCard({
-            id: 'mine',
-            icon: '🕳️',
-            title: t('building.mine.name'),
-            desc: `Рів. ${mineParams.level} · ` + t('building.mine.desc', { depth: mineParams.displayDepth || mineParams.rows, time: window.formatTimeMMSS(mineParams.surviveSec) }) + (mineParams.mutator ? ` · ${mineParams.mutator.icon} ${t('mutator.' + mineParams.mutator.id)}` : ''),
-            unlocked: true,
-            badge: `▶ ${t('building.mine.action')}`,
-            highlight: true,
-            assetKey: 'mine'
-          })}
-
-          ${this.renderBuildingCard({
-            id: 'merchant',
-            icon: '⚖️',
-            title: t('building.merchant.name'),
-            desc: t('building.merchant.desc'),
-            unlocked: save.townUnlocked,
-            badge: t('building.merchant.badge', { n: save.artifacts.length }),
-            highlight: save.townUnlocked && save.artifacts.length > 0,
-            assetKey: save.townUnlocked ? 'merchant' : 'merchantLocked'
-          })}
-
-          ${this.renderBuildingCard({
-            id: 'workshop',
-            icon: '🛠️',
-            title: t('building.workshop.name'),
-            desc: t('building.workshop.desc'),
-            unlocked: save.townUnlocked,
-            badge: `Mk.${skin.tier} · ${totalLvl}/100`,
-            assetKey: save.townUnlocked ? 'workshop' : 'workshopLocked'
-          })}
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-            ${this.renderBuildingCard({
-              id: 'smelter',
-              icon: '🔥',
-              title: t('building.smelter.name'),
-              desc: t('building.smelter.desc'),
-              unlocked: false,
-              comingSoon: true,
-              assetKey: 'smelterLocked'
-            })}
-            ${this.renderBuildingCard({
-              id: 'lab',
-              icon: '🧪',
-              title: t('building.lab.name'),
-              desc: t('building.lab.desc'),
-              unlocked: false,
-              comingSoon: true,
-              assetKey: 'labLocked'
-            })}
+        <!-- Спливаюча підказка першого спуску / розблокування поверх карти -->
+        ${(!save.townUnlocked || save.justUnlockedTown) ? `
+          <div class="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-lg bg-stone-950/90 border ${save.justUnlockedTown ? 'border-emerald-400/70 text-emerald-200' : 'border-amber-400/70 text-amber-200'} text-xs font-bold text-center shadow-2xl whitespace-nowrap max-w-[92vw] truncate">
+            ${save.justUnlockedTown ? t('town.unlocked_banner') : t('town.first_hint')}
           </div>
-        </main>
+        ` : ''}
+
+        <!-- Вільна панорамна карта-база (свайп/перетягування в усі боки як у Clash of Clans) -->
+        <div id="townViewport" class="relative flex-1 w-full overflow-hidden bg-stone-950 cursor-grab active:cursor-grabbing touch-none">
+          <div id="townWorld" class="relative origin-top-left will-change-transform" style="width:1580px; height:680px;">
+            <img
+              src="${bgUrl}"
+              alt="${t('town.title')}"
+              draggable="false"
+              class="w-full h-full object-cover pointer-events-none block" />
+            ${nodesHTML}
+          </div>
+        </div>
       </div>
     `;
+  },
+
+  initTownPan() {
+    const vp = document.getElementById('townViewport');
+    const world = document.getElementById('townWorld');
+    if (!vp || !world) return;
+
+    const vw = vp.clientWidth || window.innerWidth;
+    const vh = vp.clientHeight || (window.innerHeight - 52);
+    // Масштабуємо світ так, щоб по висоті він завжди перекривав екран без чорних смуг
+    const baseW = 1580;
+    const baseH = 680;
+    const scale = Math.max(vh / baseH, Math.min(1.15, (vw * 1.45) / baseW));
+    const worldW = Math.round(baseW * scale);
+    const worldH = Math.round(baseH * scale);
+    world.style.width = `${worldW}px`;
+    world.style.height = `${worldH}px`;
+
+    const clamp = (x, y) => {
+      const minX = Math.min(0, vw - worldW);
+      const minY = Math.min(0, vh - worldH);
+      return {
+        x: Math.max(minX, Math.min(0, x)),
+        y: Math.max(minY, Math.min(0, y))
+      };
+    };
+
+    if (!window.AppState.townCam) {
+      // Стартуємо з фокусом на центр-право (Шахта + Майстерня + Торговець одразу на екрані!)
+      const initX = -(worldW * 0.54 - vw / 2);
+      const initY = -(worldH * 0.48 - vh / 2);
+      window.AppState.townCam = clamp(initX, initY);
+    } else {
+      window.AppState.townCam = clamp(window.AppState.townCam.x, window.AppState.townCam.y);
+    }
+
+    const applyCam = () => {
+      const c = window.AppState.townCam;
+      world.style.transform = `translate3d(${c.x}px, ${c.y}px, 0)`;
+    };
+    applyCam();
+
+    let dragging = false;
+    let movedDist = 0;
+    let startX = 0, startY = 0;
+    let camStartX = 0, camStartY = 0;
+    let downBtn = null;
+
+    const onDown = (clientX, clientY, target) => {
+      dragging = true;
+      movedDist = 0;
+      startX = clientX;
+      startY = clientY;
+      camStartX = window.AppState.townCam.x;
+      camStartY = window.AppState.townCam.y;
+      downBtn = target ? target.closest('.town-building-btn') : null;
+    };
+
+    const onMove = (clientX, clientY) => {
+      if (!dragging) return;
+      const dx = clientX - startX;
+      const dy = clientY - startY;
+      movedDist = Math.max(movedDist, Math.hypot(dx, dy));
+      window.AppState.townCam = clamp(camStartX + dx, camStartY + dy);
+      applyCam();
+    };
+
+    const onUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      if (movedDist < 10 && downBtn) {
+        const bid = downBtn.getAttribute('data-building-id');
+        if (bid && bid !== 'hangar_slot') {
+          this.openBuilding(bid);
+        }
+      }
+      downBtn = null;
+    };
+
+    vp.onmousedown = e => { if (e.button === 0) onDown(e.clientX, e.clientY, e.target); };
+    vp.onmousemove = e => onMove(e.clientX, e.clientY);
+    vp.onmouseup = onUp;
+    vp.onmouseleave = onUp;
+
+    vp.ontouchstart = e => {
+      const t0 = e.changedTouches[0];
+      if (t0) onDown(t0.clientX, t0.clientY, e.target);
+    };
+    vp.ontouchmove = e => {
+      const t0 = e.changedTouches[0];
+      if (t0) { e.preventDefault(); onMove(t0.clientX, t0.clientY); }
+    };
+    vp.ontouchend = onUp;
+    vp.ontouchcancel = onUp;
   },
 
   renderMineScreenHUD() {
@@ -1286,6 +1411,9 @@ window.AppUI = {
       uiRoot.innerHTML = window.AppState.screen === 'menu'
         ? this.renderMenuScreen()
         : this.renderTownScreen();
+      if (window.AppState.screen === 'town') {
+        this.initTownPan();
+      }
     }
 
     modalRoot.innerHTML = this.renderModalHTML();

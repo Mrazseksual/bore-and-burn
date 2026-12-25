@@ -12,16 +12,19 @@ window.ASSET_PATHS = {
     cardEpic: 'assets/ui/card_epic.png',       // рамка епічного перку
     cardSynergy: 'assets/ui/card_synergy.png', // рамка синергії / еволюції
     modalFrame: 'assets/ui/modal_frame.png',   // металева панель для модальних вікон
-    townBg: null                               // 'assets/ui/town_bg.png' — фон шахтарського містечка
+    townBg: 'assets/ui/town_bg.jpg'            // панорамна карта шахтарської бази
   },
   buildings: {
-    mine: null,           // 'assets/town/mine.png'
-    merchant: null,       // 'assets/town/merchant.png'
-    merchantLocked: null, // 'assets/town/merchant_locked.png'
-    workshop: null,       // 'assets/town/workshop.png'
-    workshopLocked: null, // 'assets/town/workshop_locked.png'
-    smelterLocked: null,  // 'assets/town/smelter_locked.png'
-    labLocked: null       // 'assets/town/lab_locked.png'
+    mine: 'assets/town/mine.png',
+    merchant: 'assets/town/merchant.png',
+    merchantLocked: 'assets/town/ruins.png',
+    workshop: 'assets/town/workshop.png',
+    workshopLocked: 'assets/town/ruins.png',
+    smelter: 'assets/town/smelter.png',
+    smelterLocked: 'assets/town/ruins.png',
+    lab: 'assets/town/lab.png',
+    labLocked: 'assets/town/ruins.png',
+    ruins: 'assets/town/ruins.png'
   },
   blocks: {
     sand: 'assets/blocks/sand.jpg',     // Пісок (10 ХП)
