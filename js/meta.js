@@ -75,6 +75,38 @@ window.SMELTER_CONFIG = {
   maxSlots: 3
 };
 
+// Дослідження Лабораторії (Рероли карток, Бани зайвих перків, Шанс рідкісних/епічних)
+window.LAB_UPGRADES = [
+  { id: 'reroll', icon: '🔄', max: 4, baseCost: 120, costMult: 1.75 },
+  { id: 'ban',    icon: '🚫', max: 4, baseCost: 140, costMult: 1.80 },
+  { id: 'luck',   icon: '🍀', max: 5, baseCost: 110, costMult: 1.65 }
+];
+
+window.getLabUpgradeCost = function getLabUpgradeCost(def, curLvl) {
+  return Math.round(def.baseCost * Math.pow(def.costMult, curLvl));
+};
+
+window.BESTIARY_LIST = ['rusher', 'spitter', 'armored', 'pyro', 'frost', 'brood', 'digger', 'kamikaze'];
+window.BESTIARY_TIERS = [25, 100, 300];
+
+window.getBestiaryBonuses = function getBestiaryBonuses(save, enemyType) {
+  const kills = (save && save.kills && save.kills[enemyType]) || 0;
+  const tiers = window.BESTIARY_TIERS;
+  let tier = 0;
+  for (let i = 0; i < tiers.length; i++) {
+    if (kills >= tiers[i]) tier = i + 1;
+  }
+  const nextGoal = tier < tiers.length ? tiers[tier] : tiers[tiers.length - 1];
+  return {
+    kills,
+    tier,
+    nextGoal,
+    dmgMult: tier >= 1 ? 1.10 : 1.0,  // Етап 1 (25): +10% урону по виду
+    defMult: tier >= 2 ? 0.85 : 1.0,  // Етап 2 (100): -15% урону від виду
+    lootMult: tier >= 3 ? 1.25 : 1.0  // Етап 3 (300): +25% досвіду з виду
+  };
+};
+
 // Класи машин-бурів (купівля за злитки в Ангарі)
 window.RIG_CLASSES = [
   { id: 'standard', icon: '🚜', ingotCost: 0, drillCount: 1, weapon: 'turret',       hpMult: 1.0, speedMult: 1.0,  fireBonus: 1.0 },
@@ -100,6 +132,8 @@ window.createDefaultSave = function createDefaultSave() {
     gold: 0,
     ingots: 0,
     smelter: { jobs: [] },
+    lab: { reroll: 0, ban: 0, luck: 0, bannedPerks: [] },
+    kills: {},
     artifacts: [],
     upgrades: {
       drillDmg: 0,
@@ -118,6 +152,7 @@ window.loadSave = function loadSave() {
     const parsed = JSON.parse(raw);
     const def = window.createDefaultSave();
     const rawJobs = parsed.smelter && Array.isArray(parsed.smelter.jobs) ? parsed.smelter.jobs : [];
+    const rawLab = parsed.lab && typeof parsed.lab === 'object' ? parsed.lab : {};
     return {
       ...def,
       ...parsed,
@@ -126,6 +161,13 @@ window.loadSave = function loadSave() {
       unlockedRigs: Array.isArray(parsed.unlockedRigs) && parsed.unlockedRigs.length ? parsed.unlockedRigs : ['standard'],
       ingots: Math.max(0, Math.floor(parsed.ingots || 0)),
       smelter: { jobs: rawJobs.filter(j => j && typeof j.startedAt === 'number') },
+      lab: {
+        reroll: Math.max(0, Math.min(4, Math.floor(rawLab.reroll || 0))),
+        ban: Math.max(0, Math.min(4, Math.floor(rawLab.ban || 0))),
+        luck: Math.max(0, Math.min(5, Math.floor(rawLab.luck || 0))),
+        bannedPerks: Array.isArray(rawLab.bannedPerks) ? rawLab.bannedPerks : []
+      },
+      kills: parsed.kills && typeof parsed.kills === 'object' ? parsed.kills : {},
       upgrades: { ...def.upgrades, ...(parsed.upgrades || {}) },
       artifacts: Array.isArray(parsed.artifacts) ? parsed.artifacts : []
     };

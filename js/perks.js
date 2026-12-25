@@ -67,22 +67,30 @@ window.getUnlockedSynergiesIfPicked = function(perks, perkId) {
   return out;
 };
 
-window.rollPerkRarity = function(boosted = false) {
+window.rollPerkRarity = function(boosted = false, luckLvl = 0) {
+  const luckBonus = Math.max(0, luckLvl || 0) * 0.06;
   if (boosted) {
-    return Math.random() < 0.35 ? 'epic' : 'rare';
+    return Math.random() < Math.min(0.65, 0.35 + luckBonus) ? 'epic' : 'rare';
   }
-  const list = Object.values(window.PERK_RARITIES);
-  const total = list.reduce((s, r) => s + r.weight, 0);
+  const commonW = Math.max(25, window.PERK_RARITIES.common.weight - luckLvl * 5);
+  const rareW = window.PERK_RARITIES.rare.weight + luckLvl * 3.5;
+  const epicW = window.PERK_RARITIES.epic.weight + luckLvl * 1.8;
+  const total = commonW + rareW + epicW;
   let roll = Math.random() * total;
-  for (const r of list) {
-    roll -= r.weight;
-    if (roll <= 0) return r.id;
-  }
-  return 'common';
+  if ((roll -= commonW) <= 0) return 'common';
+  if ((roll -= rareW) <= 0) return 'rare';
+  return 'epic';
 };
 
 window.rollPerkChoices = function(currentPerks, count = 3, opts = {}) {
-  const pool = window.PERK_DEFS.filter(d => (currentPerks[d.id] || 0) < d.maxLvl);
+  const banned = new Set(Array.isArray(opts.bannedPerks) ? opts.bannedPerks : []);
+  const exclude = new Set(Array.isArray(opts.excludeIds) ? opts.excludeIds : []);
+  const luckLvl = opts.luckLvl || 0;
+
+  let pool = window.PERK_DEFS.filter(d => (currentPerks[d.id] || 0) < d.maxLvl && !banned.has(d.id) && !exclude.has(d.id));
+  if (pool.length < count) {
+    pool = window.PERK_DEFS.filter(d => (currentPerks[d.id] || 0) < d.maxLvl && !banned.has(d.id));
+  }
   const src = pool.length >= count ? pool : window.PERK_DEFS;
   const copy = [...src];
   const picks = [];
@@ -101,7 +109,7 @@ window.rollPerkChoices = function(currentPerks, count = 3, opts = {}) {
       if (r <= 0) { idx = k; break; }
     }
     const def = copy.splice(idx, 1)[0];
-    const rarity = window.rollPerkRarity(!!opts.boostedRarity);
+    const rarity = window.rollPerkRarity(!!opts.boostedRarity, luckLvl);
     const curLvl = currentPerks[def.id] || 0;
     picks.push({
       id: def.id,

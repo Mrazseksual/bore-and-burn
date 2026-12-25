@@ -161,6 +161,12 @@ window.AppUI = {
 
     save.gold += result.goldEarned || 0;
     save.ingots = (save.ingots || 0) + (result.ingotsEarned || 0);
+    if (result.killsByType && typeof result.killsByType === 'object') {
+      if (!save.kills || typeof save.kills !== 'object') save.kills = {};
+      for (const [kType, cnt] of Object.entries(result.killsByType)) {
+        save.kills[kType] = (save.kills[kType] || 0) + (cnt || 0);
+      }
+    }
     if (result.won) {
       save.mineLevel = (save.mineLevel || 1) + 1;
     }
@@ -175,6 +181,55 @@ window.AppUI = {
     window.AppState.lastResult = { ...result, newlyUnlocked: wasLocked };
     window.AppState.modal = 'result';
     this.render();
+  },
+
+  setLabTab(tab) {
+    window.AppState.labTab = tab;
+    this.renderModalOnly();
+  },
+
+  buyLabUpgrade(upgId) {
+    const save = window.AppState.save;
+    const def = (window.LAB_UPGRADES || []).find(u => u.id === upgId);
+    if (!def) return;
+    if (!save.lab) save.lab = { reroll: 0, ban: 0, luck: 0, bannedPerks: [] };
+    const cur = save.lab[upgId] || 0;
+    if (cur >= def.max) return;
+    const cost = window.getLabUpgradeCost(def, cur);
+    if (save.gold < cost) return;
+    save.gold -= cost;
+    save.lab[upgId] = cur + 1;
+    window.writeSave(save);
+    window.MineGame.ensureAudio();
+    window.MineGame.beep(540, 0.10, 'triangle', 0.05, 160);
+    this.render();
+  },
+
+  toggleBanPerk(perkId) {
+    const save = window.AppState.save;
+    if (!save.lab) save.lab = { reroll: 0, ban: 0, luck: 0, bannedPerks: [] };
+    if (!Array.isArray(save.lab.bannedPerks)) save.lab.bannedPerks = [];
+    const maxBans = (save.lab.ban || 0) * 2;
+    const idx = save.lab.bannedPerks.indexOf(perkId);
+    if (idx >= 0) {
+      save.lab.bannedPerks.splice(idx, 1);
+      window.writeSave(save);
+      this.renderModalOnly();
+      return;
+    }
+    if (maxBans <= 0) {
+      this.showToast(window.I18N.t('lab.ban_need_upg'));
+      return;
+    }
+    if (save.lab.bannedPerks.length >= maxBans) {
+      this.showToast(window.I18N.t('lab.ban_limit', { max: maxBans }));
+      return;
+    }
+    save.lab.bannedPerks.push(perkId);
+    window.writeSave(save);
+    window.MineGame.ensureAudio();
+    window.MineGame.beep(220, 0.06, 'square', 0.03, -60);
+    this.renderModalOnly();
   },
 
   selectOrBuyRig(rigId) {
@@ -279,13 +334,14 @@ window.AppUI = {
       this.startMineDescent();
       return;
     }
-    if (id === 'merchant' || id === 'workshop' || id === 'smelter' || id === 'hangar') {
+    if (id === 'merchant' || id === 'workshop' || id === 'smelter' || id === 'hangar' || id === 'lab') {
       if (!save.townUnlocked) {
         this.showToast(window.I18N.t('building.locked_after_run'));
         return;
       }
       save.justUnlockedTown = false;
       window.writeSave(save);
+      if (id === 'lab' && !window.AppState.labTab) window.AppState.labTab = 'upgrades';
       window.AppState.modal = id;
       this.render();
       if (id === 'workshop') {
@@ -614,11 +670,38 @@ window.AppUI = {
 
   openPerkModal(lvl, opts = {}) {
     const perks = window.MineGame.state ? window.MineGame.state.player.perks : {};
-    const offers = window.rollPerkChoices ? window.rollPerkChoices(perks, 3, opts) : [];
+    const save = window.AppState.save;
+    const lab = (save && save.lab) || {};
+    const rollOpts = Object.assign({}, opts, {
+      bannedPerks: lab.bannedPerks || [],
+      luckLvl: lab.luck || 0
+    });
+    const offers = window.rollPerkChoices ? window.rollPerkChoices(perks, 3, rollOpts) : [];
     window.AppState.perkChoices = offers;
     window.AppState.perkLvl = lvl;
     window.AppState.perkFromChest = !!opts.fromChest;
+    window.AppState.perkBoosted = !!opts.boostedRarity;
     window.AppState.modal = 'perk';
+    this.renderModalOnly();
+  },
+
+  rerollPerks() {
+    const st = window.MineGame.state;
+    if (!st || (st.rerollsLeft || 0) <= 0) return;
+    st.rerollsLeft -= 1;
+    const perks = st.player.perks || {};
+    const save = window.AppState.save;
+    const lab = (save && save.lab) || {};
+    const prevIds = (window.AppState.perkChoices || []).map(c => c.id);
+    const offers = window.rollPerkChoices ? window.rollPerkChoices(perks, 3, {
+      boostedRarity: window.AppState.perkBoosted,
+      bannedPerks: lab.bannedPerks || [],
+      luckLvl: lab.luck || 0,
+      excludeIds: prevIds
+    }) : [];
+    window.AppState.perkChoices = offers;
+    window.MineGame.ensureAudio();
+    window.MineGame.beep(480, 0.08, 'triangle', 0.05, 160);
     this.renderModalOnly();
   },
 
@@ -814,9 +897,7 @@ window.AppUI = {
         x: 37.5, y: 16.5, w: 11.4,
         sprite: save.townUnlocked ? bPaths.lab : bPaths.ruins,
         title: t('building.lab.name'),
-        sub: t('building.coming_soon'),
-        unlocked: false,
-        comingSoon: true
+        unlocked: save.townUnlocked
       },
       {
         id: 'mine',
@@ -1525,6 +1606,155 @@ window.AppUI = {
       `;
     }
 
+    if (modal === 'lab') {
+      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const cCommon = window.ASSET_PATHS.ui.cardCommon;
+      const cRare = window.ASSET_PATHS.ui.cardRare;
+      const cEpic = window.ASSET_PATHS.ui.cardEpic;
+      const tab = window.AppState.labTab || 'upgrades';
+      const lab = save.lab || { reroll: 0, ban: 0, luck: 0, bannedPerks: [] };
+      const bannedSet = new Set(lab.bannedPerks || []);
+      const maxBans = (lab.ban || 0) * 2;
+
+      let bodyHTML = '';
+      if (tab === 'upgrades') {
+        bodyHTML = (window.LAB_UPGRADES || []).map(u => {
+          const cur = lab[u.id] || 0;
+          const isMax = cur >= u.max;
+          const cost = window.getLabUpgradeCost(u, cur);
+          const canAfford = !isMax && save.gold >= cost;
+          const statStr = u.id === 'reroll'
+            ? `${cur}/${u.max}`
+            : u.id === 'ban'
+              ? `${cur * 2}/${u.max * 2}`
+              : `+${cur * 6}%`;
+          return `
+            <div class="${isMax ? 'ui-card-rare' : 'ui-card-common'} space-y-1.5" style="background-image:url('${isMax ? cRare : cCommon}');">
+              <div class="flex items-start justify-between gap-2 min-w-0">
+                <div class="min-w-0">
+                  <div class="text-xs font-black uppercase tracking-wide text-cyan-200 leading-tight">${u.icon} ${t(`lab.upg.${u.id}.name`)}</div>
+                  <div class="text-[11px] text-stone-300/90 leading-snug mt-0.5 break-words">${t(`lab.upg.${u.id}.desc`)}</div>
+                </div>
+                <span class="shrink-0 text-[11px] font-mono font-black text-cyan-300">${statStr}</span>
+              </div>
+              <button
+                type="button"
+                ${isMax || !canAfford ? 'disabled' : ''}
+                onclick="AppUI.buyLabUpgrade('${u.id}')"
+                class="w-full py-1.5 px-2.5 rounded text-[11px] font-black uppercase tracking-wider transition ${
+                  isMax
+                    ? 'bg-stone-900/90 text-emerald-400 border border-emerald-500/40 cursor-default'
+                    : canAfford
+                      ? 'bg-gradient-to-b from-cyan-400 to-sky-600 border border-cyan-200/70 text-stone-950 hover:brightness-110 cursor-pointer'
+                      : 'bg-stone-900/80 text-stone-500 border border-stone-700/60 cursor-not-allowed'
+                }">
+                ${isMax ? t('workshop.maxed') : t('workshop.buy', { cost })}
+              </button>
+            </div>
+          `;
+        }).join('');
+      } else if (tab === 'bans') {
+        const perksGrid = (window.PERK_DEFS || []).map(p => {
+          const isBanned = bannedSet.has(p.id);
+          return `
+            <button
+              type="button"
+              onclick="AppUI.toggleBanPerk('${p.id}')"
+              class="px-2 py-1.5 rounded-lg border text-left transition cursor-pointer flex items-center justify-between gap-1 min-w-0 ${
+                isBanned
+                  ? 'bg-red-950/90 border-red-400/80 text-red-200'
+                  : 'bg-stone-950/85 border-stone-700/80 text-stone-200 hover:border-cyan-400/60'
+              }">
+              <span class="text-[10px] font-bold leading-tight truncate min-w-0">${t(`perk.${p.id}.name`)}</span>
+              <span class="text-xs shrink-0">${isBanned ? '🚫' : '✓'}</span>
+            </button>
+          `;
+        }).join('');
+        bodyHTML = `
+          <div class="px-2.5 py-1.5 rounded-lg bg-stone-950/85 border border-cyan-500/40 flex items-center justify-between gap-2 text-[11px]">
+            <span class="text-stone-300 leading-tight">${t('lab.ban_hint')}</span>
+            <span class="font-mono font-black text-cyan-300 shrink-0">${bannedSet.size}/${maxBans}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            ${perksGrid}
+          </div>
+        `;
+      } else {
+        const tiers = window.BESTIARY_TIERS || [25, 100, 300];
+        bodyHTML = (window.BESTIARY_LIST || []).map(eid => {
+          const info = window.getBestiaryBonuses(save, eid);
+          const sprite = window.ASSET_PATHS.enemies && window.ASSET_PATHS.enemies[eid];
+          const pct = Math.min(100, Math.round((info.kills / info.nextGoal) * 100));
+          const cardCls = info.tier >= 3 ? 'ui-card-epic' : (info.tier >= 1 ? 'ui-card-rare' : 'ui-card-common');
+          const cardImg = info.tier >= 3 ? cEpic : (info.tier >= 1 ? cRare : cCommon);
+          return `
+            <div class="${cardCls} space-y-1.5" style="background-image:url('${cardImg}');">
+              <div class="flex items-center gap-2 min-w-0">
+                ${sprite ? `<img src="${sprite}" alt="" class="w-10 h-10 object-contain shrink-0 drop-shadow" />` : ''}
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="text-xs font-black uppercase tracking-wide text-amber-100 truncate">${t(`enemy.${eid}.name`)}</span>
+                    <span class="text-[10px] font-mono font-black text-cyan-300 shrink-0">${info.kills}/${info.nextGoal}</span>
+                  </div>
+                  <div class="w-full h-1.5 rounded-full bg-stone-950/90 border border-stone-700 overflow-hidden mt-1">
+                    <div class="h-full bg-gradient-to-r from-cyan-400 to-emerald-400" style="width:${pct}%"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-1 text-[9px] font-mono font-bold">
+                <span class="px-1.5 py-0.5 rounded border ${info.tier >= 1 ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200' : 'bg-stone-950/80 border-stone-700 text-stone-500'}">${tiers[0]}: +10% DMG</span>
+                <span class="px-1.5 py-0.5 rounded border ${info.tier >= 2 ? 'bg-sky-500/20 border-sky-400/60 text-sky-200' : 'bg-stone-950/80 border-stone-700 text-stone-500'}">${tiers[1]}: -15% HIT</span>
+                <span class="px-1.5 py-0.5 rounded border ${info.tier >= 3 ? 'bg-fuchsia-500/20 border-fuchsia-400/60 text-fuchsia-200' : 'bg-stone-950/80 border-stone-700 text-stone-500'}">${tiers[2]}: +25% XP</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const tabBtn = (id, label) => `
+        <button
+          type="button"
+          onclick="AppUI.setLabTab('${id}')"
+          class="flex-1 py-1.5 px-1.5 rounded-lg text-[10px] sm:text-[11px] font-black uppercase tracking-wide transition cursor-pointer border ${
+            tab === id
+              ? 'bg-cyan-500/25 border-cyan-300 text-cyan-200 shadow'
+              : 'bg-stone-950/80 border-stone-700 text-stone-400 hover:text-stone-200'
+          }">
+          ${label}
+        </button>
+      `;
+
+      return `
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
+          <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[94vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-cyan-300 drop-shadow truncate">🧪 ${t('lab.title')}</h2>
+              <span class="px-2 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-xs font-mono font-black text-amber-300 shrink-0">
+                ${save.gold} G
+              </span>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              ${tabBtn('upgrades', `🧬 ${t('lab.tab_upgrades')}`)}
+              ${tabBtn('bans', `🚫 ${t('lab.tab_bans')}`)}
+              ${tabBtn('bestiary', `🪲 ${t('lab.tab_bestiary')}`)}
+            </div>
+
+            <div class="space-y-1.5 overflow-y-auto flex-1 pr-0.5">
+              ${bodyHTML}
+            </div>
+
+            <button
+              type="button"
+              onclick="AppUI.closeModal()"
+              class="w-full py-2 rounded-lg bg-stone-900/90 border border-stone-500/70 text-stone-200 font-extrabold text-xs uppercase tracking-wider hover:border-cyan-400 cursor-pointer">
+              ${t('common.close')}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
     if (modal === 'evolution' && window.AppState.evoData) {
       const evo = window.AppState.evoData;
       const fromSkin = window.getSkinTierByNumber(evo.fromTier);
@@ -1630,6 +1860,7 @@ window.AppUI = {
         </button>`;
       }).join('');
 
+      const rerollsLeft = window.MineGame.state ? (window.MineGame.state.rerollsLeft || 0) : 0;
       return `
         <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
           <div class="ui-modal-frame w-full max-w-md space-y-2 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
@@ -1640,6 +1871,14 @@ window.AppUI = {
               <p class="text-[11px] text-stone-300/85 mt-0.5">${window.AppState.perkFromChest ? t('perk.chest_sub') : t('perk.modal_sub')}</p>
             </div>
             <div class="space-y-1.5">${cards}</div>
+            ${rerollsLeft > 0 ? `
+              <button
+                type="button"
+                onclick="AppUI.rerollPerks()"
+                class="w-full py-2 px-3 rounded-lg bg-gradient-to-b from-cyan-400 to-sky-600 border border-cyan-200/80 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition cursor-pointer shadow-lg">
+                🔄 ${t('perk.reroll_btn', { n: rerollsLeft })}
+              </button>
+            ` : ''}
           </div>
         </div>
       `;

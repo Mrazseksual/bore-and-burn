@@ -585,6 +585,9 @@ window.MineGame = {
 
       runGold: 0,
       runIngots: 0,
+      runKills: {},
+      rerollsLeft: (save.lab && save.lab.reroll) || 0,
+      bestiarySave: save,
       runArtifacts: [], // масив id знайдених у цьому рейді артефактів
       maxDepthReached: 0,
 
@@ -940,6 +943,11 @@ window.MineGame = {
     // Крихкість від Кріо-ядер (+30% урону від бура, вибухів та рикошету)
     if (e.cryoTimer > 0 && !e.cryoImmune && (opts.isExplosion || opts.isDrill || opts.isRicochet)) {
       dmg *= this.hasSynergy('frost_shatter') ? 1.4 : 1.3;
+    }
+
+    // Бестіарій Лабораторії: Етап 1 (25 вбивств) -> +10% урону по цьому виду
+    if (st.bestiarySave && window.getBestiaryBonuses) {
+      dmg *= window.getBestiaryBonuses(st.bestiarySave, e.type).dmgMult;
     }
 
     e.hp -= dmg;
@@ -2616,7 +2624,13 @@ window.MineGame = {
         this.addMomentum(15);
         this.spawnParticles(e.x, e.y, e.fill || (e.heavy ? '#fb923c' : '#ef4444'), 10, 140, 3.8);
         this.beep(110, 0.06, 'square', 0.03, -40);
-        this.gainRunXp(e.xp || (e.heavy ? 4 : 2));
+        if (st.runKills) {
+          st.runKills[e.type] = (st.runKills[e.type] || 0) + 1;
+        }
+        const bLoot = (st.bestiarySave && window.getBestiaryBonuses)
+          ? window.getBestiaryBonuses(st.bestiarySave, e.type).lootMult
+          : 1.0;
+        this.gainRunXp(Math.round((e.xp || (e.heavy ? 4 : 2)) * bLoot));
         // Камікадзе вибухає при смерті, розносячи породу навколо!
         if (e.explodes) {
           this.detonateKamikaze(e);
@@ -2856,12 +2870,16 @@ window.MineGame = {
           e.stunTimer = 0.4;
           e.knockVx = dirToBugX * 185;
           e.knockVy = dirToBugY * 185;
-          p.hp -= e.dmg;
+          const bDef = (st.bestiarySave && window.getBestiaryBonuses)
+            ? window.getBestiaryBonuses(st.bestiarySave, e.type).defMult
+            : 1.0;
+          const hitDmg = e.dmg * bDef;
+          p.hp -= hitDmg;
           p.invuln = 0.65;
           st.shake = Math.max(st.shake, 6);
           this.beep(85, 0.12, 'sawtooth', 0.06, -30);
           this.spawnParticles(p.x, p.y, '#ef4444', 8, 120, 3.5);
-          this.addFloater(p.x, p.y - 20, `-${Math.round(e.dmg)}`, '#f87171', 14);
+          this.addFloater(p.x, p.y - 20, `-${Math.round(hitDmg)}`, '#f87171', 14);
           if (p.hp <= 0) {
             p.hp = 0;
             this.finishRun(false);
@@ -2925,6 +2943,7 @@ window.MineGame = {
         won,
         goldEarned: finalGold,
         ingotsEarned: st.runIngots || 0,
+        killsByType: Object.assign({}, st.runKills || {}),
         artifactsFound: [...st.runArtifacts],
         maxDepth: st.maxDepthReached
       });
