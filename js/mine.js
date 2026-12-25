@@ -738,6 +738,7 @@ window.MineGame = {
     const p = this.state && this.state.player;
     if (!p) return;
     p.momentum = Math.min(100, (p.momentum || 0) + val);
+    p.momentumHold = 3.0; // 3 секунди без спаду після активної дії!
   },
 
   getGoldMult() {
@@ -1119,7 +1120,7 @@ window.MineGame = {
     this.beep(cell.type === B_STONE ? 120 : 190, 0.05, 'square', 0.025, -40);
 
     // Нарахування золота строго за кількість зруйнованих блоків (Пісок=1, Глина=2, Гравій=5) × Темп-комбо × Жадібний двигун
-    this.addMomentum(5);
+    this.addMomentum(11);
     p.blocksBrokenCount = (p.blocksBrokenCount || 0) + 1;
     if (p.perks.dynamite > 0 && !fromSonic && p.blocksBrokenCount % 8 === 0) {
       const dpwr = this.getPerkPower('dynamite');
@@ -1710,8 +1711,18 @@ window.MineGame = {
       this.triggerSonicRing();
     }
 
-    // Шкала Темпу (Momentum): падає, якщо стоїш на місці, і тримається в русі!
-    p.momentum = Math.max(0, (p.momentum || 0) - dt * (hasInput ? 3.5 : 14));
+    // Шкала Темпу (DRIVE): росте від активного буріння/руху/вбивств і падає лише після паузи >3с!
+    if (p.drillingBlock) {
+      p.momentum = Math.min(100, (p.momentum || 0) + dt * 5.0);
+      p.momentumHold = Math.max(p.momentumHold || 0, 2.2);
+    } else if (hasInput) {
+      p.momentumHold = Math.max(0, (p.momentumHold || 0) - dt * 0.65);
+    } else {
+      p.momentumHold = Math.max(0, (p.momentumHold || 0) - dt * 1.4);
+    }
+    if ((p.momentumHold || 0) <= 0) {
+      p.momentum = Math.max(0, (p.momentum || 0) - dt * (hasInput ? 8 : 20));
+    }
 
     // Вогнемет: б'є полум'ям по жуках поруч із корпусом
     if (p.flameCd > 0) p.flameCd -= dt;
@@ -2461,7 +2472,7 @@ window.MineGame = {
       }
 
       if (e.hp <= 0) {
-        this.addMomentum(9);
+        this.addMomentum(15);
         this.spawnParticles(e.x, e.y, e.fill || (e.heavy ? '#fb923c' : '#ef4444'), 10, 140, 3.8);
         this.beep(110, 0.06, 'square', 0.03, -40);
         this.gainRunXp(e.xp || (e.heavy ? 4 : 2));
@@ -3476,39 +3487,39 @@ window.MineGame = {
 
     ctx.restore();
 
-    // Шкала Темпу / Драйву (постійний рух = до x2.0 золота та досвіду!)
-    if ((p.momentum || 0) > 2) {
+    // Шкала Темпу / Драйву — внизу по центру, щоб ніколи не перекривалася верхнім HUD!
+    if ((p.momentum || 0) > 1) {
       const pct = Math.min(1, p.momentum / 100);
       const multStr = this.getComboMult().toFixed(2);
-      const gw = 136;
+      const gw = 164;
       const gx = (w - gw) / 2;
-      const gy = 54;
+      const gy = h - 34;
       ctx.save();
-      ctx.fillStyle = 'rgba(12, 10, 9, 0.78)';
-      ctx.fillRect(gx, gy, gw, 16);
+      ctx.fillStyle = 'rgba(12, 10, 9, 0.84)';
+      ctx.fillRect(gx, gy, gw, 20);
       ctx.fillStyle = pct > 0.75 ? '#f43f5e' : (pct > 0.4 ? '#f59e0b' : '#38bdf8');
-      ctx.fillRect(gx + 2, gy + 2, (gw - 4) * pct, 12);
-      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(gx, gy, gw, 16);
+      ctx.fillRect(gx + 2, gy + 2, (gw - 4) * pct, 16);
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(gx, gy, gw, 20);
       ctx.fillStyle = '#ffffff';
-      ctx.font = '800 10px system-ui, sans-serif';
+      ctx.font = '900 11px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`🔥 DRIVE ×${multStr}`, w / 2, gy + 8.5);
+      ctx.fillText(`🔥 DRIVE ×${multStr}`, w / 2, gy + 10.5);
       ctx.restore();
     }
 
-    // Банер хвилі / боса / евакуації зверху екрана
+    // Банер хвилі / боса / евакуації (нижче верхніх плашок HUD!)
     if (st.eventBanner) {
       const eb = st.eventBanner;
       const alpha = Math.min(1, eb.life * 1.4, (eb.maxLife - eb.life) * 4 + 0.1);
       ctx.save();
       ctx.globalAlpha = Math.max(0, alpha);
-      ctx.font = '900 17px system-ui, sans-serif';
+      ctx.font = '900 16px system-ui, sans-serif';
       const tw = ctx.measureText(eb.text).width + 32;
       const bx = (w - tw) / 2;
-      const by = 74;
+      const by = 114;
       ctx.fillStyle = 'rgba(12, 10, 9, 0.86)';
       ctx.strokeStyle = eb.color || '#fbbf24';
       ctx.lineWidth = 2;
