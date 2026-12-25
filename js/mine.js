@@ -3251,30 +3251,42 @@ window.MineGame = {
           }
         }
 
-        // Тріщини пошкодження блоку + прогрес-бар ХП блоку, який зараз бурять!
+        // Органічні тріщини породи (без квадратних тіней та зайвих смужок на сусідніх блоках!)
         if (cell.hp < cell.maxHp) {
           const dmgRatio = 1 - Math.max(0, cell.hp) / cell.maxHp;
-          ctx.fillStyle = `rgba(0, 0, 0, ${dmgRatio * 0.48})`;
-          ctx.fillRect(x, y, TILE, TILE);
-
-          // Ламані лінії тріщин
-          ctx.strokeStyle = 'rgba(15, 10, 8, 0.75)';
-          ctx.lineWidth = 2;
+          const cx0 = x + TILE * 0.5;
+          const cy0 = y + TILE * 0.5;
+          ctx.strokeStyle = `rgba(20, 14, 10, ${0.45 + dmgRatio * 0.42})`;
+          ctx.lineWidth = 1.6;
           ctx.beginPath();
-          ctx.moveTo(x + 8, y + 8);
-          ctx.lineTo(x + TILE * 0.5, y + TILE * 0.48);
-          if (dmgRatio > 0.35) ctx.lineTo(x + TILE - 9, y + 14);
-          if (dmgRatio > 0.65) {
-            ctx.moveTo(x + TILE * 0.5, y + TILE * 0.48);
-            ctx.lineTo(x + 14, y + TILE - 8);
+          ctx.moveTo(cx0, cy0);
+          ctx.lineTo(cx0 - 9, cy0 - 6);
+          ctx.lineTo(cx0 - 14, cy0 - 13);
+          if (dmgRatio > 0.25) {
+            ctx.moveTo(cx0, cy0);
+            ctx.lineTo(cx0 + 8, cy0 - 5);
+            ctx.lineTo(cx0 + 15, cy0 - 2);
+          }
+          if (dmgRatio > 0.52) {
+            ctx.moveTo(cx0, cy0);
+            ctx.lineTo(cx0 - 5, cy0 + 9);
+            ctx.lineTo(cx0 - 11, cy0 + 15);
+            ctx.moveTo(cx0 + 8, cy0 - 5);
+            ctx.lineTo(cx0 + 11, cy0 + 8);
+          }
+          if (dmgRatio > 0.75) {
+            ctx.moveTo(cx0 - 5, cy0 + 9);
+            ctx.lineTo(cx0 + 9, cy0 + 14);
           }
           ctx.stroke();
 
-          // Чітка смужка ХП блоку (щоб гравець бачив 10 ХП / 20 ХП / 50 ХП в дії!)
-          ctx.fillStyle = 'rgba(0,0,0,0.72)';
-          ctx.fillRect(x + 5, y + TILE - 10, TILE - 10, 6);
-          ctx.fillStyle = cell.type === B_STONE ? '#38bdf8' : '#facc15';
-          ctx.fillRect(x + 6, y + TILE - 9, (TILE - 12) * Math.max(0, cell.hp / cell.maxHp), 4);
+          // Компактна смужка ХП показується ТІЛЬКИ на блоці, який бур гризе прямо зараз
+          if (p.drillingBlock && p.drillingBlock.r === r && p.drillingBlock.c === c) {
+            ctx.fillStyle = 'rgba(0,0,0,0.68)';
+            ctx.fillRect(x + 7, y + TILE - 8, TILE - 14, 4.5);
+            ctx.fillStyle = cell.type >= B_STONE ? '#38bdf8' : '#facc15';
+            ctx.fillRect(x + 8, y + TILE - 7, (TILE - 16) * Math.max(0, cell.hp / cell.maxHp), 2.5);
+          }
         }
       }
     }
