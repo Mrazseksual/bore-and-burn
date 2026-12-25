@@ -179,6 +179,10 @@ window.AppUI = {
     }
     if (result.won) {
       save.mineLevel = (save.mineLevel || 1) + 1;
+      if (save.mineLevel >= window.AUTOMINE_CONFIG.unlockLevel) {
+        if (!save.automine) save.automine = { lvl: 1, lastClaimAt: Date.now() };
+        else if (!save.automine.lastClaimAt) save.automine.lastClaimAt = Date.now();
+      }
     }
     if (result.artifactsFound.length > 0) {
       save.artifacts.push(...result.artifactsFound);
@@ -346,7 +350,7 @@ window.AppUI = {
       this.startMineDescent();
       return;
     }
-    if (id === 'merchant' || id === 'workshop' || id === 'smelter' || id === 'hangar' || id === 'lab') {
+    if (id === 'merchant' || id === 'workshop' || id === 'smelter' || id === 'hangar' || id === 'lab' || id === 'radar' || id === 'automine') {
       if (!save.townUnlocked) {
         this.showToast(window.I18N.t('building.locked_after_run'));
         return;
@@ -354,6 +358,9 @@ window.AppUI = {
       save.justUnlockedTown = false;
       window.writeSave(save);
       if (id === 'lab' && !window.AppState.labTab) window.AppState.labTab = 'upgrades';
+      if (id === 'merchant' && !window.AppState.merchantTab) {
+        window.AppState.merchantTab = save.artifacts.length > 0 ? 'sell' : 'supply';
+      }
       window.AppState.modal = id;
       this.render();
       if (id === 'workshop') {
@@ -362,6 +369,59 @@ window.AppUI = {
       return;
     }
     this.showToast(window.I18N.t('building.coming_soon'));
+  },
+
+  setMerchantTab(tab) {
+    window.AppState.merchantTab = tab;
+    this.renderModalOnly();
+  },
+
+  buyConsumable(consId) {
+    const save = window.AppState.save;
+    const def = (window.MERCHANT_CONSUMABLES || []).find(c => c.id === consId);
+    if (!def) return;
+    if (!Array.isArray(save.activeConsumables)) save.activeConsumables = [];
+    if (save.activeConsumables.includes(consId)) return;
+    if (save.gold < def.cost) return;
+    save.gold -= def.cost;
+    save.activeConsumables.push(consId);
+    window.writeSave(save);
+    window.MineGame.ensureAudio();
+    window.MineGame.beep(520, 0.10, 'triangle', 0.05, 160);
+    this.showToast(window.I18N.t('merchant.armed_toast', { name: window.I18N.t(`cons.${consId}.name`) }));
+    this.render();
+  },
+
+  upgradeRadar() {
+    const save = window.AppState.save;
+    const cur = save.radarLvl || 0;
+    const next = (window.RADAR_UPGRADES || []).find(r => r.lvl === cur + 1);
+    if (!next || save.gold < next.cost) return;
+    save.gold -= next.cost;
+    save.radarLvl = next.lvl;
+    window.writeSave(save);
+    window.MineGame.ensureAudio();
+    window.MineGame.beep(600, 0.12, 'triangle', 0.055, 220);
+    this.render();
+  },
+
+  claimAutoMineGold() {
+    const save = window.AppState.save;
+    const got = window.claimAutoMine(save);
+    if (got <= 0) return;
+    window.MineGame.ensureAudio();
+    window.MineGame.beep(560, 0.12, 'triangle', 0.06, 200);
+    this.showToast(window.I18N.t('automine.claimed_toast', { val: got }));
+    this.render();
+  },
+
+  upgradeAutoMineRig() {
+    const save = window.AppState.save;
+    const res = window.upgradeAutoMine(save);
+    if (!res.ok) return;
+    window.MineGame.ensureAudio();
+    window.MineGame.beep(640, 0.14, 'triangle', 0.06, 240);
+    this.render();
   },
 
   closeModal() {
@@ -928,9 +988,7 @@ window.AppUI = {
         x: 82.0, y: 34.5, w: 8.6,
         sprite: save.townUnlocked ? bPaths.radar : bPaths.ruins,
         title: t('building.radar.name'),
-        sub: t('building.coming_soon'),
-        unlocked: false,
-        comingSoon: true
+        unlocked: save.townUnlocked
       },
       {
         id: 'workshop',
@@ -965,9 +1023,8 @@ window.AppUI = {
         x: 74.5, y: 62.0, w: 11.8,
         sprite: save.townUnlocked ? bPaths.automine : bPaths.ruins,
         title: t('building.automine.name'),
-        sub: t('building.coming_soon'),
-        unlocked: false,
-        comingSoon: true
+        unlocked: save.townUnlocked,
+        highlight: save.townUnlocked && window.getAutoMineStatus(save).storedGold >= 15
       },
       {
         id: 'merchant',
@@ -980,6 +1037,8 @@ window.AppUI = {
         highlight: save.townUnlocked && save.artifacts.length > 0
       }
     ].sort((a, b) => a.y - b.y);
+
+    const amStatus = window.getAutoMineStatus(save);
 
     const nodesHTML = buildings.map(b => {
       const clickable = b.unlocked;
@@ -997,6 +1056,9 @@ window.AppUI = {
       } else if (b.id === 'hangar' && b.highlight) {
         bubbleText = 'NEW';
         bubbleTone = 'bg-gradient-to-b from-orange-300 to-amber-500 text-stone-950 border-amber-100';
+      } else if (b.id === 'automine' && b.unlocked && amStatus.unlocked && amStatus.storedGold >= 15) {
+        bubbleText = `${window.UI_ICONS.coin}<span>+${amStatus.storedGold}</span>`;
+        bubbleTone = 'bg-gradient-to-b from-amber-300 to-amber-500 text-stone-950 border-amber-100';
       }
 
       const bubbleHTML = bubbleText ? `
@@ -1009,6 +1071,10 @@ window.AppUI = {
       let labelHTML = `${!b.unlocked ? window.UI_ICONS.lock : ''}${b.title}`;
       if (b.id === 'mine') {
         labelHTML = `${b.title} · LV.${mineParams.level}`;
+      } else if (b.id === 'radar' && b.unlocked && (save.radarLvl || 0) > 0) {
+        labelHTML = `${b.title} · LV.${save.radarLvl}`;
+      } else if (b.id === 'automine' && b.unlocked) {
+        labelHTML = amStatus.unlocked ? `${b.title} · LV.${amStatus.lvl}` : `${window.UI_ICONS.lock}${b.title} · LV.${amStatus.unlockLevel}`;
       } else if (b.id === 'smelter' && b.unlocked) {
         const sm = window.getSmelterStatus(save);
         if (sm.readyCount > 0) {
@@ -1269,7 +1335,11 @@ window.AppUI = {
     if (modal === 'merchant') {
       const mFrame = window.ASSET_PATHS.ui.modalFrame;
       const cCommon = window.ASSET_PATHS.ui.cardCommon;
+      const cRare = window.ASSET_PATHS.ui.cardRare;
+      const activeTab = window.AppState.merchantTab || (save.artifacts.length > 0 ? 'sell' : 'supply');
+      const armed = Array.isArray(save.activeConsumables) ? save.activeConsumables : [];
       let totalVal = 0;
+
       const itemsHTML = save.artifacts.map((artId, idx) => {
         const def = window.ARTIFACTS_CATALOG.find(a => a.id === artId) || window.ARTIFACTS_CATALOG[0];
         totalVal += def.value;
@@ -1279,7 +1349,7 @@ window.AppUI = {
               <div class="w-7 h-7 rounded bg-stone-950/90 border border-amber-500/40 flex items-center justify-center text-base shrink-0">${def.icon}</div>
               <div class="min-w-0">
                 <div class="text-xs font-extrabold text-amber-100 truncate">${t(`artifact.${def.id}`)}</div>
-                <div class="text-[11px] font-mono font-bold text-amber-300">+${def.value}</div>
+                <div class="text-[11px] font-mono font-bold text-amber-300">+${def.value} G</div>
               </div>
             </div>
             <button
@@ -1292,27 +1362,63 @@ window.AppUI = {
         `;
       }).join('');
 
+      const suppliesHTML = (window.MERCHANT_CONSUMABLES || []).map(c => {
+        const isArmed = armed.includes(c.id);
+        const canBuy = !isArmed && save.gold >= c.cost;
+        return `
+          <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${isArmed ? cRare : cCommon}');">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="w-8 h-8 rounded bg-stone-950/90 border ${isArmed ? 'border-emerald-400/70' : 'border-amber-500/40'} flex items-center justify-center text-base shrink-0">${c.icon}</div>
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold text-amber-100 truncate">${t(`cons.${c.id}.name`)}</div>
+                <div class="text-[10px] text-stone-300 leading-snug">${t(`cons.${c.id}.desc`)}</div>
+              </div>
+            </div>
+            ${isArmed
+              ? `<span class="px-2 py-1 rounded bg-emerald-950/90 border border-emerald-400/60 text-emerald-300 font-black text-[10px] uppercase shrink-0">${t('merchant.armed')}</span>`
+              : `<button
+                  type="button"
+                  onclick="AppUI.buyConsumable('${c.id}')"
+                  class="px-2.5 py-1.5 rounded font-black text-[11px] shrink-0 ${canBuy ? 'bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/70 text-stone-950 hover:brightness-110 cursor-pointer' : 'bg-stone-900/90 border border-stone-700 text-stone-500 cursor-not-allowed'}">
+                  ${t('merchant.buy', { cost: c.cost })}
+                </button>`
+            }
+          </div>
+        `;
+      }).join('');
+
       return `
         <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
           <div class="ui-modal-frame-tall w-full max-w-md space-y-2.5 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
             <div class="flex items-start justify-between gap-2">
               <div>
                 <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${t('merchant.title')}</h2>
-                <p class="text-[11px] text-stone-300/90">${t('merchant.subtitle')}</p>
+                <p class="text-[11px] text-stone-300/90">${activeTab === 'supply' ? t('merchant.supply_sub') : t('merchant.subtitle')}</p>
               </div>
               <span class="px-2.5 py-1 rounded bg-stone-950/90 border border-amber-500/50 text-xs font-mono font-black text-amber-300 shrink-0">
                 ${save.gold} G
               </span>
             </div>
 
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" onclick="AppUI.setMerchantTab('sell')" class="py-1.5 rounded border text-[11px] font-black uppercase tracking-wider cursor-pointer ${activeTab === 'sell' ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-stone-950/70 border-stone-700 text-stone-400'}">
+                ${t('merchant.tab_sell')} (${save.artifacts.length})
+              </button>
+              <button type="button" onclick="AppUI.setMerchantTab('supply')" class="py-1.5 rounded border text-[11px] font-black uppercase tracking-wider cursor-pointer ${activeTab === 'supply' ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-stone-950/70 border-stone-700 text-stone-400'}">
+                ${t('merchant.tab_supply')} (${armed.length}/3)
+              </button>
+            </div>
+
             <div class="space-y-2 overflow-y-auto flex-1 pr-1">
-              ${save.artifacts.length === 0
-                ? `<div class="p-6 text-center text-xs text-stone-300 bg-stone-950/60 rounded-lg border border-stone-700/60">${t('merchant.empty')}</div>`
-                : itemsHTML}
+              ${activeTab === 'sell'
+                ? (save.artifacts.length === 0
+                  ? `<div class="p-6 text-center text-xs text-stone-300 bg-stone-950/60 rounded-lg border border-stone-700/60">${t('merchant.empty')}</div>`
+                  : itemsHTML)
+                : suppliesHTML}
             </div>
 
             <div class="flex items-center gap-2 pt-1">
-              ${save.artifacts.length > 1 ? `
+              ${activeTab === 'sell' && save.artifacts.length > 1 ? `
                 <button
                   type="button"
                   onclick="AppUI.sellAllArtifacts()"
@@ -1320,6 +1426,145 @@ window.AppUI = {
                   ${t('merchant.sell_all', { val: totalVal })}
                 </button>
               ` : ''}
+              <button
+                type="button"
+                onclick="AppUI.closeModal()"
+                class="flex-1 py-2.5 px-3 rounded-lg bg-stone-900/90 border border-stone-500/70 text-stone-200 font-extrabold text-xs uppercase tracking-wider hover:border-amber-400 cursor-pointer">
+                ${t('common.close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'radar') {
+      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const cCommon = window.ASSET_PATHS.ui.cardCommon;
+      const cRare = window.ASSET_PATHS.ui.cardRare;
+      const rLvl = save.radarLvl || 0;
+      const nextUpg = (window.RADAR_UPGRADES || []).find(u => u.lvl === rLvl + 1);
+      const mp = window.getMineParams(save);
+      const strataIds = mp.strata || [1, 2, 3];
+      const strataNames = strataIds.slice(0, 4).map(id => {
+        const keyMap = { 1: 'sand', 2: 'clay', 3: 'gravel', 4: 'stone' };
+        return keyMap[id] ? t(`block.${keyMap[id]}`) : `#${id}`;
+      }).join(' → ');
+      const mutatorText = mp.mutator ? t('radar.intel_mutator', { name: t(`mutator.${mp.mutator.id}`) }) : t('radar.intel_calm');
+
+      const tiersHTML = [1, 2, 3].map(lvl => {
+        const active = rLvl >= lvl;
+        return `
+          <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${active ? cRare : cCommon}');">
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold ${active ? 'text-cyan-200' : 'text-amber-100'}">${t(`radar.tier${lvl}_title`)}</div>
+              <div class="text-[10px] text-stone-300 leading-snug">${t(`radar.tier${lvl}_desc`)}</div>
+            </div>
+            ${active ? `<span class="px-2 py-0.5 rounded bg-cyan-950/90 border border-cyan-400/60 text-cyan-200 font-black text-[10px] uppercase shrink-0">${t('radar.active')}</span>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      const canBuy = nextUpg && save.gold >= nextUpg.cost;
+      return `
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
+          <div class="ui-modal-frame-tall w-full max-w-md space-y-2.5 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-cyan-300 drop-shadow">${t('radar.title')} · LV.${rLvl}</h2>
+                <p class="text-[11px] text-stone-300/90">${t('radar.subtitle')}</p>
+              </div>
+              <span class="px-2.5 py-1 rounded bg-stone-950/90 border border-amber-500/50 text-xs font-mono font-black text-amber-300 shrink-0">
+                ${save.gold} G
+              </span>
+            </div>
+
+            <div class="p-2.5 rounded-lg bg-stone-950/80 border border-cyan-500/40 space-y-1 text-[11px]">
+              <div class="font-black uppercase tracking-wider text-cyan-300">${t('radar.intel_header', { lvl: mp.level })}</div>
+              <div class="text-stone-200 font-mono">${t('radar.intel_depth', { d: mp.displayDepth || mp.rows, time: window.formatTimeMMSS(mp.surviveSec) })}</div>
+              <div class="text-stone-300">${t('radar.intel_strata', { strata: strataNames })}</div>
+              <div class="${mp.mutator ? 'text-amber-300 font-bold' : 'text-stone-400'}">${mutatorText}</div>
+            </div>
+
+            <div class="space-y-2 overflow-y-auto flex-1 pr-1">
+              ${tiersHTML}
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+              ${nextUpg ? `
+                <button
+                  type="button"
+                  onclick="AppUI.upgradeRadar()"
+                  class="flex-1 py-2.5 px-3 rounded-lg font-black text-xs uppercase tracking-wider ${canBuy ? 'bg-gradient-to-b from-cyan-400 to-sky-600 border border-cyan-200/70 text-stone-950 hover:brightness-110 cursor-pointer' : 'bg-stone-900/90 border border-stone-700 text-stone-500 cursor-not-allowed'}">
+                  ${t('radar.upgrade_btn', { lvl: nextUpg.lvl, cost: nextUpg.cost })}
+                </button>
+              ` : `<div class="flex-1 py-2 text-center text-[11px] font-black text-cyan-300 uppercase">${t('radar.maxed')}</div>`}
+              <button
+                type="button"
+                onclick="AppUI.closeModal()"
+                class="py-2.5 px-4 rounded-lg bg-stone-900/90 border border-stone-500/70 text-stone-200 font-extrabold text-xs uppercase tracking-wider hover:border-amber-400 cursor-pointer">
+                ${t('common.close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'automine') {
+      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const am = window.getAutoMineStatus(save);
+      const canUpgrade = am.unlocked && am.nextCost && save.gold >= am.nextCost;
+
+      return `
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
+          <div class="ui-modal-frame-tall w-full max-w-md space-y-3 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${t('automine.title')}${am.unlocked ? ` · LV.${am.lvl}` : ''}</h2>
+                <p class="text-[11px] text-stone-300/90">${t('automine.subtitle')}</p>
+              </div>
+              <span class="px-2.5 py-1 rounded bg-stone-950/90 border border-amber-500/50 text-xs font-mono font-black text-amber-300 shrink-0">
+                ${save.gold} G
+              </span>
+            </div>
+
+            ${!am.unlocked ? `
+              <div class="p-4 rounded-lg bg-stone-950/80 border border-amber-500/40 space-y-2 text-center">
+                <div class="text-sm font-black uppercase text-amber-300">${t('automine.locked_title', { req: am.unlockLevel })}</div>
+                <p class="text-xs text-stone-300 leading-relaxed">${t('automine.locked_desc', { cur: am.mineLvl, req: am.unlockLevel })}</p>
+                <div class="w-full h-2.5 rounded bg-stone-900 border border-stone-700 overflow-hidden">
+                  <div class="h-full bg-gradient-to-r from-amber-600 to-amber-300" style="width:${Math.min(100, Math.round((am.mineLvl / am.unlockLevel) * 100))}%"></div>
+                </div>
+              </div>
+            ` : `
+              <div class="p-3.5 rounded-lg bg-stone-950/80 border border-amber-500/45 space-y-2.5">
+                <div class="flex items-center justify-between text-xs font-bold">
+                  <span class="text-amber-200">${t('automine.rate', { rate: am.ratePerHour })}</span>
+                  <span class="font-mono text-stone-300">${am.storedGold} / ${am.maxStorage} G</span>
+                </div>
+                <div class="w-full h-3 rounded bg-stone-900 border border-stone-700 overflow-hidden">
+                  <div class="h-full bg-gradient-to-r from-amber-600 via-amber-400 to-yellow-300 transition-all" style="width:${Math.round(am.pct * 100)}%"></div>
+                </div>
+                <div class="text-[10px] text-stone-400">${t('automine.storage', { cur: am.storedGold, max: am.maxStorage })}</div>
+                <button
+                  type="button"
+                  onclick="AppUI.claimAutoMineGold()"
+                  class="w-full py-2.5 px-3 rounded-lg font-black text-xs uppercase tracking-wider ${am.storedGold > 0 ? 'bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/70 text-stone-950 hover:brightness-110 cursor-pointer' : 'bg-stone-900/90 border border-stone-700 text-stone-500 cursor-not-allowed'}">
+                  ${am.storedGold > 0 ? t('automine.claim', { val: am.storedGold }) : t('automine.claim_empty')}
+                </button>
+              </div>
+            `}
+
+            <div class="flex items-center gap-2 pt-1">
+              ${am.unlocked && am.nextCost ? `
+                <button
+                  type="button"
+                  onclick="AppUI.upgradeAutoMineRig()"
+                  class="flex-1 py-2.5 px-3 rounded-lg font-black text-xs uppercase tracking-wider ${canUpgrade ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 border border-emerald-200/70 text-stone-950 hover:brightness-110 cursor-pointer' : 'bg-stone-900/90 border border-stone-700 text-stone-500 cursor-not-allowed'}">
+                  ${t('automine.upgrade', { lvl: am.lvl + 1, cost: am.nextCost })}
+                </button>
+              ` : (am.unlocked ? `<div class="flex-1 py-2 text-center text-[11px] font-black text-amber-300 uppercase">${t('automine.maxed')}</div>` : '')}
               <button
                 type="button"
                 onclick="AppUI.closeModal()"

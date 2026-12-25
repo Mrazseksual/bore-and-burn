@@ -576,6 +576,15 @@ window.MineGame = {
       subHp,
       veins,
       chunks: new Map(),
+      radarLvl: (save && save.radarLvl) || 0,
+      consumables: (() => {
+        const armed = save && Array.isArray(save.activeConsumables) ? [...save.activeConsumables] : [];
+        if (armed.length > 0 && save) {
+          save.activeConsumables = [];
+          window.writeSave(save);
+        }
+        return armed;
+      })(),
       totalCols,
       totalRows,
       playCols,
@@ -601,6 +610,7 @@ window.MineGame = {
 
       player: (() => {
         const rigClass = window.getSelectedRigClass ? window.getSelectedRigClass(save) : { id: 'standard', drillCount: 1, weapon: 'turret', hpMult: 1, speedMult: 1, fireBonus: 1 };
+        const hasRepair = save && Array.isArray(save._runCons) ? save._runCons.includes('repair_kit') : false;
         const baseMaxHp = Math.round((100 + (window.getSkinTierInfo(save).tier - 1) * 25) * (rigClass.hpMult || 1));
         return {
         x: startX,
@@ -731,6 +741,17 @@ window.MineGame = {
       this.spawnMonster(false, { x: px, y: py, type: pType, patrol: true, homeX: px, homeY: py });
     }
 
+    // Застосування передбойових витратників Торговця (Ремкомплект +45% ХП, Нітро-пакет +35% Драйву)
+    if (this.state.consumables && this.state.consumables.includes('repair_kit')) {
+      const p0 = this.state.player;
+      p0.maxHp = Math.round(p0.maxHp * 1.45);
+      p0.hp = p0.maxHp;
+    }
+    if (this.state.consumables && this.state.consumables.includes('nitro_pack')) {
+      this.state.player.momentum = 35;
+      this.state.player.momentumHold = 6.0;
+    }
+
     this.keys = {};
     this.pointer.active = false;
     this.active = true;
@@ -779,7 +800,8 @@ window.MineGame = {
     if (p.boostCd > 0) return;
     const hasPhase = p.perks.phase_dash > 0;
     const phasePwr = hasPhase ? this.getPerkPower('phase_dash') : 0;
-    p.boostCd = hasPhase ? Math.max(2.0, 5.0 * (1 - Math.min(0.55, 0.28 + phasePwr * 0.06))) : 5.0;
+    const nitroMult = (st.consumables && st.consumables.includes('nitro_pack')) ? 0.65 : 1;
+    p.boostCd = (hasPhase ? Math.max(2.0, 5.0 * (1 - Math.min(0.55, 0.28 + phasePwr * 0.06))) : 5.0) * nitroMult;
     p.boostTimer = hasPhase ? 0.58 : 0.48;
     p.invuln = Math.max(p.invuln, hasPhase ? 0.55 : 0.42);
     st.shake = Math.max(st.shake, hasPhase ? 8 : 5);
@@ -891,7 +913,8 @@ window.MineGame = {
     if (!p) return 1;
     const greed = p.perks.greed_engine > 0 ? 1 + 0.6 * Math.min(2.5, this.getPerkPower('greed_engine')) : 1;
     const mutGold = st.mutator ? (st.mutator.goldMult || 1) : 1;
-    return greed * (st.depthScale || 1) * mutGold;
+    const magnetMult = (st.consumables && st.consumables.includes('gold_magnet')) ? 1.5 : 1;
+    return greed * (st.depthScale || 1) * mutGold * magnetMult;
   },
 
   getDamageMult() {
@@ -1891,7 +1914,8 @@ window.MineGame = {
             }
             if (v.hp <= 0) {
               v.collected = true;
-              const earned = Math.max(2, Math.round(v.gold * this.getComboMult() * this.getGoldMult()));
+              const radarBonus = (st.radarLvl || 0) >= 3 ? 1.15 : 1;
+              const earned = Math.max(2, Math.round(v.gold * this.getComboMult() * this.getGoldMult() * radarBonus));
               st.runGold += earned;
               this.addMomentum(v.type === 'amber' ? 28 : 16);
               this.carveSubCircle(v.x, v.y, v.r + 12);
@@ -4261,25 +4285,77 @@ window.MineGame = {
       }
     }
 
-    // Стрілка-радар на близький сундук у норі (у радіусі 8.5 блоків)
+    // 360°-стрілки Радарної вишки навколо бура (сундуки, жили, нори, артефакти)
+    const rLvl = st.radarLvl || 0;
+    const drawBeacon = (tx, ty, color, distPx, size = 7.5) => {
+      const ang = Math.atan2(ty - p.y, tx - p.x);
+      const mx = p.x + Math.cos(ang) * distPx;
+      const my = p.y + Math.sin(ang) * distPx;
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(ang);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = 'rgba(12, 10, 9, 0.85)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(size, 0);
+      ctx.lineTo(-size * 0.55, -size * 0.58);
+      ctx.lineTo(-size * 0.55, size * 0.58);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    // Сундуки у норах (базово 8.5 бл., з Радаром LV.2 — 18 бл.)
+    const chestRadarRange = rLvl >= 2 ? 18 : 8.5;
     for (const ch of st.chests) {
       if (ch.opened) continue;
       const distBlocks = Math.hypot(ch.x - p.x, ch.y - p.y) / TILE;
-      if (distBlocks <= 8.5 && distBlocks > 1.5) {
-        const ang = Math.atan2(ch.y - p.y, ch.x - p.x);
-        const mx = p.x + Math.cos(ang) * 44;
-        const my = p.y + Math.sin(ang) * 44;
-        ctx.save();
-        ctx.translate(mx, my);
-        ctx.rotate(ang);
-        ctx.fillStyle = '#facc15';
-        ctx.beginPath();
-        ctx.moveTo(8, 0);
-        ctx.lineTo(-4, -4.5);
-        ctx.lineTo(-4, 4.5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+      if (distBlocks <= chestRadarRange && distBlocks > 1.5) {
+        drawBeacon(ch.x, ch.y, '#facc15', 46, 8);
+      }
+    }
+
+    // Радар LV.1+: найближча золота/янтарна жила (у радіусі 10.5 блоків)
+    if (rLvl >= 1 && st.veins && st.veins.length > 0) {
+      let bestV = null, bestVd = 10.5;
+      for (let i = 0; i < st.veins.length; i++) {
+        const v = st.veins[i];
+        if (v.collected) continue;
+        const db = Math.hypot(v.x - p.x, v.y - p.y) / TILE;
+        if (db < bestVd && db > 1.6) { bestVd = db; bestV = v; }
+      }
+      if (bestV) {
+        drawBeacon(bestV.x, bestV.y, bestV.type === 'amber' ? '#fb923c' : '#fde047', 40, 6.5);
+      }
+    }
+
+    // Радар LV.2+: найближча жива нора жуків (фіолетовий маяк, до 16 блоків)
+    if (rLvl >= 2 && st.burrows && st.burrows.length > 0) {
+      let bestB = null, bestBd = 16;
+      for (const b of st.burrows) {
+        if (!b.alive) continue;
+        const db = Math.hypot(b.x - p.x, b.y - p.y) / TILE;
+        if (db < bestBd && db > 2.2) { bestBd = db; bestB = b; }
+      }
+      if (bestB) {
+        drawBeacon(bestB.x, bestB.y, '#c084fc', 50, 7);
+      }
+    }
+
+    // Радар LV.3: найближчий рідкісний артефакт (бірюзовий маяк, до 18 блоків)
+    if (rLvl >= 3 && st.artifactCoords && st.artifactCoords.length > 0) {
+      let bestA = null, bestAd = 18;
+      for (const a of st.artifactCoords) {
+        if (a.collected) continue;
+        const ax = a.c * TILE + TILE / 2;
+        const ay = a.r * TILE + TILE / 2;
+        const db = Math.hypot(ax - p.x, ay - p.y) / TILE;
+        if (db < bestAd && db > 1.5) { bestAd = db; bestA = { x: ax, y: ay }; }
+      }
+      if (bestA) {
+        drawBeacon(bestA.x, bestA.y, '#38bdf8', 54, 8.5);
       }
     }
 

@@ -330,7 +330,52 @@ window.LOCALES = {
     'result.ingots_kept': 'Злитків з босів: +{n}',
     'result.artifacts_kept': 'Піднято артефактів: {n}',
     'result.depth_reached': 'Макс. глибина: {d} м',
-    'result.to_town': 'Повернутися в містечко'
+    'result.to_town': 'Повернутися в містечко',
+
+    // Торговець: передбойові витратники
+    'merchant.tab_sell': 'Артефакти',
+    'merchant.tab_supply': 'Витратники',
+    'merchant.supply_sub': 'Діють на наступний спуск і витрачаються при старті',
+    'merchant.armed': 'Активовано',
+    'merchant.buy': '{cost} G',
+    'merchant.armed_toast': 'Взято на спуск: {name}',
+    'cons.repair_kit.name': 'Ремкомплект',
+    'cons.repair_kit.desc': '+45% макс. ХП корпусу на наступний спуск',
+    'cons.nitro_pack.name': 'Нітро-пакет',
+    'cons.nitro_pack.desc': 'Старт із +35% Драйву та −35% перезарядки Форсажу',
+    'cons.gold_magnet.name': 'Золотий магніт',
+    'cons.gold_magnet.desc': '×1.5 золота з порід, жил і сундуків на 1 спуск',
+
+    // Радарна вишка
+    'radar.title': 'Радарна вишка',
+    'radar.subtitle': 'Розвідка наступного спуску та 360°-маяки під землею',
+    'radar.intel_header': 'Розвідка рівня LV.{lvl}',
+    'radar.intel_depth': 'Глибина: {d} м · Час: {time}',
+    'radar.intel_strata': 'Породи: {strata}',
+    'radar.intel_mutator': 'Аномалія: {name}',
+    'radar.intel_calm': 'Аномалій не виявлено',
+    'radar.tier1_title': 'Сканер жил (LV.1)',
+    'radar.tier1_desc': 'Золота стрілка-маяк веде до найближчих золотих та янтарних жил (10 бл.)',
+    'radar.tier2_title': 'Сканер нір і сундуків (LV.2)',
+    'radar.tier2_desc': 'Радар сундуків ×2 (18 бл.) + фіолетові мітки лігв жуків',
+    'radar.tier3_title': 'Глибинний сканер (LV.3)',
+    'radar.tier3_desc': 'Стрілка на рідкісні артефакти (18 бл.) +15% золота з рудних жил',
+    'radar.upgrade_btn': 'Покращити до LV.{lvl} ({cost} G)',
+    'radar.maxed': 'Радар на максимумі (LV.3)',
+    'radar.active': 'Активно',
+
+    // Автошахта
+    'automine.title': 'Автошахта',
+    'automine.subtitle': 'Автоматичний пасивний видобуток золота в реальному часі',
+    'automine.locked_title': 'Відкриється на рівні шахти LV.{req}',
+    'automine.locked_desc': 'Поточний прогрес: LV.{cur} / {req}. Проходь глибше, щоб запустити автономний бур і збирати золото одним натисканням!',
+    'automine.rate': 'Видобуток: +{rate} G/год',
+    'automine.storage': 'Сховище: {cur} / {max} G (до 8 год)',
+    'automine.claim': 'Зібрати +{val} G',
+    'automine.claim_empty': 'Бур копає... (0 G)',
+    'automine.claimed_toast': 'Автошахта: зібрано +{val} G!',
+    'automine.upgrade': 'Апгрейд бура LV.{lvl} ({cost} G)',
+    'automine.maxed': 'Автошахта на максимумі (LV.5)'
   },
 
   en: {
@@ -660,7 +705,52 @@ window.LOCALES = {
     'result.ingots_kept': 'Boss Ingots secured: +{n}',
     'result.artifacts_kept': 'Artifacts recovered: {n}',
     'result.depth_reached': 'Max depth: {d} m',
-    'result.to_town': 'Return to Town'
+    'result.to_town': 'Return to Town',
+
+    // Merchant: pre-run consumables
+    'merchant.tab_sell': 'Artifacts',
+    'merchant.tab_supply': 'Supplies',
+    'merchant.supply_sub': 'Active for your next descent and consumed on launch',
+    'merchant.armed': 'Armed',
+    'merchant.buy': '{cost} G',
+    'merchant.armed_toast': 'Armed for descent: {name}',
+    'cons.repair_kit.name': 'Repair Kit',
+    'cons.repair_kit.desc': '+45% max hull HP for your next descent',
+    'cons.nitro_pack.name': 'Nitro Pack',
+    'cons.nitro_pack.desc': 'Start with +35% Drive and −35% Boost cooldown',
+    'cons.gold_magnet.name': 'Gold Magnet',
+    'cons.gold_magnet.desc': '×1.5 gold from rock, ore veins & chests for 1 run',
+
+    // Radar Tower
+    'radar.title': 'Radar Tower',
+    'radar.subtitle': 'Next descent intel & 360° underground beacons',
+    'radar.intel_header': 'Level LV.{lvl} Intel',
+    'radar.intel_depth': 'Depth: {d} m · Timer: {time}',
+    'radar.intel_strata': 'Strata: {strata}',
+    'radar.intel_mutator': 'Anomaly: {name}',
+    'radar.intel_calm': 'No anomalies detected',
+    'radar.tier1_title': 'Vein Scanner (LV.1)',
+    'radar.tier1_desc': 'Golden pointer guides you to nearby gold & amber veins (10 tiles)',
+    'radar.tier2_title': 'Burrow & Chest Scanner (LV.2)',
+    'radar.tier2_desc': '×2 chest radar range (18 tiles) + purple bug burrow markers',
+    'radar.tier3_title': 'Deep Scanner (LV.3)',
+    'radar.tier3_desc': 'Pointer to rare artifacts (18 tiles) +15% gold from ore veins',
+    'radar.upgrade_btn': 'Upgrade to LV.{lvl} ({cost} G)',
+    'radar.maxed': 'Radar Maxed (LV.3)',
+    'radar.active': 'Active',
+
+    // Auto-Mine
+    'automine.title': 'Auto-Mine',
+    'automine.subtitle': 'Passive real-time gold extraction rig',
+    'automine.locked_title': 'Unlocks at Mine LV.{req}',
+    'automine.locked_desc': 'Current progress: LV.{cur} / {req}. Dig deeper to activate the autonomous drill and claim passive gold in one tap!',
+    'automine.rate': 'Yield: +{rate} G/hr',
+    'automine.storage': 'Storage: {cur} / {max} G (up to 8h)',
+    'automine.claim': 'Claim +{val} G',
+    'automine.claim_empty': 'Drilling... (0 G)',
+    'automine.claimed_toast': 'Auto-Mine: claimed +{val} G!',
+    'automine.upgrade': 'Upgrade Rig LV.{lvl} ({cost} G)',
+    'automine.maxed': 'Auto-Mine Maxed (LV.5)'
   }
 };
 

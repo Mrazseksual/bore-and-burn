@@ -119,6 +119,81 @@ window.getSelectedRigClass = function getSelectedRigClass(save) {
   return window.RIG_CLASSES.find(r => r.id === id) || window.RIG_CLASSES[0];
 };
 
+// Передбойові витратники Торговця (діють на наступний спуск, купуються за золото)
+window.MERCHANT_CONSUMABLES = [
+  { id: 'repair_kit',  icon: '🛠️', cost: 90 },
+  { id: 'nitro_pack',  icon: '⚡', cost: 110 },
+  { id: 'gold_magnet', icon: '🧲', cost: 130 }
+];
+
+// Апгрейди Радарної вишки (LV.1..3: підсвітка жил, сундуків, нір і артефактів)
+window.RADAR_UPGRADES = [
+  { lvl: 1, cost: 120 },
+  { lvl: 2, cost: 280 },
+  { lvl: 3, cost: 550 }
+];
+
+// Автошахта (пасивний видобуток золота в реальному часі, відкривається на LV.15 шахти)
+window.AUTOMINE_CONFIG = {
+  unlockLevel: 15,
+  maxLvl: 5,
+  maxHours: 8,
+  baseUpgradeCost: 450,
+  costMult: 1.75
+};
+
+window.getAutoMineStatus = function getAutoMineStatus(save, nowMs = Date.now()) {
+  const cfg = window.AUTOMINE_CONFIG;
+  const mineLvl = Math.max(1, (save && save.mineLevel) || 1);
+  const unlocked = mineLvl >= cfg.unlockLevel;
+  const am = (save && save.automine) || { lvl: 1, lastClaimAt: 0 };
+  const lvl = Math.max(1, Math.min(cfg.maxLvl, am.lvl || 1));
+  // Швидкість росте від рівня Автошахти та глибини відкритої шахти
+  const depthFactor = 1 + Math.max(0, mineLvl - cfg.unlockLevel) * 0.12;
+  const ratePerHour = Math.round((75 + (lvl - 1) * 55) * depthFactor);
+  const maxStorage = ratePerHour * cfg.maxHours;
+  const lastAt = am.lastClaimAt > 0 ? am.lastClaimAt : nowMs;
+  const elapsedHours = unlocked ? Math.min(cfg.maxHours, Math.max(0, (nowMs - lastAt) / 3600000)) : 0;
+  const storedGold = unlocked ? Math.min(maxStorage, Math.floor(elapsedHours * ratePerHour)) : 0;
+  const nextCost = lvl < cfg.maxLvl ? Math.round(cfg.baseUpgradeCost * Math.pow(cfg.costMult, lvl - 1)) : null;
+  return {
+    unlocked,
+    unlockLevel: cfg.unlockLevel,
+    mineLvl,
+    lvl,
+    maxLvl: cfg.maxLvl,
+    ratePerHour,
+    storedGold,
+    maxStorage,
+    pct: maxStorage > 0 ? Math.min(1, storedGold / maxStorage) : 0,
+    nextCost
+  };
+};
+
+window.claimAutoMine = function claimAutoMine(save, nowMs = Date.now()) {
+  const st = window.getAutoMineStatus(save, nowMs);
+  if (!st.unlocked || st.storedGold <= 0) return 0;
+  save.gold = (save.gold || 0) + st.storedGold;
+  if (!save.automine) save.automine = { lvl: 1, lastClaimAt: nowMs };
+  save.automine.lastClaimAt = nowMs;
+  window.writeSave(save);
+  return st.storedGold;
+};
+
+window.upgradeAutoMine = function upgradeAutoMine(save, nowMs = Date.now()) {
+  const st = window.getAutoMineStatus(save, nowMs);
+  if (!st.unlocked || !st.nextCost) return { ok: false, reason: 'max' };
+  if ((save.gold || 0) < st.nextCost) return { ok: false, reason: 'gold' };
+  // Забираємо накопичене перед апгрейдом, щоб нічого не згоріло
+  if (st.storedGold > 0) save.gold += st.storedGold;
+  save.gold -= st.nextCost;
+  if (!save.automine) save.automine = { lvl: 1, lastClaimAt: nowMs };
+  save.automine.lvl = Math.min(window.AUTOMINE_CONFIG.maxLvl, (save.automine.lvl || 1) + 1);
+  save.automine.lastClaimAt = nowMs;
+  window.writeSave(save);
+  return { ok: true, claimed: st.storedGold };
+};
+
 window.createDefaultSave = function createDefaultSave() {
   return {
     hasStarted: false,
@@ -133,6 +208,9 @@ window.createDefaultSave = function createDefaultSave() {
     ingots: 0,
     smelter: { jobs: [] },
     lab: { reroll: 0, ban: 0, luck: 0, bannedPerks: [] },
+    activeConsumables: [],
+    radarLvl: 0,
+    automine: { lvl: 1, lastClaimAt: 0 },
     kills: {},
     artifacts: [],
     upgrades: {
@@ -153,10 +231,12 @@ window.loadSave = function loadSave() {
     const def = window.createDefaultSave();
     const rawJobs = parsed.smelter && Array.isArray(parsed.smelter.jobs) ? parsed.smelter.jobs : [];
     const rawLab = parsed.lab && typeof parsed.lab === 'object' ? parsed.lab : {};
+    const rawAm = parsed.automine && typeof parsed.automine === 'object' ? parsed.automine : {};
+    const mineLevel = Math.max(1, parsed.mineLevel || 1);
     return {
       ...def,
       ...parsed,
-      mineLevel: Math.max(1, parsed.mineLevel || 1),
+      mineLevel,
       selectedRig: parsed.selectedRig || 'standard',
       unlockedRigs: Array.isArray(parsed.unlockedRigs) && parsed.unlockedRigs.length ? parsed.unlockedRigs : ['standard'],
       ingots: Math.max(0, Math.floor(parsed.ingots || 0)),
@@ -166,6 +246,14 @@ window.loadSave = function loadSave() {
         ban: Math.max(0, Math.min(4, Math.floor(rawLab.ban || 0))),
         luck: Math.max(0, Math.min(5, Math.floor(rawLab.luck || 0))),
         bannedPerks: Array.isArray(rawLab.bannedPerks) ? rawLab.bannedPerks : []
+      },
+      activeConsumables: Array.isArray(parsed.activeConsumables) ? parsed.activeConsumables : [],
+      radarLvl: Math.max(0, Math.min(3, Math.floor(parsed.radarLvl || 0))),
+      automine: {
+        lvl: Math.max(1, Math.min(5, Math.floor(rawAm.lvl || 1))),
+        lastClaimAt: typeof rawAm.lastClaimAt === 'number' && rawAm.lastClaimAt > 0
+          ? rawAm.lastClaimAt
+          : (mineLevel >= window.AUTOMINE_CONFIG.unlockLevel ? Date.now() : 0)
       },
       kills: parsed.kills && typeof parsed.kills === 'object' ? parsed.kills : {},
       upgrades: { ...def.upgrades, ...(parsed.upgrades || {}) },
