@@ -247,15 +247,15 @@ window.AppUI = {
         if (window.AppState.modal === 'smelter') {
           this.renderModalOnly();
         } else {
-          // Оновлюємо підпис на Плавильні без перемальовки всієї карти
+          // Оновлюємо парящий маркер над дахом Плавильні без перемальовки всієї карти
           const subEl = document.getElementById('townSmelterSub');
           const cur = window.getSmelterStatus(window.AppState.save);
           if (subEl) {
             if (cur.readyCount > 0) {
-              subEl.textContent = window.I18N.t('smelter.badge_ready', { n: cur.readyCount });
+              subEl.textContent = `🔶 +${cur.readyCount}`;
             } else if (cur.activeCount > 0) {
               const soonest = Math.min(...cur.jobs.filter(j => !j.ready).map(j => j.remainingMs));
-              subEl.textContent = `🔥 ${cur.activeCount}/${cur.maxSlots} · ${window.formatTimeMMSS(soonest / 1000)}`;
+              subEl.textContent = `🔥 ${window.formatTimeMMSS(soonest / 1000)}`;
             }
           }
           if (cur.readyCount > 0 && !cur._notifiedReady) {
@@ -895,6 +895,40 @@ window.AppUI = {
       const clickable = b.unlocked;
       const dimClass = !b.unlocked ? 'opacity-85' : 'hover:scale-105 active:scale-95';
       const glowClass = b.highlight ? 'drop-shadow-[0_0_16px_rgba(251,191,36,0.55)]' : 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.8)]';
+
+      // Парящий ігровий маркер над дахом (у стилі Clash of Clans — тільки для живих подій/дій!)
+      let bubbleText = '';
+      let bubbleTone = 'bg-amber-400 text-stone-950 border-amber-100';
+      if (b.id === 'mine') {
+        bubbleText = `⛏️ LV.${mineParams.level}`;
+        bubbleTone = 'bg-gradient-to-b from-amber-300 to-amber-500 text-stone-950 border-amber-100';
+      } else if (b.id === 'smelter' && b.unlocked) {
+        const sm = window.getSmelterStatus(save);
+        if (sm.readyCount > 0) {
+          bubbleText = `🔶 +${sm.readyCount}`;
+          bubbleTone = 'bg-gradient-to-b from-emerald-300 to-emerald-500 text-stone-950 border-emerald-100';
+        } else if (sm.activeCount > 0) {
+          const soonest = Math.min(...sm.jobs.filter(j => !j.ready).map(j => j.remainingMs));
+          bubbleText = `🔥 ${window.formatTimeMMSS(soonest / 1000)}`;
+          bubbleTone = 'bg-stone-950/90 text-orange-300 border-orange-400/80';
+        }
+      } else if (b.id === 'merchant' && b.unlocked && save.artifacts.length > 0) {
+        bubbleText = `🏺 +${save.artifacts.length}`;
+        bubbleTone = 'bg-gradient-to-b from-cyan-300 to-sky-500 text-stone-950 border-cyan-100';
+      } else if (b.id === 'hangar' && b.highlight) {
+        bubbleText = '🚜 NEW';
+        bubbleTone = 'bg-gradient-to-b from-orange-300 to-amber-500 text-stone-950 border-amber-100';
+      }
+
+      const showBubble = Boolean(bubbleText);
+      const bubbleHTML = showBubble ? `
+        <div
+          ${b.subId ? `id="${b.subId}"` : ''}
+          class="town-bob mb-[-10px] z-10 px-2 py-0.5 rounded-full border text-[10px] font-black font-mono tracking-tight shadow-[0_4px_10px_rgba(0,0,0,0.75)] pointer-events-none whitespace-nowrap ${bubbleTone}">
+          ${bubbleText}
+        </div>
+      ` : (b.subId ? `<div id="${b.subId}" class="hidden"></div>` : '');
+
       return `
         <button
           type="button"
@@ -902,14 +936,16 @@ window.AppUI = {
           data-clickable="${clickable ? '1' : '0'}"
           style="left:${b.x}%; top:${b.y}%; width:${b.w}%; z-index:${Math.round(b.y)}; transform:translate(-50%,-62%);"
           class="town-building-btn absolute flex flex-col items-center group transition-transform duration-150 select-none ${clickable ? 'cursor-pointer' : 'cursor-default'} ${dimClass}">
+          ${bubbleHTML}
           <img
             src="${b.sprite}"
             alt="${b.title}"
             draggable="false"
             class="w-full h-auto pointer-events-none ${glowClass}" />
-          <div class="-mt-1.5 px-2.5 py-1 rounded-md bg-stone-950/95 border ${b.highlight ? 'border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.45)]' : 'border-stone-500/80 shadow-lg'} text-center pointer-events-none whitespace-nowrap">
-            <div class="text-[11px] sm:text-xs font-black uppercase tracking-wider ${b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-300')}">${b.title}</div>
-            ${b.sub ? `<div ${b.subId ? `id="${b.subId}"` : ''} class="text-[10px] font-mono ${b.highlight ? 'text-amber-200' : 'text-stone-300/90'} leading-tight">${b.sub}</div>` : ''}
+          <div class="-mt-2.5 text-center pointer-events-none whitespace-nowrap">
+            <div class="town-label-text text-[11px] sm:text-xs font-black uppercase tracking-wider ${b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-300/80')}">
+              ${!b.unlocked ? '🔒 ' : ''}${b.title}
+            </div>
           </div>
         </button>
       `;

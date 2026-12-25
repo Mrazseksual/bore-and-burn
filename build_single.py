@@ -14,7 +14,7 @@ def to_data_uri(rel_path):
     if not os.path.isfile(full):
         return None
     ext = os.path.splitext(full)[1].lower()
-    mime = 'image/png' if ext == '.png' else 'image/jpeg'
+    mime = 'image/webp' if ext == '.webp' else ('image/png' if ext == '.png' else 'image/jpeg')
     with open(full, 'rb') as f:
         b64 = base64.b64encode(f.read()).decode('ascii')
     return f'data:{mime};base64,{b64}'
@@ -30,7 +30,7 @@ def build(out_path):
                 rel = m.group(1)
                 uri = to_data_uri(rel)
                 return f"'{uri}'" if uri else m.group(0)
-            code = re.sub(r"'(assets/[^']+\.(?:png|jpg|jpeg))'", repl, code)
+            code = re.sub(r"'(assets/[^']+\.(?:png|jpg|jpeg|webp))'", repl, code)
         chunks.append(f'// --- {jf} ---\n' + code)
 
     bundled_js = '\n\n'.join(chunks)

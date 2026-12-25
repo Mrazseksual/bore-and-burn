@@ -1,0 +1,16 @@
+{
+  "name": "BORE & BURN — Drill Titan",
+  "short_name": "BORE & BURN",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0c0a09",
+  "theme_color": "#0c0a09",
+  "icons": [
+    {
+      "src": "assets/town/mine.webp",
+      "sizes": "440x440",
+      "type": "image/webp"
+    }
+  ]
+}

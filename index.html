@@ -3,6 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0c0a09" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
   <title>БУР-ТИТАН / DRILL TITAN</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
@@ -56,6 +60,22 @@
       box-sizing: border-box;
       padding: 22px 16.5%;
     }
+    /* Нативні ігрові підписи будівель у стилі Clash of Clans (без прямокутних веб-плашок) */
+    .town-label-text {
+      text-shadow:
+        -1.5px -1.5px 0 #0c0a09,
+         1.5px -1.5px 0 #0c0a09,
+        -1.5px  1.5px 0 #0c0a09,
+         1.5px  1.5px 0 #0c0a09,
+         0px    2.5px 5px rgba(0, 0, 0, 0.95);
+    }
+    @keyframes townBob {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+    .town-bob {
+      animation: townBob 2.1s ease-in-out infinite;
+    }
   </style>
 </head>
 <body class="antialiased">
@@ -76,12 +96,19 @@
     <div id="toastBox" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-stone-900/95 border border-amber-400/60 text-amber-200 text-xs font-bold shadow-2xl pointer-events-none"></div>
   </div>
 
-  <script src="js/i18n.js?v=20261225d"></script>
-  <script src="js/assets.js?v=20261225d"></script>
-  <script src="js/rig.js?v=20261225d"></script>
-  <script src="js/meta.js?v=20261225d"></script>
-  <script src="js/perks.js?v=20261225d"></script>
-  <script src="js/mine.js?v=20261225d"></script>
-  <script src="js/app.js?v=20261225d"></script>
+  <script src="js/i18n.js?v=20261225e"></script>
+  <script src="js/assets.js?v=20261225e"></script>
+  <script src="js/rig.js?v=20261225e"></script>
+  <script src="js/meta.js?v=20261225e"></script>
+  <script src="js/perks.js?v=20261225e"></script>
+  <script src="js/mine.js?v=20261225e"></script>
+  <script src="js/app.js?v=20261225e"></script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
 </body>
 </html>

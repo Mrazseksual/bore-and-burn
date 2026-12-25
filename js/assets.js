@@ -5,29 +5,29 @@
 
 window.ASSET_PATHS = {
   ui: {
-    menuBg: 'assets/ui/menu_bg.jpg',           // фон головного меню BORE & BURN
-    buttonFrame: 'assets/ui/button_frame.png', // прозора PNG-рамка під кнопки
-    cardCommon: 'assets/ui/card_common.png',   // рамка звичайного перку / апгрейду
-    cardRare: 'assets/ui/card_rare.png',       // рамка рідкісного перку
-    cardEpic: 'assets/ui/card_epic.png',       // рамка епічного перку
-    cardSynergy: 'assets/ui/card_synergy.png', // рамка синергії / еволюції
-    modalFrame: 'assets/ui/modal_frame.png',   // металева панель для модальних вікон
-    townBg: 'assets/ui/town_bg.jpg'            // панорамна карта шахтарської бази
+    menuBg: 'assets/ui/menu_bg.webp',           // фон головного меню BORE & BURN
+    buttonFrame: 'assets/ui/button_frame.webp', // прозора рамка під кнопки
+    cardCommon: 'assets/ui/card_common.webp',   // рамка звичайного перку / апгрейду
+    cardRare: 'assets/ui/card_rare.webp',       // рамка рідкісного перку
+    cardEpic: 'assets/ui/card_epic.webp',       // рамка епічного перку
+    cardSynergy: 'assets/ui/card_synergy.webp', // рамка синергії / еволюції
+    modalFrame: 'assets/ui/modal_frame.webp',   // металева панель для модальних вікон
+    townBg: 'assets/ui/town_bg.webp'            // панорамна карта шахтарської бази
   },
   buildings: {
-    mine: 'assets/town/mine.png',
-    merchant: 'assets/town/merchant.png',
-    merchantLocked: 'assets/town/ruins.png',
-    workshop: 'assets/town/workshop.png',
-    workshopLocked: 'assets/town/ruins.png',
-    smelter: 'assets/town/smelter.png',
-    smelterLocked: 'assets/town/ruins.png',
-    lab: 'assets/town/lab.png',
-    labLocked: 'assets/town/ruins.png',
-    hangar: 'assets/town/hangar.png',
-    radar: 'assets/town/radar.png',
-    automine: 'assets/town/automine.png',
-    ruins: 'assets/town/ruins.png'
+    mine: 'assets/town/mine.webp',
+    merchant: 'assets/town/merchant.webp',
+    merchantLocked: 'assets/town/ruins.webp',
+    workshop: 'assets/town/workshop.webp',
+    workshopLocked: 'assets/town/ruins.webp',
+    smelter: 'assets/town/smelter.webp',
+    smelterLocked: 'assets/town/ruins.webp',
+    lab: 'assets/town/lab.webp',
+    labLocked: 'assets/town/ruins.webp',
+    hangar: 'assets/town/hangar.webp',
+    radar: 'assets/town/radar.webp',
+    automine: 'assets/town/automine.webp',
+    ruins: 'assets/town/ruins.webp'
   },
   blocks: {
     sand: 'assets/blocks/sand.jpg',     // Пісок (10 ХП)
@@ -45,14 +45,14 @@ window.ASSET_PATHS = {
     tier5: null,          // 'assets/drill/hull_tier5_apex.png'   (всі 4 пункти >= 20)
     tier6: null           // 'assets/drill/hull_tier6_titan.png'  (всі 4 пункти = 25)
   },
-  // Модульний бур (js/rig.js): шари, зібрані по якорях відносно центру шасі. Усі PNG — носом вправо.
+  // Модульний бур (js/rig.js): шари, зібрані по якорях відносно центру шасі. Усі спрайти — носом вправо.
   rig: {
-    chassis: 'assets/rig/chassis.png', // корпус 192×128 su, центр (0,0)
-    drill: 'assets/rig/drill.png',     // носовий бур, основа на якорі (+80, 0)
-    turret: 'assets/rig/turret.png',   // башта, вісь на якорі (+10, 0)
-    sideSaw: null,                     // 'assets/rig/side_saw.png'    — бортова пила
-    sideShield: null,                  // 'assets/rig/side_shield.png' — бортовий щит
-    sideCoil: null                     // 'assets/rig/side_coil.png'   — бортова котушка
+    chassis: 'assets/rig/chassis.webp', // корпус 192×128 su, центр (0,0)
+    drill: 'assets/rig/drill.webp',     // носовий бур, основа на якорі (+80, 0)
+    turret: 'assets/rig/turret.webp',   // башта, вісь на якорі (+10, 0)
+    sideSaw: null,                      // 'assets/rig/side_saw.png'    — бортова пила
+    sideShield: null,                   // 'assets/rig/side_shield.png' — бортовий щит
+    sideCoil: null                      // 'assets/rig/side_coil.png'   — бортова котушка
   },
   enemies: {
     bugSmall: null,       // 'assets/enemies/bug_small.png'
