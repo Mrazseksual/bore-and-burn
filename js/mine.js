@@ -3,6 +3,9 @@
 // чесне тверде буріння (не проїзд крізь блоки!), BFS-рій у тунелях та таймер виживання 5:00+.
 
 const TILE = 48;
+const SUB = 4;               // 4x4 мікро-комірок на 1 тайл для плавного 360° буріння
+const SUB_CELL = TILE / SUB; // 12 px
+const CHUNK_ROWS = 12;       // висота одного offscreen-чанка в тайлах (576 px)
 
 const B_EMPTY = 0;
 const B_SAND = 1;
@@ -485,6 +488,82 @@ window.MineGame = {
       }
     }
 
+    // 12px мікро-сітка прочності (SUB=4) для вільного плавного 360° буріння без кутів
+    const subCols = totalCols * SUB;
+    const subRows = totalRows * SUB;
+    const subHp = new Float32Array(subCols * subRows);
+    for (let r = 0; r < totalRows; r++) {
+      for (let c = 0; c < totalCols; c++) {
+        const cell = grid[r][c];
+        const val = cell.type === B_WALL
+          ? -1
+          : (cell.type === B_EMPTY ? 0 : Math.max(2, cell.maxHp * 0.28));
+        for (let dy = 0; dy < SUB; dy++) {
+          const rowOff = (r * SUB + dy) * subCols + c * SUB;
+          for (let dx = 0; dx < SUB; dx++) {
+            subHp[rowOff + dx] = val;
+          }
+        }
+      }
+    }
+    // Згладжуємо всі початкові печери, стежки й нори жуків у плавні органічні порожнини
+    for (let r = surfaceOffset; r < totalRows - 1; r++) {
+      for (let c = 1; c < totalCols - 1; c++) {
+        if (grid[r][c].type !== B_EMPTY) continue;
+        const cx = c * TILE + TILE * 0.5;
+        const cy = r * TILE + TILE * 0.5;
+        const rad = TILE * 0.62;
+        const minSr = Math.max(surfaceOffset * SUB, Math.floor((cy - rad) / SUB_CELL));
+        const maxSr = Math.min(subRows - SUB - 1, Math.floor((cy + rad) / SUB_CELL));
+        const minSc = Math.max(SUB, Math.floor((cx - rad) / SUB_CELL));
+        const maxSc = Math.min(subCols - SUB - 1, Math.floor((cx + rad) / SUB_CELL));
+        for (let sr = minSr; sr <= maxSr; sr++) {
+          for (let sc = minSc; sc <= maxSc; sc++) {
+            const idx = sr * subCols + sc;
+            if (subHp[idx] <= 0) continue;
+            const d = Math.hypot((sc + 0.5) * SUB_CELL - cx, (sr + 0.5) * SUB_CELL - cy);
+            if (d <= rad) subHp[idx] = 0;
+          }
+        }
+      }
+    }
+
+    // Вбудовані золоті та янтарні жили прямо в товщі породи (видимі цілі для віражів на 360°!)
+    const veins = [];
+    const targetVeinCount = Math.max(26, Math.floor(playRows * 0.52));
+    for (let vi = 0; vi < targetVeinCount * 3 && veins.length < targetVeinCount; vi++) {
+      const vr = surfaceOffset + 2 + Math.floor(Math.random() * Math.max(1, playRows - 5));
+      const vc = 2 + Math.floor(Math.random() * Math.max(1, playCols - 2));
+      const cell = grid[vr] && grid[vr][vc];
+      if (!cell || cell.type === B_EMPTY || cell.type === B_WALL || cell.artifact) continue;
+      const vx = vc * TILE + 12 + Math.random() * 24;
+      const vy = vr * TILE + 12 + Math.random() * 24;
+      // Перевіряємо, щоб жила була в твердій породі й не злипалась з іншою
+      const sc0 = Math.floor(vx / SUB_CELL);
+      const sr0 = Math.floor(vy / SUB_CELL);
+      if (subHp[sr0 * subCols + sc0] <= 0) continue;
+      let tooClose = false;
+      for (let j = 0; j < veins.length; j++) {
+        if (Math.hypot(veins[j].x - vx, veins[j].y - vy) < TILE * 2.4) { tooClose = true; break; }
+      }
+      if (tooClose) continue;
+      const depthFactor = Math.max(0, Math.min(1, (vr - surfaceOffset) / Math.max(1, playRows)));
+      const isAmber = Math.random() < 0.24;
+      const vHp = Math.max(14, cell.maxHp * (isAmber ? 0.95 : 0.65));
+      veins.push({
+        x: vx,
+        y: vy,
+        r: isAmber ? 25 : 22,
+        type: isAmber ? 'amber' : 'gold',
+        hp: vHp,
+        maxHp: vHp,
+        gold: Math.round((isAmber ? (24 + depthFactor * 62) : (10 + depthFactor * 34)) * (params.depthScale || 1)),
+        rot: Math.random() * Math.PI * 2,
+        flash: 0,
+        collected: false
+      });
+    }
+
     const startX = Math.ceil(playCols / 2) * TILE + TILE / 2;
     const introStartY = 0.55 * TILE;
     const introTargetY = (surfaceOffset - 1.55) * TILE;
@@ -492,6 +571,11 @@ window.MineGame = {
 
     this.state = {
       grid,
+      subCols,
+      subRows,
+      subHp,
+      veins,
+      chunks: new Map(),
       totalCols,
       totalRows,
       playCols,
@@ -675,6 +759,7 @@ window.MineGame = {
       angle: p.angle,
       turretAngle: p.turretAngle,
       tier: p.skinTier,
+      scale: 1.18,
       drillScale: 1 + (p.sizeScale - 1) * 0.6 // апгрейд розміру бура видно на спрайті
     };
   },
@@ -1253,6 +1338,9 @@ window.MineGame = {
     }
 
     st.grid[r][c] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
+    if (!cell._fromMicroCarve) {
+      this.carveSubCircle(wx, wy, TILE * 0.62);
+    }
     // Зламаний блок скидає лічильник простою — копка піску чи глини ніколи не вважається зависанням!
     p.lowMoveSec = 0;
     if (def) this.gainRunXp(fromSonic ? def.xp * 0.25 : def.xp);
@@ -1555,17 +1643,24 @@ window.MineGame = {
 
   resolveSolidBlocks(entity, radius) {
     const st = this.state;
-    const minR = Math.max(0, Math.floor((entity.y - radius - 2) / TILE));
-    const maxR = Math.min(st.totalRows - 1, Math.floor((entity.y + radius + 2) / TILE));
-    const minC = Math.max(0, Math.floor((entity.x - radius - 2) / TILE));
-    const maxC = Math.min(st.totalCols - 1, Math.floor((entity.x + radius + 2) / TILE));
+    const subHp = st.subHp;
+    const subCols = st.subCols;
+    const subRows = st.subRows;
+    const minSr = Math.max(0, Math.floor((entity.y - radius - 2) / SUB_CELL));
+    const maxSr = Math.min(subRows - 1, Math.floor((entity.y + radius + 2) / SUB_CELL));
+    const minSc = Math.max(0, Math.floor((entity.x - radius - 2) / SUB_CELL));
+    const maxSc = Math.min(subCols - 1, Math.floor((entity.x + radius + 2) / SUB_CELL));
 
     let hitWall = false;
-    for (let r = minR; r <= maxR; r++) {
-      for (let c = minC; c <= maxC; c++) {
-        if (st.grid[r][c].type === B_EMPTY) continue;
-        const rx = Math.max(c * TILE, Math.min(entity.x, (c + 1) * TILE));
-        const ry = Math.max(r * TILE, Math.min(entity.y, (r + 1) * TILE));
+    for (let sr = minSr; sr <= maxSr; sr++) {
+      const rowOff = sr * subCols;
+      const y0 = sr * SUB_CELL;
+      const y1 = y0 + SUB_CELL;
+      for (let sc = minSc; sc <= maxSc; sc++) {
+        if (subHp[rowOff + sc] === 0) continue;
+        const x0 = sc * SUB_CELL;
+        const rx = Math.max(x0, Math.min(entity.x, x0 + SUB_CELL));
+        const ry = Math.max(y0, Math.min(entity.y, y1));
         const dx = entity.x - rx;
         const dy = entity.y - ry;
         const distSq = dx * dx + dy * dy;
@@ -1721,64 +1816,115 @@ window.MineGame = {
     let drillingStone = false;
 
     if (hasInput || isBoosting) {
-      const reach = bodyRadius + 10 + (p.sizeScale - 1) * 18;
-      const probeX = p.x + Math.cos(p.angle) * reach;
-      const probeY = p.y + Math.sin(p.angle) * reach;
-      const tr = Math.floor(probeY / TILE);
-      const tc = Math.floor(probeX / TILE);
+      const tipDist = bodyRadius + 6 + (p.sizeScale - 1) * 8;
+      const tipX = p.x + Math.cos(p.angle) * tipDist;
+      const tipY = p.y + Math.sin(p.angle) * tipDist;
+      const carveR = (p.drillCount >= 2 ? 36 : 25) * (1 + (p.sizeScale - 1) * 0.16);
 
-      if (tr >= 0 && tr < st.totalRows && tc >= 0 && tc < st.totalCols) {
-        const target = st.grid[tr][tc];
-        if (target && target.type !== B_EMPTY && target.type !== B_WALL) {
-          p.drillingBlock = { r: tr, c: tc };
-          p.continuousDrillSec = Math.min(4, p.continuousDrillSec + dt);
-          p.spinPhase += dt * (isBoosting ? 54 : 36);
+      const overdriveMult = p.perks.overdrive > 0
+        ? 1 + Math.min(1, p.continuousDrillSec / 2.5) * (0.25 * p.perks.overdrive)
+        : 1;
+      const dps = p.baseDrillDps * overdriveMult * (isBoosting ? 2.2 : 1) * this.getBerserkMult();
 
-          const overdriveMult = p.perks.overdrive > 0
-            ? 1 + Math.min(1, p.continuousDrillSec / 2.5) * (0.25 * p.perks.overdrive)
-            : 1;
-          const dps = p.baseDrillDps * overdriveMult * (isBoosting ? 2.2 : 1) * this.getBerserkMult();
-          target.hp -= dps * dt;
+      const subHp = st.subHp;
+      const subCols = st.subCols;
+      const subRows = st.subRows;
+      const minSr = Math.max(st.surfaceOffset * SUB, Math.floor((tipY - carveR) / SUB_CELL));
+      const maxSr = Math.min(subRows - SUB - 1, Math.floor((tipY + carveR) / SUB_CELL));
+      const minSc = Math.max(SUB, Math.floor((tipX - carveR) / SUB_CELL));
+      const maxSc = Math.min(subCols - SUB - 1, Math.floor((tipX + carveR) / SUB_CELL));
 
-          if (target.type === B_STONE && dps < 22) {
-            drillingStone = true;
-          }
+      let hitAnyRock = false;
+      let hitChipColor = '#d8b47c';
+      let dmgStep = dps * dt;
 
-          if (Math.random() < 0.45) {
-            const def = BLOCK_DEFS[target.type];
-            this.spawnParticles(probeX, probeY, def ? def.chip : '#fff', 1, 75, 2.6);
-          }
+      for (let sr = minSr; sr <= maxSr; sr++) {
+        const rowOff = sr * subCols;
+        const wy = (sr + 0.5) * SUB_CELL;
+        for (let sc = minSc; sc <= maxSc; sc++) {
+          const idx = rowOff + sc;
+          const hp = subHp[idx];
+          if (hp <= 0) continue; // 0 = порожньо, -1 = стіна шахти
+          const wx = (sc + 0.5) * SUB_CELL;
+          const dist = Math.hypot(wx - tipX, wy - tipY);
+          if (dist > carveR) continue;
 
-          if (p.drillCount >= 2 || p.sizeScale >= 1.25) {
-            const perpX = -Math.sin(p.angle) * (p.drillCount >= 2 ? TILE * 0.82 : 14 * p.sizeScale);
-            const perpY = Math.cos(p.angle) * (p.drillCount >= 2 ? TILE * 0.82 : 14 * p.sizeScale);
-            const sideDpsMult = p.drillCount >= 2 ? 0.90 : 0.45;
-            const signs = p.drillCount >= 2 ? [1] : [-1, 1];
-            for (const sgn of signs) {
-              const sr = Math.floor((probeY + perpY * sgn) / TILE);
-              const sc = Math.floor((probeX + perpX * sgn) / TILE);
-              if ((sr !== tr || sc !== tc) && st.grid[sr] && st.grid[sr][sc]) {
-                const sideCell = st.grid[sr][sc];
-                if (sideCell.type !== B_EMPTY && sideCell.type !== B_WALL) {
-                  sideCell.hp -= dps * sideDpsMult * dt;
-                  if (sideCell.hp <= 0) this.onBlockBroken(sr, sc, sideCell);
-                }
+          hitAnyRock = true;
+          const mr = Math.floor(sr / SUB);
+          const mc = Math.floor(sc / SUB);
+          const macroCell = st.grid[mr] && st.grid[mr][mc];
+          if (!p.drillingBlock) p.drillingBlock = { r: mr, c: mc };
+          if (macroCell && macroCell.type === B_STONE && dps < 22) drillingStone = true;
+          if (macroCell && BLOCK_DEFS[macroCell.type]) hitChipColor = BLOCK_DEFS[macroCell.type].chip;
+
+          // Центр свердла гризе трохи швидше, ніж краї, створюючи плавну форму тунелю
+          const falloff = 1.15 - 0.35 * (dist / carveR);
+          const newHp = hp - dmgStep * falloff;
+          if (newHp <= 0) {
+            subHp[idx] = 0;
+            this.stampChunkCarve(wx, wy, 13.5);
+            if (macroCell && macroCell.type !== B_EMPTY && macroCell.type !== B_WALL) {
+              macroCell.carvedCount = (macroCell.carvedCount || 0) + 1;
+              if (macroCell.carvedCount >= 7) {
+                macroCell._fromMicroCarve = true;
+                this.onBlockBroken(mr, mc, macroCell);
               }
             }
+          } else {
+            subHp[idx] = newHp;
           }
-
-          if (target.hp <= 0) {
-            this.onBlockBroken(tr, tc, target);
-            p.drillingBlock = null;
-          }
-        } else {
-          p.continuousDrillSec = Math.max(0, p.continuousDrillSec - dt * 2);
-          p.spinPhase += dt * 14;
         }
+      }
+
+      // Видобуток вбудованих золотих та янтарних жил прямо при дотику бура!
+      if (st.veins && st.veins.length > 0) {
+        for (let i = 0; i < st.veins.length; i++) {
+          const v = st.veins[i];
+          if (v.collected) continue;
+          const vd = Math.hypot(v.x - tipX, v.y - tipY);
+          if (vd <= carveR + v.r * 0.65) {
+            hitAnyRock = true;
+            v.hp -= dps * dt * 1.15;
+            v.flash = 0.14;
+            if (Math.random() < 0.65) {
+              this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#facc15', 2, 115, 3.2);
+            }
+            if (v.hp <= 0) {
+              v.collected = true;
+              const earned = Math.max(2, Math.round(v.gold * this.getComboMult() * this.getGoldMult()));
+              st.runGold += earned;
+              this.addMomentum(v.type === 'amber' ? 28 : 16);
+              this.carveSubCircle(v.x, v.y, v.r + 12);
+              this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#fde047', 20, 175, 4.4);
+              this.beep(v.type === 'amber' ? 520 : 420, 0.14, 'triangle', 0.065, 220);
+              st.shake = Math.max(st.shake, v.type === 'amber' ? 5.5 : 3.5);
+              this.addFloater(v.x, v.y - 10, window.I18N.t('float.gold', { val: earned }), v.type === 'amber' ? '#fdba74' : '#fde047', v.type === 'amber' ? 16 : 14);
+              this.gainRunXp(v.type === 'amber' ? 8 : 4);
+            }
+          }
+        }
+      }
+
+      if (hitAnyRock) {
+        p.continuousDrillSec = Math.min(4, p.continuousDrillSec + dt);
+        p.spinPhase += dt * (isBoosting ? 56 : 38);
+        if (Math.random() < 0.65) {
+          this.spawnParticles(tipX + (Math.random() - 0.5) * 14, tipY + (Math.random() - 0.5) * 14, hitChipColor, 2, 95, 3.1);
+        }
+      } else {
+        p.continuousDrillSec = Math.max(0, p.continuousDrillSec - dt * 2);
+        p.spinPhase += dt * 14;
       }
     } else {
       p.continuousDrillSec = Math.max(0, p.continuousDrillSec - dt * 2);
       p.spinPhase += dt * 6;
+    }
+
+    // Затухання спалаху жил
+    if (st.veins) {
+      for (let i = 0; i < st.veins.length; i++) {
+        if (st.veins[i].flash > 0) st.veins[i].flash = Math.max(0, st.veins[i].flash - dt);
+      }
     }
 
     const curDepthM = Math.max(0, Math.floor(p.y / TILE) - st.surfaceOffset + 1);
@@ -3030,6 +3176,198 @@ window.MineGame = {
     }
   },
 
+  carveSubCircle(wx, wy, radius) {
+    const st = this.state;
+    if (!st || !st.subHp) return;
+    const subHp = st.subHp;
+    const subCols = st.subCols;
+    const subRows = st.subRows;
+    const minSr = Math.max(st.surfaceOffset * SUB, Math.floor((wy - radius) / SUB_CELL));
+    const maxSr = Math.min(subRows - SUB - 1, Math.floor((wy + radius) / SUB_CELL));
+    const minSc = Math.max(SUB, Math.floor((wx - radius) / SUB_CELL));
+    const maxSc = Math.min(subCols - SUB - 1, Math.floor((wx + radius) / SUB_CELL));
+    let carvedAny = false;
+    for (let sr = minSr; sr <= maxSr; sr++) {
+      const rowOff = sr * subCols;
+      const cy = (sr + 0.5) * SUB_CELL;
+      for (let sc = minSc; sc <= maxSc; sc++) {
+        const idx = rowOff + sc;
+        if (subHp[idx] <= 0) continue;
+        const cx = (sc + 0.5) * SUB_CELL;
+        if (Math.hypot(cx - wx, cy - wy) <= radius) {
+          subHp[idx] = 0;
+          carvedAny = true;
+        }
+      }
+    }
+    if (carvedAny) {
+      this.stampChunkCarve(wx, wy, radius + 3);
+    }
+  },
+
+  stampChunkCarve(wx, wy, radius) {
+    const st = this.state;
+    if (!st || !st.chunks) return;
+    const pad = radius + 8;
+    const cMin = Math.max(0, Math.floor((wy - pad) / (CHUNK_ROWS * TILE)));
+    const cMax = Math.floor((wy + pad) / (CHUNK_ROWS * TILE));
+    for (let ci = cMin; ci <= cMax; ci++) {
+      const chunk = st.chunks.get(ci);
+      if (!chunk) continue;
+      const ly = wy - ci * CHUNK_ROWS * TILE;
+      const cctx = chunk.ctx;
+      cctx.save();
+      // 1) Об'ємна темна кромка обриву вздовж краю породи (3D-глибина тунелю)
+      cctx.globalCompositeOperation = 'source-atop';
+      cctx.fillStyle = 'rgba(12, 8, 5, 0.72)';
+      cctx.beginPath();
+      cctx.arc(wx, ly, radius + 4.5, 0, Math.PI * 2);
+      cctx.fill();
+      // 2) Плавний органічний виріз породи
+      cctx.globalCompositeOperation = 'destination-out';
+      cctx.fillStyle = '#000';
+      cctx.beginPath();
+      cctx.arc(wx, ly, radius, 0, Math.PI * 2);
+      cctx.fill();
+      cctx.restore();
+    }
+  },
+
+  ensureChunk(chunkIdx) {
+    const st = this.state;
+    const artReadyKey =
+      (window.getLoadedImage('blocks.sand') ? '1' : '0') +
+      (window.getLoadedImage('blocks.clay') ? '1' : '0') +
+      (window.getLoadedImage('blocks.gravel') ? '1' : '0') +
+      (window.getLoadedImage('blocks.stone') ? '1' : '0');
+
+    const existing = st.chunks.get(chunkIdx);
+    if (existing && existing.artReadyKey === artReadyKey) return existing;
+
+    const r0 = chunkIdx * CHUNK_ROWS;
+    const r1 = Math.min(st.totalRows, r0 + CHUNK_ROWS);
+    const chunkW = st.totalCols * TILE;
+    const chunkH = Math.max(TILE, (r1 - r0) * TILE);
+
+    const canvas = existing ? existing.canvas : document.createElement('canvas');
+    if (canvas.width !== chunkW) canvas.width = chunkW;
+    if (canvas.height !== chunkH) canvas.height = chunkH;
+    const cctx = canvas.getContext('2d');
+    cctx.clearRect(0, 0, chunkW, chunkH);
+
+    // 1) Малюємо суцільні безшовні шари породи (перехідні вкраплення інших порід — органічними округлими плямами, без квадратів!)
+    const tilesPerTex = 6;
+    const drawRockTile = (bType, r, c, x, ly, asBlob) => {
+      const def = BLOCK_DEFS[bType] || BLOCK_DEFS[B_SAND];
+      const img = def.asset ? window.getLoadedImage(def.asset) : null;
+      cctx.save();
+      if (asBlob) {
+        const j = (((r * 73856093) ^ (c * 19349663)) & 7) - 3.5;
+        cctx.beginPath();
+        cctx.arc(x + TILE * 0.5 + j * 1.1, ly + TILE * 0.5 - j * 0.8, TILE * 0.68, 0, Math.PI * 2);
+        cctx.clip();
+      }
+      if (img) {
+        const sw = img.naturalWidth / tilesPerTex;
+        const sh = img.naturalHeight / tilesPerTex;
+        const tsx = (c % tilesPerTex) * sw;
+        const tsy = (r % tilesPerTex) * sh;
+        cctx.drawImage(img, tsx, tsy, sw, sh, x - (asBlob ? 10 : 0), ly - (asBlob ? 10 : 0), TILE + (asBlob ? 20 : 0.5), TILE + (asBlob ? 20 : 0.5));
+      } else {
+        cctx.fillStyle = def.fill;
+        cctx.fillRect(x - (asBlob ? 10 : 0), ly - (asBlob ? 10 : 0), TILE + (asBlob ? 20 : 0.5), TILE + (asBlob ? 20 : 0.5));
+      }
+      cctx.restore();
+    };
+
+    for (let r = r0; r < r1; r++) {
+      if (r < st.surfaceOffset) continue;
+      const ly = (r - r0) * TILE;
+      // Визначаємо домінуючу породу ряду, щоб суцільний фон був 100% безшовним
+      const counts = {};
+      let domType = B_SAND, domCnt = 0;
+      for (let c = 1; c < st.totalCols - 1; c++) {
+        const bt = st.grid[r][c].type;
+        if (bt > 0 && bt !== B_WALL) {
+          counts[bt] = (counts[bt] || 0) + 1;
+          if (counts[bt] > domCnt) { domCnt = counts[bt]; domType = bt; }
+        }
+      }
+      for (let c = 1; c < st.totalCols - 1; c++) {
+        if (st.grid[r][c].type === B_WALL) continue;
+        drawRockTile(domType, r, c, c * TILE, ly, false);
+      }
+      // Накладаємо вкраплення іншої породи (перехід шарів) органічними колами
+      for (let c = 1; c < st.totalCols - 1; c++) {
+        const bt = st.grid[r][c].type;
+        if (bt > 0 && bt !== B_WALL && bt !== domType) {
+          drawRockTile(bt, r, c, c * TILE, ly, true);
+        }
+      }
+    }
+
+    // 2) Вирізаємо всі прориті мікро-комірки (subHp === 0) плавними органічними колами + 3D-кромкою!
+    const subHp = st.subHp;
+    const subCols = st.subCols;
+    const subRows = st.subRows;
+    const sr0 = Math.max(st.surfaceOffset * SUB, r0 * SUB - 2);
+    const sr1 = Math.min(subRows - 1, r1 * SUB + 2);
+    const chunkY = r0 * TILE;
+
+    // Прохід 2а: темна об'ємна кромка обриву по краю всіх тунелів і печер
+    cctx.save();
+    cctx.globalCompositeOperation = 'source-atop';
+    cctx.fillStyle = 'rgba(11, 7, 4, 0.76)';
+    cctx.beginPath();
+    for (let sr = sr0; sr <= sr1; sr++) {
+      const rowOff = sr * subCols;
+      const ly = (sr + 0.5) * SUB_CELL - chunkY;
+      for (let sc = SUB; sc < subCols - SUB; sc++) {
+        if (subHp[rowOff + sc] !== 0) continue;
+        // Малюємо кромку лише для граничних порожніх клітинок (величезний приріст FPS!)
+        if (
+          sr > 0 && sr < subRows - 1 &&
+          subHp[rowOff + sc - 1] === 0 && subHp[rowOff + sc + 1] === 0 &&
+          subHp[rowOff - subCols + sc] === 0 && subHp[rowOff + subCols + sc] === 0
+        ) continue;
+        const wx = (sc + 0.5) * SUB_CELL;
+        cctx.moveTo(wx + 17, ly);
+        cctx.arc(wx, ly, 17, 0, Math.PI * 2);
+      }
+    }
+    cctx.fill();
+
+    // Прохід 2б: плавне органічне вирізання породи
+    cctx.globalCompositeOperation = 'destination-out';
+    cctx.fillStyle = '#000';
+    cctx.beginPath();
+    for (let sr = sr0; sr <= sr1; sr++) {
+      const rowOff = sr * subCols;
+      const ly = (sr + 0.5) * SUB_CELL - chunkY;
+      for (let sc = SUB; sc < subCols - SUB; sc++) {
+        if (subHp[rowOff + sc] !== 0) continue;
+        const wx = (sc + 0.5) * SUB_CELL;
+        const j = (((sr * 73856093) ^ (sc * 19349663)) & 7) - 3.5;
+        const rad = 12.6 + j * 0.35;
+        cctx.moveTo(wx + rad, ly);
+        cctx.arc(wx, ly, rad, 0, Math.PI * 2);
+      }
+    }
+    cctx.fill();
+    cctx.restore();
+
+    const chunkObj = { canvas, ctx: cctx, artReadyKey, chunkY };
+    st.chunks.set(chunkIdx, chunkObj);
+
+    // Вивантажуємо далекі чанки, щоб економити пам'ять на телефоні
+    if (st.chunks.size > 10) {
+      for (const k of st.chunks.keys()) {
+        if (Math.abs(k - chunkIdx) > 5) st.chunks.delete(k);
+      }
+    }
+    return chunkObj;
+  },
+
   draw() {
     if (!this.ctx || !this.state) return;
     const ctx = this.ctx;
@@ -3053,7 +3391,7 @@ window.MineGame = {
     const startC = Math.max(0, Math.floor((st.camX - w / 2) / TILE) - 1);
     const endC = Math.min(st.totalCols - 1, Math.ceil((st.camX + w / 2) / TILE) + 1);
 
-    // 1) Безшовна текстура підземної породи-підлоги (відкривається під кожним зруйнованим блоком!)
+    // 1) Безшовна текстура підземної породи-підлоги (відкривається під кожним зруйнованим шаром!)
     ctx.fillStyle = this.tunnelFloorPat || '#1b1511';
     ctx.fillRect(startC * TILE, startR * TILE, (endC - startC + 1) * TILE, (endR - startR + 1) * TILE);
 
@@ -3104,21 +3442,64 @@ window.MineGame = {
       }
     }
 
-    // Сітка блоків
+    // 3) Суцільний органічний масив породи по чанках (0 квадратних сходинок, об'ємна кромка тунелів!)
+    const firstChunk = Math.max(0, Math.floor(startR / CHUNK_ROWS));
+    const lastChunk = Math.floor(endR / CHUNK_ROWS);
+    for (let ci = firstChunk; ci <= lastChunk; ci++) {
+      const chunk = this.ensureChunk(ci);
+      if (chunk) {
+        ctx.drawImage(chunk.canvas, 0, chunk.chunkY);
+      }
+    }
+
+    // 4) Вбудовані золоті та янтарні жили прямо в товщі породи
+    if (st.veins && st.veins.length > 0) {
+      const goldImg = window.getLoadedImage('blocks.goldOverlay');
+      const amberImg = window.getLoadedImage('blocks.amberVein');
+      const minVisY = st.camY - h / 2 - 48;
+      const maxVisY = st.camY + h / 2 + 48;
+      const minVisX = st.camX - w / 2 - 48;
+      const maxVisX = st.camX + w / 2 + 48;
+      for (let i = 0; i < st.veins.length; i++) {
+        const v = st.veins[i];
+        if (v.collected) continue;
+        if (v.y < minVisY || v.y > maxVisY || v.x < minVisX || v.x > maxVisX) continue;
+        const img = v.type === 'amber' ? amberImg : goldImg;
+        const pulse = 0.94 + Math.sin(st.elapsed * 3.8 + i * 1.3) * 0.06;
+        const sz = v.r * 2.15 * (v.flash > 0 ? 1.12 : pulse);
+        ctx.save();
+        ctx.translate(v.x, v.y);
+        // М'яке внутрішнє сяйво жили, щоб гравець бачив її в товщі породи й закладав віраж
+        const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, v.r * 1.45);
+        glow.addColorStop(0, v.type === 'amber' ? 'rgba(251, 146, 60, 0.34)' : 'rgba(250, 204, 21, 0.28)');
+        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, v.r * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.rotate(v.rot);
+        if (img) {
+          ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
+        } else {
+          ctx.fillStyle = v.type === 'amber' ? '#fb923c' : '#facc15';
+          ctx.beginPath();
+          ctx.arc(0, 0, v.r * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    // 5) Незруйновні сталеві стіни шахти та рідкісні артефакти у блоках
     for (let r = startR; r <= endR; r++) {
       for (let c = startC; c <= endC; c++) {
         const cell = st.grid[r][c];
         const x = c * TILE;
         const y = r * TILE;
 
-        if (cell.type === B_EMPTY) {
-          continue;
-        }
-
         if (cell.type === B_WALL) {
           ctx.fillStyle = this.wallPlatePat || '#1b2027';
           ctx.fillRect(x, y, TILE + 0.5, TILE + 0.5);
-          // Внутрішня сталева балка на межі стіни з шахтою
           const rightPlay = c < st.totalCols - 1 && st.grid[r][c + 1].type !== B_WALL;
           const leftPlay = c > 0 && st.grid[r][c - 1].type !== B_WALL;
           const botPlay = r < st.totalRows - 1 && st.grid[r + 1][c].type !== B_WALL;
@@ -3141,103 +3522,22 @@ window.MineGame = {
           continue;
         }
 
-        const topEmpty = r > 0 && st.grid[r - 1][c].type === B_EMPTY;
-        const botEmpty = r < st.totalRows - 1 && st.grid[r + 1][c].type === B_EMPTY;
-        const leftEmpty = c > 0 && st.grid[r][c - 1].type === B_EMPTY;
-        const rightEmpty = c < st.totalCols - 1 && st.grid[r][c + 1].type === B_EMPTY;
-
-        // Безшовна нарізка текстури породи (6x6 блоків на одну суцільну текстуру землі без сітки!)
-        const def = BLOCK_DEFS[cell.type];
-        const customBlockImg = def && def.asset ? window.getLoadedImage(def.asset) : null;
-
-        if (customBlockImg) {
-          const tilesPerTex = 6;
-          const sw = customBlockImg.naturalWidth / tilesPerTex;
-          const sh = customBlockImg.naturalHeight / tilesPerTex;
-          const tsx = (c % tilesPerTex) * sw;
-          const tsy = (r % tilesPerTex) * sh;
-          ctx.drawImage(customBlockImg, tsx, tsy, sw, sh, x, y, TILE + 0.5, TILE + 0.5);
-        } else {
-          ctx.fillStyle = def.fill;
-          ctx.fillRect(x, y, TILE + 0.5, TILE + 0.5);
-          // Органічні мінеральні вкраплення замість кубиків, щоб глибокі породи теж виглядали цільною скелею
-          const h1 = ((r * 73856093) ^ (c * 19349663)) >>> 0;
-          ctx.fillStyle = def.shade;
-          ctx.globalAlpha = 0.28;
-          ctx.fillRect(x + (h1 % 26) + 4, y + ((h1 >> 5) % 24) + 4, 10, 6);
-          ctx.fillStyle = def.hi;
-          ctx.globalAlpha = 0.22;
-          ctx.fillRect(x + ((h1 >> 9) % 28) + 6, y + ((h1 >> 13) % 28) + 6, 6, 4);
-          ctx.globalAlpha = 1;
-        }
-
-        // ВБУДОВАНЕ ЗОЛОТО прямо всередині блоку (піску, глини чи каменю)
-        if (cell.gold > 0) {
-          const goldImg = window.getLoadedImage('blocks.goldOverlay');
-          if (goldImg) {
-            ctx.drawImage(goldImg, x, y, TILE, TILE);
-          } else {
-            const shimmer = 0.8 + Math.sin(st.elapsed * 4.5 + r * 1.7 + c) * 0.2;
-            ctx.fillStyle = `rgba(250, 204, 21, ${shimmer})`;
-            ctx.beginPath();
-            ctx.arc(x + 15, y + 16, 4.5, 0, Math.PI * 2);
-            ctx.arc(x + 31, y + 27, 5.5, 0, Math.PI * 2);
-            ctx.arc(x + 22, y + 34, 3.8, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#fef9c3';
-            ctx.fillRect(x + 13, y + 13, 2.5, 2.5);
-            ctx.fillRect(x + 29, y + 24, 3, 3);
-          }
-        }
-
-        // ВБУДОВАНИЙ РІДКІСНИЙ АРТЕФАКТ всередині блоку
         if (cell.artifact) {
-          const artImg = window.getLoadedImage('blocks.artifactOverlay');
-          if (artImg) {
-            ctx.drawImage(artImg, x, y, TILE, TILE);
-          } else {
-            const pulse = 0.65 + Math.sin(st.elapsed * 6 + r) * 0.35;
-            ctx.fillStyle = `rgba(34, 211, 238, ${0.28 * pulse})`;
-            ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
-            ctx.strokeStyle = cell.artifact.color;
-            ctx.lineWidth = 2.2;
-            ctx.strokeRect(x + 5, y + 5, TILE - 10, TILE - 10);
-            ctx.font = '18px system-ui, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(cell.artifact.icon, x + TILE / 2, y + TILE / 2 + 1);
-            ctx.textBaseline = 'alphabetic';
-          }
-        }
-
-        // Органічні тріщини породи (без смужок ХП та геометричних ліній!)
-        if (cell.hp < cell.maxHp) {
-          const dmgRatio = 1 - Math.max(0, cell.hp) / cell.maxHp;
-          const cx0 = x + TILE * 0.5;
-          const cy0 = y + TILE * 0.5;
-          ctx.strokeStyle = `rgba(20, 14, 10, ${0.45 + dmgRatio * 0.42})`;
-          ctx.lineWidth = 1.6;
+          const pulse = 0.65 + Math.sin(st.elapsed * 6 + r) * 0.35;
+          const gx = x + TILE / 2;
+          const gy = y + TILE / 2;
+          const ag = ctx.createRadialGradient(gx, gy, 2, gx, gy, 24);
+          ag.addColorStop(0, `rgba(56, 189, 248, ${0.42 * pulse})`);
+          ag.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = ag;
           ctx.beginPath();
-          ctx.moveTo(cx0, cy0);
-          ctx.lineTo(cx0 - 9, cy0 - 6);
-          ctx.lineTo(cx0 - 14, cy0 - 13);
-          if (dmgRatio > 0.25) {
-            ctx.moveTo(cx0, cy0);
-            ctx.lineTo(cx0 + 8, cy0 - 5);
-            ctx.lineTo(cx0 + 15, cy0 - 2);
-          }
-          if (dmgRatio > 0.52) {
-            ctx.moveTo(cx0, cy0);
-            ctx.lineTo(cx0 - 5, cy0 + 9);
-            ctx.lineTo(cx0 - 11, cy0 + 15);
-            ctx.moveTo(cx0 + 8, cy0 - 5);
-            ctx.lineTo(cx0 + 11, cy0 + 8);
-          }
-          if (dmgRatio > 0.75) {
-            ctx.moveTo(cx0 - 5, cy0 + 9);
-            ctx.lineTo(cx0 + 9, cy0 + 14);
-          }
-          ctx.stroke();
+          ctx.arc(gx, gy, 24, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = '18px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(cell.artifact.icon, gx, gy + 1);
+          ctx.textBaseline = 'alphabetic';
         }
       }
     }
@@ -4000,28 +4300,79 @@ window.MineGame = {
     }
     ctx.globalAlpha = 1;
 
+    // Теплий конус фар бура вперед по курсу (об'ємне світло підземелля!)
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle);
+    const beamGrad = ctx.createRadialGradient(14, 0, 8, 105, 0, 175);
+    beamGrad.addColorStop(0, 'rgba(255, 224, 150, 0.24)');
+    beamGrad.addColorStop(0.55, 'rgba(251, 191, 36, 0.11)');
+    beamGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(8, -10);
+    ctx.lineTo(220, -96);
+    ctx.arc(10, 0, 225, -0.42, 0.42);
+    ctx.lineTo(8, 10);
+    ctx.closePath();
+    ctx.fill();
+    // М'який теплий ореол навколо самого бура
+    const haloGrad = ctx.createRadialGradient(0, 0, 6, 0, 0, 72);
+    haloGrad.addColorStop(0, 'rgba(255, 210, 120, 0.14)');
+    haloGrad.addColorStop(1, 'rgba(255, 210, 120, 0)');
+    ctx.fillStyle = haloGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 72, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
 
-    // Шкала Темпу / Драйву — внизу по центру, щоб ніколи не перекривалася верхнім HUD!
+    ctx.restore();
+
+    // Атмосферна віньєтка підземелля по краях екрану
+    const vig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.30, w / 2, h / 2, Math.max(w, h) * 0.72);
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, 'rgba(8, 5, 3, 0.44)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+
+    // Клепана дизельпанк-шкала Драйву внизу по центру (без системних емодзі)
     if ((p.momentum || 0) > 1) {
       const pct = Math.min(1, p.momentum / 100);
       const multStr = this.getComboMult().toFixed(2);
-      const gw = 164;
+      const gw = 160;
       const gx = (w - gw) / 2;
       const gy = h - 34;
       ctx.save();
-      ctx.fillStyle = 'rgba(12, 10, 9, 0.84)';
+      ctx.fillStyle = 'rgba(18, 14, 11, 0.90)';
       ctx.fillRect(gx, gy, gw, 20);
-      ctx.fillStyle = pct > 0.75 ? '#f43f5e' : (pct > 0.4 ? '#f59e0b' : '#38bdf8');
+      const fillGrad = ctx.createLinearGradient(gx + 2, gy, gx + gw - 2, gy);
+      if (pct > 0.75) {
+        fillGrad.addColorStop(0, '#b91c1c');
+        fillGrad.addColorStop(1, '#f97316');
+      } else if (pct > 0.4) {
+        fillGrad.addColorStop(0, '#b45309');
+        fillGrad.addColorStop(1, '#fbbf24');
+      } else {
+        fillGrad.addColorStop(0, '#0369a1');
+        fillGrad.addColorStop(1, '#38bdf8');
+      }
+      ctx.fillStyle = fillGrad;
       ctx.fillRect(gx + 2, gy + 2, (gw - 4) * pct, 16);
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#78716c';
+      ctx.lineWidth = 1.6;
       ctx.strokeRect(gx, gy, gw, 20);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 11px system-ui, sans-serif';
+      // 4 кутові заклепки
+      ctx.fillStyle = '#d6d3d1';
+      ctx.fillRect(gx + 3, gy + 3, 2, 2);
+      ctx.fillRect(gx + gw - 5, gy + 3, 2, 2);
+      ctx.fillRect(gx + 3, gy + 15, 2, 2);
+      ctx.fillRect(gx + gw - 5, gy + 15, 2, 2);
+      ctx.fillStyle = '#fef3c7';
+      ctx.font = '900 10.5px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`🔥 DRIVE ×${multStr}`, w / 2, gy + 10.5);
+      ctx.fillText(`DRIVE ×${multStr}`, w / 2, gy + 10.5);
       ctx.restore();
     }
 

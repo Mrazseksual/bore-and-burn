@@ -33,16 +33,17 @@ window.ASSET_PATHS = {
     ruins: 'assets/town/ruins.webp'
   },
   blocks: {
-    sand: 'assets/blocks/sand.jpg',     // Пісок (10 ХП)
-    clay: 'assets/blocks/clay.jpg',     // Глина (20 ХП)
-    gravel: 'assets/blocks/gravel.jpg', // Гравій (50 ХП)
-    stone: null,                        // Камінь (буде ще глибше далі)
+    sand: 'assets/blocks/sand.webp',     // Пісок (10 ХП)
+    clay: 'assets/blocks/clay.webp',     // Глина (20 ХП)
+    gravel: 'assets/blocks/gravel.webp', // Гравій (50 ХП)
+    stone: 'assets/blocks/stone.webp',   // Камінь (базальт/сланець)
     tunnelFloor: 'assets/blocks/tunnel_floor.webp', // Безшовна текстура проритого дна тунелю
     shaftWall: 'assets/blocks/shaft_wall.webp',     // Сталеві клепані боки шахти
     launchBay: 'assets/blocks/launch_bay.webp',     // Стартовий шлюз із броневоротами
     chest: 'assets/blocks/chest.webp',              // Сундук із золотом у норах жуків
     extractionPod: 'assets/blocks/extraction_pod.webp', // Капсула евакуації
-    goldOverlay: null,                  // 'assets/blocks/gold_vein.png' — вкраплення золота поверх блоку
+    goldOverlay: 'assets/blocks/gold_vein.webp',    // Вкраплення золотих самородків у породі
+    amberVein: 'assets/blocks/amber_vein.webp',     // Рідкісна янтарно-рудна жила в породі
     artifactOverlay: null               // 'assets/blocks/artifact_glow.png' — мерехтіння артефакту в блоці
   },
   drillSkins: {
