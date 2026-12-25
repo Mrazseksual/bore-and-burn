@@ -1,17 +1,17 @@
 // Offline-first Service Worker for BORE & BURN (caches entire game for instant offline load)
-const CACHE_NAME = 'bore-and-burn-v20261225i';
+const CACHE_NAME = 'bore-and-burn-v20261225j';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './js/i18n.js?v=20261225i',
-  './js/assets.js?v=20261225i',
-  './js/rig.js?v=20261225i',
-  './js/meta.js?v=20261225i',
-  './js/perks.js?v=20261225i',
-  './js/mine.js?v=20261225i',
-  './js/app.js?v=20261225i',
+  './js/i18n.js?v=20261225j',
+  './js/assets.js?v=20261225j',
+  './js/rig.js?v=20261225j',
+  './js/meta.js?v=20261225j',
+  './js/perks.js?v=20261225j',
+  './js/mine.js?v=20261225j',
+  './js/app.js?v=20261225j',
   './assets/ui/menu_bg.webp',
   './assets/ui/town_bg.webp',
   './assets/ui/button_frame.webp',
@@ -37,6 +37,10 @@ const CORE_ASSETS = [
   './assets/enemies/armored.webp',
   './assets/enemies/pyro.webp',
   './assets/enemies/frost.webp',
+  './assets/enemies/brood.webp',
+  './assets/enemies/digger.webp',
+  './assets/enemies/kamikaze.webp',
+  './assets/enemies/burrow.webp',
   './assets/blocks/sand.jpg',
   './assets/blocks/clay.jpg',
   './assets/blocks/gravel.jpg'

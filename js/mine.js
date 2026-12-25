@@ -3064,31 +3064,44 @@ window.MineGame = {
     // Шари 0–1 (тінь + сліди гусениць) — на ґрунті, під кулями та ворогами
     window.drawDrillRig(ctx, Object.assign({}, rigDrawOpts, { layers: 'ground' }));
 
-    // Нори жуків (лігва)
+    // Нори жуків (лігва / портали)
+    const burrowImg = window.getLoadedImage('enemies.burrow');
     for (const brw of st.burrows) {
       if (!brw.alive) continue;
-      const pulse = 1 + Math.sin(st.elapsed * 4.5 + brw.id) * 0.08;
+      const pulse = 1 + Math.sin(st.elapsed * 4.5 + brw.id) * 0.07;
       ctx.save();
       ctx.translate(brw.x, brw.y);
-      ctx.fillStyle = brw.flash > 0 ? '#ffffff' : '#3b0764';
-      ctx.strokeStyle = '#a855f7';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, brw.radius * pulse, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Темний вхід у нору
-      ctx.fillStyle = '#09090b';
-      ctx.beginPath();
-      ctx.arc(0, 0, brw.radius * 0.52, 0, Math.PI * 2);
-      ctx.fill();
+      if (burrowImg) {
+        const sz = brw.radius * 2.85 * pulse;
+        ctx.rotate(st.elapsed * 0.25 + brw.id);
+        ctx.drawImage(burrowImg, -sz / 2, -sz / 2, sz, sz);
+        if (brw.flash > 0) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = Math.min(0.8, brw.flash * 7);
+          ctx.drawImage(burrowImg, -sz / 2, -sz / 2, sz, sz);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1;
+        }
+      } else {
+        ctx.fillStyle = brw.flash > 0 ? '#ffffff' : '#3b0764';
+        ctx.strokeStyle = '#a855f7';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, brw.radius * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#09090b';
+        ctx.beginPath();
+        ctx.arc(0, 0, brw.radius * 0.52, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
       if (brw.hp < brw.maxHp) {
-        const bw = 38;
-        ctx.fillStyle = 'rgba(0,0,0,0.7)';
-        ctx.fillRect(brw.x - bw / 2, brw.y - brw.radius - 9, bw, 4);
+        const bw = 42;
+        ctx.fillStyle = 'rgba(0,0,0,0.75)';
+        ctx.fillRect(brw.x - bw / 2, brw.y - brw.radius - 11, bw, 4.5);
         ctx.fillStyle = '#c084fc';
-        ctx.fillRect(brw.x - bw / 2, brw.y - brw.radius - 9, bw * Math.max(0, brw.hp / brw.maxHp), 4);
+        ctx.fillRect(brw.x - bw / 2, brw.y - brw.radius - 11, bw * Math.max(0, brw.hp / brw.maxHp), 4.5);
       }
     }
 

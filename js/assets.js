@@ -60,10 +60,10 @@ window.ASSET_PATHS = {
     armored: 'assets/enemies/armored.webp',
     pyro: 'assets/enemies/pyro.webp',
     frost: 'assets/enemies/frost.webp',
-    brood: null,
-    digger: null,
-    kamikaze: null,
-    burrow: null
+    brood: 'assets/enemies/brood.webp',
+    digger: 'assets/enemies/digger.webp',
+    kamikaze: 'assets/enemies/kamikaze.webp',
+    burrow: 'assets/enemies/burrow.webp'
   }
 };
 
