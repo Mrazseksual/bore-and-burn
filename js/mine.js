@@ -502,7 +502,7 @@ window.MineGame = {
         // Польовий рівень всередині спуску
         runLvl: 1,
         xp: 0,
-        xpNeed: 6,
+        xpNeed: 18,
         momentum: 0,          // 0..100 шкала темпу (до x2.0 золота й досвіду за постійний рух!)
         perks: {
           ricochet: 0, magma: 0, shrapnel: 0, overheat: 0, drone: 0,
@@ -697,12 +697,13 @@ window.MineGame = {
 
   gainRunXp(amount) {
     const p = this.state.player;
-    const bonusMult = (p.perks.magnet > 0 ? 1 + this.getPerkPower('magnet') * 0.35 : 1) * this.getComboMult();
+    const driveXpMult = 1 + (Math.min(100, p.momentum || 0) / 100) * 0.45;
+    const bonusMult = (p.perks.magnet > 0 ? 1 + this.getPerkPower('magnet') * 0.25 : 1) * driveXpMult;
     p.xp += amount * bonusMult;
     if (p.xp >= p.xpNeed && !this.paused) {
       p.xp -= p.xpNeed;
       p.runLvl += 1;
-      p.xpNeed = Math.round(p.xpNeed * 1.28 + 4);
+      p.xpNeed = Math.round(p.xpNeed * 1.48 + 14);
       if (this.onPerkPrompt) {
         this.paused = true;
         this.pointer.active = false;
@@ -1080,7 +1081,7 @@ window.MineGame = {
     st.grid[r][c] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
     // Зламаний блок скидає лічильник простою — копка піску чи глини ніколи не вважається зависанням!
     p.lowMoveSec = 0;
-    if (def) this.gainRunXp(def.xp);
+    if (def) this.gainRunXp(fromSonic ? def.xp * 0.25 : def.xp);
   },
 
   hasLineOfSight(x1, y1, x2, y2) {
