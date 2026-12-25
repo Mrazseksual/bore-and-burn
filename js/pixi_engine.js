@@ -55,29 +55,19 @@
       base.a = 1.0;
 
       // Fast 4-tap GPU emissive bloom on bright highlights (fire, sparks, plasma, veins)
-      vec2 px = vec2(3.2) / max(uRes, vec2(1.0));
+      vec2 px = vec2(2.8) / max(uRes, vec2(1.0));
       vec3 b1 = texture2D(uSampler, uv + vec2(px.x, px.y)).rgb;
       vec3 b2 = texture2D(uSampler, uv + vec2(-px.x, px.y)).rgb;
       vec3 b3 = texture2D(uSampler, uv + vec2(px.x, -px.y)).rgb;
       vec3 b4 = texture2D(uSampler, uv + vec2(-px.x, -px.y)).rgb;
       vec3 bloomAvg = (b1 + b2 + b3 + b4) * 0.25;
-      float bright = smoothstep(0.54, 0.94, luma(bloomAvg));
-      vec3 col = base.rgb + bloomAvg * bright * 0.46;
-
-      // Volumetric headlight atmospheric scatter in front of the drill rig
-      vec2 toFrag = (screenPos - uHeadlight.xy) * aspect;
-      float dLight = length(toFrag);
-      vec2 dirFrag = toFrag / max(dLight, 0.0001);
-      float cone = dot(dirFrag, uHeadlight.zw);
-      float coneMask = smoothstep(0.58, 0.96, cone) * (1.0 - smoothstep(0.02, 0.58, dLight));
-      float haloMask = 1.0 - smoothstep(0.0, 0.30, dLight);
-      vec3 warmLight = vec3(1.0, 0.88, 0.65);
-      col += warmLight * (coneMask * 0.14 + haloMask * 0.05);
+      float bright = smoothstep(0.68, 0.98, luma(bloomAvg));
+      vec3 col = base.rgb + bloomAvg * bright * 0.26;
 
       // Underground cave depth vignette + warm overheat/boost rim
-      float vig = smoothstep(0.35, 1.0, distCenter);
+      float vig = smoothstep(0.38, 1.02, distCenter);
       vec3 caveDark = mix(vec3(0.05, 0.04, 0.04), vec3(0.03, 0.05, 0.09), uDepth);
-      col = mix(col, col * 0.62 + caveDark * 0.18, vig * 0.52);
+      col = mix(col, col * 0.68 + caveDark * 0.16, vig * 0.45);
 
       // Warm rim glow during boost or high drill heat
       float rimEnergy = max(uBoost * 0.75, max(0.0, uHeat - 0.55) * 0.9);
@@ -468,13 +458,13 @@
         }
       }
 
-      // Camera with trauma shake + directional recoil kick
+      // Camera with trauma shake + directional recoil kick (subpixel smooth in WebGL)
       const sx = st.shake > 0 ? (Math.random() - 0.5) * st.shake * 1.9 : 0;
       const sy = st.shake > 0 ? (Math.random() - 0.5) * st.shake * 1.9 : 0;
       const kickX = st.camKickX || 0;
       const kickY = st.camKickY || 0;
-      const offX = Math.floor(w / 2 - st.camX + sx + kickX);
-      const offY = Math.floor(h / 2 - st.camY + sy + kickY);
+      const offX = w * 0.5 - st.camX + sx + kickX;
+      const offY = h * 0.5 - st.camY + sy + kickY;
       this.world.position.set(offX, offY);
 
       // Update tiled tunnel floor to cover viewport
@@ -1054,10 +1044,17 @@
     _drawRig(st) {
       const p = st.player;
       const k = window.RIG ? window.RIG.unitScale({ scale: p.sizeScale, tier: p.skinTier }) : 0.22;
-      // Steady heavy hull (only brief recoil on hard rock/hits, zero constant vibration)
+      // Smooth visual interpolation removes 12px voxel pushout micro-twitching while keeping instant feel
+      if (this._visX === undefined || Math.hypot(p.x - this._visX, p.y - this._visY) > 80) {
+        this._visX = p.x;
+        this._visY = p.y;
+      } else {
+        this._visX += (p.x - this._visX) * 0.36;
+        this._visY += (p.y - this._visY) * 0.36;
+      }
       const recoil = p.recoilOffset || 0;
-      const rx = p.x - Math.cos(p.angle) * recoil;
-      const ry = p.y - Math.sin(p.angle) * recoil;
+      const rx = this._visX - Math.cos(p.angle) * recoil;
+      const ry = this._visY - Math.sin(p.angle) * recoil;
 
       this.rigRoot.position.set(rx, ry);
       this.rigRoot.rotation = p.angle;
@@ -1105,9 +1102,9 @@
 
       if (drTex && sp) {
         const dScale = 1 + (p.sizeScale - 1) * 0.25;
-        const vibY = p.drillingBlock ? Math.sin(p.spinPhase * 1.1) * 0.9 : 0;
-        const drillTint = p.heat > 0.35
-          ? (p.heat > 0.75 ? 0xffa07a : 0xffd2a6)
+        const vibY = p.drillingBlock ? Math.sin(p.spinPhase * 1.1) * 0.35 : 0;
+        const drillTint = p.heat > 0.45
+          ? (p.heat > 0.8 ? 0xffa07a : 0xffd6b0)
           : 0xffffff;
         if (p.drillCount >= 2) {
           this.rigDrill1.texture = drTex;
@@ -1174,66 +1171,66 @@
         ov.endFill();
       }
 
-      // GPU Additive Headlight Cones + Lightmap illumination!
+      // Balanced natural headlight beams (soft Lightmap punch + subtle warm haze, zero whiteout!)
+      const frontOff = 98 * k;
+      const sideOff = 24 * k;
+      const ca = Math.cos(p.angle), sa = Math.sin(p.angle);
+
       const hlLeft = this.lightPool.acquire(this.coneTex);
       hlLeft.blendMode = PIXI.BLEND_MODES.ADD;
       hlLeft.anchor.set(0, 0.5);
-      const frontOff = 68 * k;
-      const sideOff = 26 * k;
-      const ca = Math.cos(p.angle), sa = Math.sin(p.angle);
       hlLeft.position.set(rx + ca * frontOff - sa * sideOff, ry + sa * frontOff + ca * sideOff);
-      hlLeft.rotation = p.angle - 0.08;
-      hlLeft.width = 235;
-      hlLeft.height = 115;
-      hlLeft.tint = 0xfff3c4;
-      hlLeft.alpha = 0.24;
+      hlLeft.rotation = p.angle - 0.06;
+      hlLeft.width = 185;
+      hlLeft.height = 88;
+      hlLeft.tint = 0xffe8b5;
+      hlLeft.alpha = 0.085;
 
       const hlRight = this.lightPool.acquire(this.coneTex);
       hlRight.blendMode = PIXI.BLEND_MODES.ADD;
       hlRight.anchor.set(0, 0.5);
       hlRight.position.set(rx + ca * frontOff + sa * sideOff, ry + sa * frontOff - ca * sideOff);
-      hlRight.rotation = p.angle + 0.08;
-      hlRight.width = 235;
-      hlRight.height = 115;
-      hlRight.tint = 0xfff3c4;
-      hlRight.alpha = 0.24;
+      hlRight.rotation = p.angle + 0.06;
+      hlRight.width = 185;
+      hlRight.height = 88;
+      hlRight.tint = 0xffe8b5;
+      hlRight.alpha = 0.085;
 
       if (this.lightmapPool) {
         const lmCone = this.lightmapPool.acquire(this.coneTex);
         lmCone.blendMode = PIXI.BLEND_MODES.ADD;
         lmCone.anchor.set(0, 0.5);
-        lmCone.position.set(rx + ca * (frontOff * 0.5), ry + sa * (frontOff * 0.5));
+        lmCone.position.set(rx + ca * (frontOff * 0.7), ry + sa * (frontOff * 0.7));
         lmCone.rotation = p.angle;
-        lmCone.width = 330;
-        lmCone.height = 220;
-        lmCone.tint = 0xfff6dc;
-        lmCone.alpha = 0.95;
+        lmCone.width = 275;
+        lmCone.height = 170;
+        lmCone.tint = 0xfff0cc;
+        lmCone.alpha = 0.68;
 
         const lmRig = this.lightmapPool.acquire(this.glowTex);
         lmRig.blendMode = PIXI.BLEND_MODES.ADD;
         lmRig.position.set(rx, ry);
-        lmRig.width = 290;
-        lmRig.height = 290;
+        lmRig.width = 250;
+        lmRig.height = 250;
         lmRig.tint = 0xffe4b5;
-        lmRig.alpha = 0.85;
+        lmRig.alpha = 0.72;
       }
 
-      // Warm ambient rig glow + drill friction/heat glow
-      this._addLight(rx, ry, 75, 0xfbbf24, 0.14);
-      if (p.drillingBlock || p.heat > 0.25) {
-        const tipX = rx + ca * (145 * k);
-        const tipY = ry + sa * (145 * k);
-        this._addLight(tipX, tipY, 38 + p.heat * 36, 0xfb923c, 0.28 + p.heat * 0.38);
+      // Subtle drill friction/heat glow (keeps drill teeth clearly visible)
+      if (p.drillingBlock || p.heat > 0.35) {
+        const tipX = rx + ca * (155 * k);
+        const tipY = ry + sa * (155 * k);
+        this._addLight(tipX, tipY, 30 + p.heat * 26, 0xfb923c, 0.11 + p.heat * 0.22);
       }
       if (p.muzzleFlash > 0.05) {
         const mx = rx + Math.cos(p.turretAngle) * (88 * k);
         const my = ry + Math.sin(p.turretAngle) * (88 * k);
-        this._addLight(mx, my, 44 * p.muzzleFlash, 0xfef08a, 0.72 * p.muzzleFlash);
+        this._addLight(mx, my, 38 * p.muzzleFlash, 0xfef08a, 0.55 * p.muzzleFlash);
       }
       if (p.boostTimer > 0) {
         const bx = rx - ca * (95 * k);
         const by = ry - sa * (95 * k);
-        this._addLight(bx, by, 68, p.perks.phase_dash > 0 ? 0x22d3ee : 0xf97316, 0.55);
+        this._addLight(bx, by, 58, p.perks.phase_dash > 0 ? 0x22d3ee : 0xf97316, 0.42);
       }
     },
 

@@ -2027,7 +2027,7 @@ window.MineGame = {
       const tipDist = bodyRadius + 6 + (p.sizeScale - 1) * 8;
       const tipX = p.x + Math.cos(p.angle) * tipDist;
       const tipY = p.y + Math.sin(p.angle) * tipDist;
-      const carveR = (p.drillCount >= 2 ? 36 : 25) * (1 + (p.sizeScale - 1) * 0.16);
+      const carveR = (p.drillCount >= 2 ? 38 : 28) * (1 + (p.sizeScale - 1) * 0.16);
 
       const overdriveMult = p.perks.overdrive > 0
         ? 1 + Math.min(1, p.continuousDrillSec / 2.5) * (0.25 * p.perks.overdrive)
