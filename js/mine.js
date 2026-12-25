@@ -459,7 +459,7 @@ window.MineGame = {
         id: b,
         x: bx + 20,
         y: by,
-        gold: Math.round(30 + depthFactor * 65 + Math.random() * 12),
+        gold: Math.round(18 + depthFactor * 32 + Math.random() * 8),
         opened: false,
         burrowId: b,
         grantsPerk: true
@@ -528,10 +528,10 @@ window.MineGame = {
       }
     }
 
-    // Вбудовані золоті та янтарні жили прямо в товщі породи (видимі цілі для віражів на 360°!)
+    // Вбудовані золоті та янтарні жили прямо в товщі породи (збалансована щільність і нагороди!)
     const veins = [];
-    const targetVeinCount = Math.max(26, Math.floor(playRows * 0.52));
-    for (let vi = 0; vi < targetVeinCount * 3 && veins.length < targetVeinCount; vi++) {
+    const targetVeinCount = Math.max(16, Math.floor(playRows * 0.24));
+    for (let vi = 0; vi < targetVeinCount * 4 && veins.length < targetVeinCount; vi++) {
       const vr = surfaceOffset + 2 + Math.floor(Math.random() * Math.max(1, playRows - 5));
       const vc = 2 + Math.floor(Math.random() * Math.max(1, playCols - 2));
       const cell = grid[vr] && grid[vr][vc];
@@ -544,11 +544,11 @@ window.MineGame = {
       if (subHp[sr0 * subCols + sc0] <= 0) continue;
       let tooClose = false;
       for (let j = 0; j < veins.length; j++) {
-        if (Math.hypot(veins[j].x - vx, veins[j].y - vy) < TILE * 2.4) { tooClose = true; break; }
+        if (Math.hypot(veins[j].x - vx, veins[j].y - vy) < TILE * 3.4) { tooClose = true; break; }
       }
       if (tooClose) continue;
       const depthFactor = Math.max(0, Math.min(1, (vr - surfaceOffset) / Math.max(1, playRows)));
-      const isAmber = Math.random() < 0.24;
+      const isAmber = Math.random() < 0.22;
       const vHp = Math.max(14, cell.maxHp * (isAmber ? 0.95 : 0.65));
       veins.push({
         x: vx,
@@ -557,7 +557,7 @@ window.MineGame = {
         type: isAmber ? 'amber' : 'gold',
         hp: vHp,
         maxHp: vHp,
-        gold: Math.round((isAmber ? (24 + depthFactor * 62) : (10 + depthFactor * 34)) * (params.depthScale || 1)),
+        gold: Math.round((isAmber ? (12 + depthFactor * 16) : (5 + depthFactor * 10)) * (params.depthScale || 1)),
         rot: Math.random() * Math.PI * 2,
         flash: 0,
         collected: false
@@ -898,7 +898,7 @@ window.MineGame = {
   getComboMult() {
     const p = this.state && this.state.player;
     if (!p) return 1;
-    return 1 + (Math.min(100, p.momentum || 0) / 100);
+    return 1 + (Math.min(100, p.momentum || 0) / 100) * 0.35;
   },
 
   addMomentum(val) {
@@ -912,9 +912,9 @@ window.MineGame = {
     const st = this.state;
     const p = st && st.player;
     if (!p) return 1;
-    const greed = p.perks.greed_engine > 0 ? 1 + 0.6 * Math.min(2.5, this.getPerkPower('greed_engine')) : 1;
+    const greed = p.perks.greed_engine > 0 ? 1 + Math.min(0.6, 0.25 * this.getPerkPower('greed_engine')) : 1;
     const mutGold = st.mutator ? (st.mutator.goldMult || 1) : 1;
-    const magnetMult = (st.consumables && st.consumables.includes('gold_magnet')) ? 1.5 : 1;
+    const magnetMult = (st.consumables && st.consumables.includes('gold_magnet')) ? 1.3 : 1;
     return greed * (st.depthScale || 1) * mutGold * magnetMult;
   },
 
@@ -1903,7 +1903,7 @@ window.MineGame = {
             this.stampChunkCarve(wx, wy, 13.5);
             if (macroCell && macroCell.type !== B_EMPTY && macroCell.type !== B_WALL) {
               macroCell.carvedCount = (macroCell.carvedCount || 0) + 1;
-              if (macroCell.carvedCount >= 7) {
+              if (macroCell.carvedCount >= 11) {
                 macroCell._fromMicroCarve = true;
                 this.onBlockBroken(mr, mc, macroCell);
               }

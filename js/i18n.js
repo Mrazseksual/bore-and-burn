@@ -344,7 +344,7 @@ window.LOCALES = {
     'cons.nitro_pack.name': 'Нітро-пакет',
     'cons.nitro_pack.desc': 'Старт із +35% Драйву та −35% перезарядки Форсажу',
     'cons.gold_magnet.name': 'Золотий магніт',
-    'cons.gold_magnet.desc': '×1.5 золота з порід, жил і сундуків на 1 спуск',
+    'cons.gold_magnet.desc': '×1.3 золота з порід, жил і сундуків на 1 спуск',
 
     // Радарна вишка
     'radar.title': 'Радарна вишка',
@@ -740,7 +740,7 @@ window.LOCALES = {
     'cons.nitro_pack.name': 'Nitro Pack',
     'cons.nitro_pack.desc': 'Start with +35% Drive and −35% Boost cooldown',
     'cons.gold_magnet.name': 'Gold Magnet',
-    'cons.gold_magnet.desc': '×1.5 gold from rock, ore veins & chests for 1 run',
+    'cons.gold_magnet.desc': '×1.3 gold from rock, ore veins & chests for 1 run',
 
     // Radar Tower
     'radar.title': 'Radar Tower',

@@ -16,8 +16,8 @@ window.WORKSHOP_UPGRADES = [
     id: 'drillDmg',
     max: 999,
     icon: '⛏️',
-    baseCost: 35,
-    costMult: 1.24,
+    baseCost: 55,
+    costMult: 1.32,
     getValue(lvl) {
       const base = 10 + lvl * 4.5 + lvl * lvl * 0.12;
       const deepBoost = lvl > 10 ? Math.pow(1.19, lvl - 10) * 14 : 0;
@@ -31,8 +31,8 @@ window.WORKSHOP_UPGRADES = [
     id: 'speed',
     max: 35,
     icon: '⚙️',
-    baseCost: 30,
-    costMult: 1.22,
+    baseCost: 50,
+    costMult: 1.30,
     getValue(lvl) {
       return Math.round((3.0 + lvl * 0.15) * 10) / 10;
     },
@@ -44,8 +44,8 @@ window.WORKSHOP_UPGRADES = [
     id: 'drillSize',
     max: 25,
     icon: '📐',
-    baseCost: 40,
-    costMult: 1.24,
+    baseCost: 65,
+    costMult: 1.32,
     getValue(lvl) {
       return Math.round((1.0 + lvl * 0.034) * 100) / 100;
     },
@@ -57,8 +57,8 @@ window.WORKSHOP_UPGRADES = [
     id: 'turretDmg',
     max: 999,
     icon: '🔫',
-    baseCost: 35,
-    costMult: 1.23,
+    baseCost: 55,
+    costMult: 1.31,
     getValue(lvl) {
       return Math.round(16 + lvl * 4 + lvl * lvl * 0.08);
     },
@@ -68,18 +68,18 @@ window.WORKSHOP_UPGRADES = [
   }
 ];
 
-// Налаштування Плавильні: 250 золота -> 1 злиток за 5 хв реального часу (до 3 тиглів одночасно)
+// Налаштування Плавильні: 450 золота -> 1 злиток за 5 хв реального часу (1..3 тиглі залежно від рівня)
 window.SMELTER_CONFIG = {
-  goldCost: 250,
+  goldCost: 450,
   durationMs: 5 * 60 * 1000,
   maxSlots: 3
 };
 
 // Дослідження Лабораторії (Рероли карток, Бани зайвих перків, Шанс рідкісних/епічних)
 window.LAB_UPGRADES = [
-  { id: 'reroll', icon: '🔄', max: 4, baseCost: 120, costMult: 1.75 },
-  { id: 'ban',    icon: '🚫', max: 4, baseCost: 140, costMult: 1.80 },
-  { id: 'luck',   icon: '🍀', max: 5, baseCost: 110, costMult: 1.65 }
+  { id: 'reroll', icon: '🔄', max: 4, baseCost: 220, costMult: 1.85 },
+  { id: 'ban',    icon: '🚫', max: 4, baseCost: 250, costMult: 1.85 },
+  { id: 'luck',   icon: '🍀', max: 5, baseCost: 200, costMult: 1.75 }
 ];
 
 window.getLabUpgradeCost = function getLabUpgradeCost(def, curLvl) {
@@ -121,9 +121,9 @@ window.getSelectedRigClass = function getSelectedRigClass(save) {
 
 // Передбойові витратники Торговця (діють на наступний спуск, купуються за золото)
 window.MERCHANT_CONSUMABLES = [
-  { id: 'repair_kit',  icon: '🛠️', cost: 90 },
-  { id: 'nitro_pack',  icon: '⚡', cost: 110 },
-  { id: 'gold_magnet', icon: '🧲', cost: 130 }
+  { id: 'repair_kit',  icon: '🛠️', cost: 140 },
+  { id: 'nitro_pack',  icon: '⚡', cost: 160 },
+  { id: 'gold_magnet', icon: '🧲', cost: 190 }
 ];
 
 // Апгрейди Радарної вишки (LV.1..3: підсвітка жил, сундуків, нір і артефактів)
@@ -146,7 +146,7 @@ window.AUTOMINE_CONFIG = {
 window.BUILDING_ECONOMY = {
   merchant: {
     maxLvl: 3,
-    build: { currency: 'gold', cost: 100 },
+    build: { currency: 'gold', cost: 150 },
     upgrades: [
       { lvl: 2, currency: 'ingots', cost: 2 },
       { lvl: 3, currency: 'ingots', cost: 5 }
@@ -154,7 +154,7 @@ window.BUILDING_ECONOMY = {
   },
   workshop: {
     maxLvl: 5,
-    build: { currency: 'gold', cost: 200 },
+    build: { currency: 'gold', cost: 250 },
     upgrades: [
       { lvl: 2, currency: 'ingots', cost: 2 },
       { lvl: 3, currency: 'ingots', cost: 3 },
@@ -164,7 +164,7 @@ window.BUILDING_ECONOMY = {
   },
   smelter: {
     maxLvl: 3,
-    build: { currency: 'gold', cost: 350 },
+    build: { currency: 'gold', cost: 600 },
     upgrades: [
       { lvl: 2, currency: 'ingots', cost: 3 },
       { lvl: 3, currency: 'ingots', cost: 6 }
