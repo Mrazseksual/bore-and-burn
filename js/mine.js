@@ -17,14 +17,16 @@ const BLOCK_DEFS = {
   [B_GRAVEL]: { key: 'block.gravel', asset: 'blocks.gravel', hp: 50, fill: '#7c766e', shade: '#59544e', hi: '#9c968d', chip: '#918b82', xp: 4, gold: 5 }
 };
 
-// 6 типів підземних жуків + адаптивні контр-типи проти конкретних білдів гравця
+// 8 типів підземних жуків + адаптивні контр-типи + Копач і Камікадзе
 const ENEMY_TYPES = {
-  rusher:  { hp: 28,  speed: 108, dmg: 10, r: 10.5, fill: '#dc2626', stroke: '#450a0a', xp: 2, heavy: false },
-  spitter: { hp: 36,  speed: 82,  dmg: 11, r: 11.5, fill: '#65a30d', stroke: '#1a2e05', xp: 3, heavy: false, ranged: true },
-  armored: { hp: 82,  speed: 74,  dmg: 16, r: 15.5, fill: '#57534e', stroke: '#fbbf24', xp: 5, heavy: true,  bulletResist: 0.55, kbResist: 0.6 },
-  pyro:    { hp: 56,  speed: 98,  dmg: 14, r: 13.0, fill: '#ea580c', stroke: '#fef08a', xp: 4, heavy: true,  fireResist: 0.70, cryoWeak: 1.5 },
-  frost:   { hp: 52,  speed: 114, dmg: 13, r: 12.5, fill: '#0284c7', stroke: '#e0f2fe', xp: 4, heavy: false, cryoImmune: true, fireWeak: 1.5, stunResist: 0.5 },
-  brood:   { hp: 118, speed: 68,  dmg: 19, r: 17.5, fill: '#7e22ce', stroke: '#f0abfc', xp: 7, heavy: true,  kbResist: 0.75, splits: true }
+  rusher:   { hp: 28,  speed: 108, dmg: 10, r: 10.5, fill: '#dc2626', stroke: '#450a0a', xp: 2, heavy: false },
+  spitter:  { hp: 36,  speed: 82,  dmg: 11, r: 11.5, fill: '#65a30d', stroke: '#1a2e05', xp: 3, heavy: false, ranged: true },
+  armored:  { hp: 82,  speed: 74,  dmg: 16, r: 15.5, fill: '#57534e', stroke: '#fbbf24', xp: 5, heavy: true,  bulletResist: 0.55, kbResist: 0.6 },
+  pyro:     { hp: 56,  speed: 98,  dmg: 14, r: 13.0, fill: '#ea580c', stroke: '#fef08a', xp: 4, heavy: true,  fireResist: 0.70, cryoWeak: 1.5 },
+  frost:    { hp: 52,  speed: 114, dmg: 13, r: 12.5, fill: '#0284c7', stroke: '#e0f2fe', xp: 4, heavy: false, cryoImmune: true, fireWeak: 1.5, stunResist: 0.5 },
+  brood:    { hp: 118, speed: 68,  dmg: 19, r: 17.5, fill: '#7e22ce', stroke: '#f0abfc', xp: 7, heavy: true,  kbResist: 0.75, splits: true },
+  digger:   { hp: 68,  speed: 86,  dmg: 15, r: 14.0, fill: '#a16207', stroke: '#fde047', xp: 5, heavy: true,  canDig: true, kbResist: 0.5 },
+  kamikaze: { hp: 24,  speed: 132, dmg: 22, r: 10.5, fill: '#f97316', stroke: '#fef08a', xp: 3, heavy: false, explodes: true }
 };
 
 window.MineGame = {
@@ -542,6 +544,10 @@ window.MineGame = {
       arcs: [],        // ланцюгові блискавки
       floaters: [],
       spawnTimer: 1.0,
+      waveIndex: 0,       // 0..4 таймерні хвилі (1:00, 2:00, 3:00, 4:00)
+      hiveFrenzy: false,  // активується на 3:00 — усі відкриті нори спавнять удвічі швидше
+      extraction: null,   // Капсула Евакуації (з'являється за 45 сек до фінішу)
+      eventBanner: null,  // { text, color, life, maxLife }
       camX: startX,
       camY: startY + 70
     };
@@ -1033,12 +1039,14 @@ window.MineGame = {
     const gunBuild  = (pk.ricochet || 0) + (pk.shrapnel || 0) + (pk.arc || 0) + (pk.rapid || 0);
 
     const weights = {
-      rusher:  36,
-      spitter: 16 + Math.round(progress * 14),
-      armored: (st.elapsed > 14 || gunBuild > 0 || aggressiveSurge ? 10 : 0) + gunBuild * 11 + Math.round(progress * 10),
-      pyro:    (fireBuild > 0 ? 12 + fireBuild * 14 : (progress > 0.25 ? 6 : 0)),
-      frost:   (cryoBuild > 0 ? 12 + cryoBuild * 14 : (progress > 0.30 ? 6 : 0)),
-      brood:   (st.elapsed > 40 || totalPwr >= 4 || aggressiveSurge ? 5 + Math.round(totalPwr * 1.6) : 0)
+      rusher:   32,
+      spitter:  14 + Math.round(progress * 12),
+      armored:  (st.elapsed > 14 || gunBuild > 0 || aggressiveSurge ? 10 : 0) + gunBuild * 11 + Math.round(progress * 10),
+      pyro:     (fireBuild > 0 ? 12 + fireBuild * 14 : (progress > 0.25 ? 6 : 0)),
+      frost:    (cryoBuild > 0 ? 12 + cryoBuild * 14 : (progress > 0.30 ? 6 : 0)),
+      brood:    (st.elapsed > 40 || totalPwr >= 4 || aggressiveSurge ? 5 + Math.round(totalPwr * 1.6) : 0),
+      digger:   (st.elapsed > 28 || aggressiveSurge ? 9 + Math.round(progress * 14) : 0),
+      kamikaze: (st.elapsed > 18 ? 11 + Math.round(progress * 14) : 0)
     };
 
     let sum = 0;
@@ -1086,10 +1094,11 @@ window.MineGame = {
     const lvlScale = 1 + p.totalLvl * 0.045;
     const perkScale = 1 + this.getTotalPerkPower() * 0.14;
     const miniMult = opts.mini ? 0.55 : 1.0;
+    const bossMult = opts.boss ? 3.4 : 1.0;
 
-    const baseHp = def.hp * (1 + progress * 1.15) * lvlScale * perkScale * miniMult;
-    const baseSpd = (def.speed + progress * 24 + (aggressiveSurge ? 28 : 0)) * (opts.mini ? 1.15 : 1.0);
-    const baseDmg = def.dmg * (1 + progress * 0.45 + this.getTotalPerkPower() * 0.04) * (opts.mini ? 0.65 : 1.0);
+    const baseHp = def.hp * (1 + progress * 1.15) * lvlScale * perkScale * miniMult * bossMult;
+    const baseSpd = (def.speed + progress * 24 + (aggressiveSurge ? 28 : 0)) * (opts.mini ? 1.15 : (opts.boss ? 0.92 : 1.0));
+    const baseDmg = def.dmg * (1 + progress * 0.45 + this.getTotalPerkPower() * 0.04) * (opts.mini ? 0.65 : (opts.boss ? 1.35 : 1.0));
 
     st.enemies.push({
       type: typeId,
@@ -1101,21 +1110,24 @@ window.MineGame = {
       cryoTimer: 0,
       burnTimer: 0,
       burnDps: 0,
-      r: def.r * (opts.mini ? 0.72 : 1.0),
+      r: def.r * (opts.mini ? 0.72 : (opts.boss ? 1.45 : 1.0)),
       hp: baseHp,
       maxHp: baseHp,
       speed: baseSpd,
       dmg: baseDmg,
-      xp: def.xp,
-      heavy: !!def.heavy,
+      xp: opts.boss ? 18 : def.xp,
+      heavy: !!def.heavy || !!opts.boss,
+      boss: !!opts.boss,
       ranged: !!def.ranged,
+      canDig: !!def.canDig,
+      explodes: !!def.explodes,
       bulletResist: def.bulletResist || 0,
       fireResist: def.fireResist || 0,
       cryoWeak: def.cryoWeak || 0,
       fireWeak: def.fireWeak || 0,
       cryoImmune: !!def.cryoImmune,
-      stunResist: def.stunResist || 0,
-      kbResist: def.kbResist || 0,
+      stunResist: opts.boss ? 0.8 : (def.stunResist || 0),
+      kbResist: opts.boss ? 0.85 : (def.kbResist || 0),
       splits: !!def.splits && !opts.mini,
       fill: def.fill,
       stroke: def.stroke,
@@ -1127,9 +1139,145 @@ window.MineGame = {
       patrolAng: Math.random() * Math.PI * 2,
       patrolCd: 1 + Math.random() * 2,
       spitCd: 1.2 + Math.random() * 1.2,
+      digCd: 0,
       flash: 0,
       atkCd: 0
     });
+  },
+
+  showEventBanner(text, color = '#fbbf24') {
+    if (!this.state) return;
+    this.state.eventBanner = { text, color, life: 3.6, maxLife: 3.6 };
+  },
+
+  detonateKamikaze(e) {
+    if (!e || e.detonated) return;
+    e.detonated = true;
+    const st = this.state;
+    const p = st.player;
+    const blastR = 76;
+    st.rings.push({ x: e.x, y: e.y, r: 8, maxR: blastR, color: '#f97316', life: 0.34, maxLife: 0.34, width: 7 });
+    this.spawnParticles(e.x, e.y, '#fb923c', 22, 220, 5);
+    st.shake = Math.max(st.shake, 9);
+    this.beep(95, 0.22, 'sawtooth', 0.08, -60);
+
+    // Вибух у дусі Broforce: розносить породу навколо (може випадково вскрити сусідню нору!)
+    const r0 = Math.max(1, Math.floor((e.y - blastR) / TILE));
+    const r1 = Math.min(st.totalRows - 2, Math.floor((e.y + blastR) / TILE));
+    const c0 = Math.max(1, Math.floor((e.x - blastR) / TILE));
+    const c1 = Math.min(st.totalCols - 2, Math.floor((e.x + blastR) / TILE));
+    for (let rr = r0; rr <= r1; rr++) {
+      for (let cc = c0; cc <= c1; cc++) {
+        const cell = st.grid[rr][cc];
+        if (!cell || cell.type === B_EMPTY || cell.type === B_WALL) continue;
+        const bx = cc * TILE + TILE / 2, by = rr * TILE + TILE / 2;
+        if (Math.hypot(bx - e.x, by - e.y) <= blastR * 0.92) {
+          this.onBlockBroken(rr, cc, cell, true);
+        }
+      }
+    }
+
+    // Урон гравцю, якщо він у радіусі вибуху
+    if (Math.hypot(p.x - e.x, p.y - e.y) <= blastR + p.radius * 0.6 && p.invuln <= 0) {
+      p.hp -= e.dmg;
+      p.invuln = 0.6;
+      this.addFloater(p.x, p.y - 22, `-${Math.round(e.dmg)}`, '#fb923c', 15);
+      if (p.hp <= 0) {
+        p.hp = 0;
+        this.finishRun(false);
+        return;
+      }
+    }
+    // Урон сусіднім жукам (можна підривати камікадзе в натовпі!)
+    for (const o of st.enemies) {
+      if (o === e || o.hp <= 0) continue;
+      if (Math.hypot(o.x - e.x, o.y - e.y) <= blastR) {
+        this.damageEnemy(o, e.dmg * 1.4, { isExplosion: true, isFire: true });
+      }
+    }
+  },
+
+  spawnExtractionPod() {
+    const st = this.state;
+    const p = st.player;
+    const pRow = Math.floor(p.y / TILE);
+    const pCol = Math.floor(p.x / TILE);
+    // Капсула падає ВИЩЕ або збоку від гравця (12..18 блоків), щоб довелося пробиватися назад через рой!
+    let targetR = Math.max(st.surfaceOffset + 4, pRow - (12 + Math.floor(Math.random() * 6)));
+    if (Math.abs(targetR - pRow) < 8) {
+      targetR = Math.min(st.totalRows - 5, pRow + 13);
+    }
+    const side = pCol > st.playCols / 2 ? -1 : 1;
+    const targetC = Math.max(3, Math.min(st.totalCols - 4, pCol + side * (5 + Math.floor(Math.random() * 6))));
+
+    // Розчищаємо посадковий майданчик 3x3 під капсулу
+    for (let rr = targetR - 1; rr <= targetR + 1; rr++) {
+      for (let cc = targetC - 1; cc <= targetC + 1; cc++) {
+        if (rr > st.surfaceOffset && rr < st.totalRows - 1 && cc > 0 && cc < st.totalCols - 1) {
+          st.grid[rr][cc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
+        }
+      }
+    }
+    st.extraction = {
+      r: targetR,
+      c: targetC,
+      x: targetC * TILE + TILE / 2,
+      y: targetR * TILE + TILE / 2,
+      radius: 64,
+      holdSec: 0,
+      holdNeed: 4.0
+    };
+    st.shake = Math.max(st.shake, 11);
+    this.beep(520, 0.28, 'triangle', 0.08, 320);
+    this.showEventBanner(window.I18N.t('event.extraction'), '#34d399');
+  },
+
+  checkTimedWaves() {
+    const st = this.state;
+    const p = st.player;
+    // 1:00 — Набіг зграї
+    if (st.waveIndex < 1 && st.elapsed >= 60) {
+      st.waveIndex = 1;
+      this.showEventBanner(window.I18N.t('event.wave1'), '#f97316');
+      st.shake = Math.max(st.shake, 7);
+      this.beep(180, 0.25, 'sawtooth', 0.07, -80);
+      for (let i = 0; i < 6; i++) this.spawnMonster(true, { type: i % 2 === 0 ? 'kamikaze' : 'rusher' });
+    }
+    // 2:00 — Штурм Копачів (прогризають стіни напряму!)
+    if (st.waveIndex < 2 && st.elapsed >= 120) {
+      st.waveIndex = 2;
+      this.showEventBanner(window.I18N.t('event.wave2'), '#facc15');
+      st.shake = Math.max(st.shake, 9);
+      this.beep(140, 0.30, 'sawtooth', 0.08, -60);
+      for (let i = 0; i < 3; i++) this.spawnMonster(true, { type: 'digger' });
+      const ang = Math.random() * Math.PI * 2;
+      this.spawnMonster(true, {
+        type: 'digger',
+        boss: true,
+        x: Math.max(TILE * 2, Math.min((st.totalCols - 2) * TILE, p.x + Math.cos(ang) * TILE * 8)),
+        y: Math.max((st.surfaceOffset + 2) * TILE, Math.min((st.totalRows - 2) * TILE, p.y + Math.sin(ang) * TILE * 8))
+      });
+    }
+    // 3:00 — Пробудження нір
+    if (st.waveIndex < 3 && st.elapsed >= 180) {
+      st.waveIndex = 3;
+      st.hiveFrenzy = true;
+      this.showEventBanner(window.I18N.t('event.wave3'), '#c084fc');
+      st.shake = Math.max(st.shake, 9);
+      for (let i = 0; i < 4; i++) this.spawnMonster(true, { type: i === 0 ? 'brood' : 'spitter' });
+    }
+    // 4:00 — Королева рою (бос!)
+    if (st.waveIndex < 4 && st.elapsed >= 240) {
+      st.waveIndex = 4;
+      this.showEventBanner(window.I18N.t('event.wave4'), '#e879f9');
+      st.shake = Math.max(st.shake, 11);
+      this.spawnMonster(true, { type: 'brood', boss: true });
+      for (let i = 0; i < 4; i++) this.spawnMonster(true, { type: i % 2 === 0 ? 'kamikaze' : 'digger' });
+    }
+    // За 45 сек до фінішу — скидання Капсули Евакуації!
+    if (!st.extraction && st.timeRemaining <= 45) {
+      this.spawnExtractionPod();
+    }
   },
 
   resolveSolidBlocks(entity, radius) {
@@ -1167,9 +1315,33 @@ window.MineGame = {
 
     st.elapsed += dt;
     st.timeRemaining -= dt;
+    this.checkTimedWaves();
+
+    if (st.eventBanner) {
+      st.eventBanner.life -= dt;
+      if (st.eventBanner.life <= 0) st.eventBanner = null;
+    }
+
+    // Капсула Евакуації: треба заїхати в зону й утриматися 4 секунди!
+    if (st.extraction) {
+      const ext = st.extraction;
+      if (Math.hypot(p.x - ext.x, p.y - ext.y) <= ext.radius) {
+        ext.holdSec += dt;
+        if (ext.holdSec >= ext.holdNeed) {
+          st.runGold += 35;
+          this.beep(660, 0.3, 'triangle', 0.09, 360);
+          this.finishRun(true);
+          return;
+        }
+      } else {
+        ext.holdSec = Math.max(0, ext.holdSec - dt * 0.5);
+      }
+    }
+
     if (st.timeRemaining <= 0) {
       st.timeRemaining = 0;
-      this.finishRun(true);
+      // Якщо капсула вже впала, але гравець не встиг евакуюватися — поразка (втрата 50% золота)
+      this.finishRun(!st.extraction);
       return;
     }
 
@@ -1640,7 +1812,7 @@ window.MineGame = {
       }
 
       if (dToP < TILE * 11.5) {
-        brw.spawnCd -= dt;
+        brw.spawnCd -= dt * (st.hiveFrenzy ? 2.0 : 1.0);
         if (brw.spawnCd <= 0 && st.enemies.length < maxEnemiesGlobal) {
           brw.spawnCd = Math.max(3.2, 5.8 - brw.depthFactor * 1.6);
           this.spawnMonster(false, { x: brw.x, y: brw.y });
@@ -1714,6 +1886,20 @@ window.MineGame = {
         this.spawnParticles(e.x, e.y, e.fill || (e.heavy ? '#fb923c' : '#ef4444'), 10, 140, 3.8);
         this.beep(110, 0.06, 'square', 0.03, -40);
         this.gainRunXp(e.xp || (e.heavy ? 4 : 2));
+        // Камікадзе вибухає при смерті, розносячи породу навколо!
+        if (e.explodes) {
+          this.detonateKamikaze(e);
+        }
+        // Бос-жук (Альфа-Копач / Королева) скидає золото і миттєвий рідкісний/епічний перк!
+        if (e.boss) {
+          st.runGold += 45;
+          this.addFloater(e.x, e.y - 18, window.I18N.t('float.boss_gold', { val: 45 }), '#facc15', 16);
+          if (this.onPerkPrompt && !this.paused) {
+            this.paused = true;
+            this.pointer.active = false;
+            this.onPerkPrompt(p.runLvl, { boostedRarity: true, fromChest: true });
+          }
+        }
         // Матка нори після смерті розпадається на 2 швидких дрібних ройовиків
         if (e.splits && st.enemies.length < maxEnemiesGlobal) {
           for (let s = 0; s < 2; s++) {
@@ -1762,6 +1948,28 @@ window.MineGame = {
         }
         targetX = e.x + Math.cos(e.patrolAng) * 40;
         targetY = e.y + Math.sin(e.patrolAng) * 40;
+      } else if (e.canDig) {
+        // Жук-Копач іде НАПРЯМУ до гравця і прогризає блоки перед собою!
+        targetX = p.x;
+        targetY = p.y;
+        if (e.digCd > 0) e.digCd -= dt;
+        if (e.digCd <= 0 && distToPlayer > 36) {
+          const ang = Math.atan2(p.y - e.y, p.x - e.x);
+          const probeX = e.x + Math.cos(ang) * (e.r + 12);
+          const probeY = e.y + Math.sin(ang) * (e.r + 12);
+          const pr = Math.floor(probeY / TILE);
+          const pc = Math.floor(probeX / TILE);
+          const cell = st.grid[pr] && st.grid[pr][pc];
+          if (cell && cell.type !== B_EMPTY && cell.type !== B_WALL) {
+            e.digCd = 0.22;
+            cell.hp -= e.boss ? 22 : 11;
+            this.spawnParticles(probeX, probeY, '#a8a29e', 3, 70, 2.5);
+            if (cell.hp <= 0) {
+              st.grid[pr][pc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
+              this.spawnParticles(pc * TILE + TILE / 2, pr * TILE + TILE / 2, '#d6a15c', 8, 120, 3.5);
+            }
+          }
+        }
       } else if (curD > 1) {
         let bestD = curD;
         const neighbors = [[er - 1, ec], [er + 1, ec], [er, ec - 1], [er, ec + 1]];
@@ -1866,7 +2074,10 @@ window.MineGame = {
       const frontDot = dirToBugX * noseDirX + dirToBugY * noseDirY;
 
       if (pd <= minSep + 4) {
-        if (p.boostTimer > 0 || (hasInput && frontDot > 0.55)) {
+        if (e.explodes) {
+          e.hp = 0;
+          this.detonateKamikaze(e);
+        } else if (p.boostTimer > 0 || (hasInput && frontDot > 0.55)) {
           // Шнек / Ривок перемелює жука спереду і відкидає його!
           const ramDmg = p.boostTimer > 0 ? Math.max(24, p.baseDrillDps * 1.8) : p.baseDrillDps * 0.85;
           const kbMult = 1 - (e.kbResist || 0);
@@ -1944,10 +2155,11 @@ window.MineGame = {
     this.paused = false;
     this.pointer.active = false;
     const st = this.state;
+    const finalGold = won ? st.runGold : Math.floor(st.runGold * 0.5);
     if (this.onRunEnd) {
       this.onRunEnd({
         won,
-        goldEarned: st.runGold,
+        goldEarned: finalGold,
         artifactsFound: [...st.runArtifacts],
         maxDepth: st.maxDepthReached
       });
@@ -2333,6 +2545,29 @@ window.MineGame = {
           ctx.arc(-e.r * 0.3, e.r * 0.25, 3.2, 0, Math.PI * 2);
           ctx.arc(-e.r * 0.6, 0, 3.5, 0, Math.PI * 2);
           ctx.fill();
+        } else if (e.type === 'digger') {
+          // Бур-різці Копача спереду
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.moveTo(e.r * 0.7, -e.r * 0.6);
+          ctx.lineTo(e.r * 1.55, 0);
+          ctx.lineTo(e.r * 0.7, e.r * 0.6);
+          ctx.closePath();
+          ctx.fill();
+        } else if (e.type === 'kamikaze') {
+          // Пульсуюче вибухове черевце Камікадзе
+          const kp = 0.55 + Math.sin(st.elapsed * 18) * 0.45;
+          ctx.fillStyle = `rgba(254, 240, 138, ${kp})`;
+          ctx.beginPath();
+          ctx.arc(-e.r * 0.2, 0, e.r * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (e.boss) {
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, e.r * 1.32, 0, Math.PI * 2);
+          ctx.stroke();
         }
 
         // Щелепи
@@ -2421,6 +2656,62 @@ window.MineGame = {
       }
     }
 
+    // Капсула Евакуації (зелена зона утримання + промінь + навігаційна стрілка з будь-якої точки карти!)
+    if (st.extraction) {
+      const ext = st.extraction;
+      const pulse = 0.65 + Math.sin(st.elapsed * 6) * 0.25;
+      ctx.save();
+      ctx.fillStyle = `rgba(16, 185, 129, ${0.18 * pulse})`;
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(ext.x, ext.y, ext.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Корпус капсули в центрі
+      ctx.fillStyle = '#064e3b';
+      ctx.strokeStyle = '#6ee7b7';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(ext.x, ext.y, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Кільце прогресу евакуації (4.0с)
+      if (ext.holdSec > 0) {
+        const pct = Math.min(1, ext.holdSec / ext.holdNeed);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(ext.x, ext.y, ext.radius + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Зелена стрілка-маяк на Капсулу Евакуації навколо бура
+      const distExt = Math.hypot(ext.x - p.x, ext.y - p.y);
+      if (distExt > ext.radius) {
+        const ang = Math.atan2(ext.y - p.y, ext.x - p.x);
+        const mx = p.x + Math.cos(ang) * 52;
+        const my = p.y + Math.sin(ang) * 52;
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#34d399';
+        ctx.strokeStyle = '#064e3b';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(12, 0);
+        ctx.lineTo(-6, -7);
+        ctx.lineTo(-6, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     // Стрілка-радар на близький сундук у норі (у радіусі 8.5 блоків)
     for (const ch of st.chests) {
       if (ch.opened) continue;
@@ -2461,6 +2752,28 @@ window.MineGame = {
     ctx.globalAlpha = 1;
 
     ctx.restore();
+
+    // Банер хвилі / боса / евакуації зверху екрана
+    if (st.eventBanner) {
+      const eb = st.eventBanner;
+      const alpha = Math.min(1, eb.life * 1.4, (eb.maxLife - eb.life) * 4 + 0.1);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.font = '900 17px system-ui, sans-serif';
+      const tw = ctx.measureText(eb.text).width + 32;
+      const bx = (w - tw) / 2;
+      const by = 74;
+      ctx.fillStyle = 'rgba(12, 10, 9, 0.86)';
+      ctx.strokeStyle = eb.color || '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.fillRect(bx, by, tw, 34);
+      ctx.strokeRect(bx, by, tw, 34);
+      ctx.fillStyle = eb.color || '#fbbf24';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(eb.text, w / 2, by + 17);
+      ctx.restore();
+    }
 
     // Візуал плаваючого джойстика під пальцем (для гри однією рукою)
     if (this.pointer.active) {
