@@ -7,16 +7,22 @@ const TILE = 48;
 const B_EMPTY = 0;
 const B_SAND = 1;   // Пісок (10 HP)
 const B_CLAY = 2;   // Глина (20 HP)
-const B_GRAVEL = 3; // Гравій (50 HP, +5 зол.)
-const B_ROCK = 4;   // Камінь (100 HP, +10 зол. — глибокий шар з 2-го рівня!)
+const B_GRAVEL = 3;   // Гравій (50 HP, +5 зол.)
+const B_ROCK = 4;     // Камінь (100 HP, +10 зол. — з 2-го рівня)
+const B_SLATE = 5;    // Сланець (180 HP, +18 зол. — з 3-го рівня)
+const B_BASALT = 6;   // Базальт (300 HP, +30 зол. — з 4-го рівня)
+const B_OBSIDIAN = 7; // Обсидіан (500 HP, +50 зол. — з 5+ рівня)
 const B_STONE = B_GRAVEL; // зворотна сумісність посилань у генераторі
-const B_WALL = 9;   // Незруйновні стіни шахти
+const B_WALL = 9;     // Незруйновні стіни шахти
 
 const BLOCK_DEFS = {
-  [B_SAND]:   { key: 'block.sand',   asset: 'blocks.sand',   hp: 10,  fill: '#d6a15c', shade: '#b5803d', hi: '#eab975', chip: '#d8b47c', xp: 1, gold: 1 },
-  [B_CLAY]:   { key: 'block.clay',   asset: 'blocks.clay',   hp: 20,  fill: '#9e583c', shade: '#7c3f28', hi: '#b86e50', chip: '#a86b4c', xp: 2, gold: 2 },
-  [B_GRAVEL]: { key: 'block.gravel', asset: 'blocks.gravel', hp: 50,  fill: '#7c766e', shade: '#59544e', hi: '#9c968d', chip: '#918b82', xp: 4, gold: 5 },
-  [B_ROCK]:   { key: 'block.stone',  asset: 'blocks.stone',  hp: 100, fill: '#475569', shade: '#334155', hi: '#64748b', chip: '#94a3b8', xp: 6, gold: 10 }
+  [B_SAND]:     { key: 'block.sand',     asset: 'blocks.sand',     hp: 10,  fill: '#d6a15c', shade: '#b5803d', hi: '#eab975', chip: '#d8b47c', xp: 1,  gold: 1 },
+  [B_CLAY]:     { key: 'block.clay',     asset: 'blocks.clay',     hp: 20,  fill: '#9e583c', shade: '#7c3f28', hi: '#b86e50', chip: '#a86b4c', xp: 2,  gold: 2 },
+  [B_GRAVEL]:   { key: 'block.gravel',   asset: 'blocks.gravel',   hp: 50,  fill: '#7c766e', shade: '#59544e', hi: '#9c968d', chip: '#918b82', xp: 4,  gold: 5 },
+  [B_ROCK]:     { key: 'block.stone',    asset: 'blocks.stone',    hp: 100, fill: '#475569', shade: '#334155', hi: '#64748b', chip: '#94a3b8', xp: 6,  gold: 10 },
+  [B_SLATE]:    { key: 'block.slate',    asset: 'blocks.stone',    hp: 180, fill: '#334155', shade: '#1e293b', hi: '#60a5fa', chip: '#93c5fd', xp: 9,  gold: 18 },
+  [B_BASALT]:   { key: 'block.basalt',   asset: 'blocks.stone',    hp: 300, fill: '#292524', shade: '#1c1917', hi: '#f97316', chip: '#fb923c', xp: 13, gold: 30 },
+  [B_OBSIDIAN]: { key: 'block.obsidian', asset: 'blocks.stone',    hp: 500, fill: '#1e1b4b', shade: '#0f0a2a', hi: '#a855f7', chip: '#c084fc', xp: 18, gold: 50 }
 };
 
 // 8 типів підземних жуків + адаптивні контр-типи + Копач і Камікадзе
@@ -261,10 +267,14 @@ window.MineGame = {
           else if (ratio > 0.58 && rnd > 0.90) bType = B_STONE;
           else bType = B_CLAY;
         } else if (ratio < 0.74) {
-          // Перехід до гравію (або каменю на 2+ рівні)
           bType = rnd < (ratio - 0.67) / 0.07 ? B_GRAVEL : B_CLAY;
-        } else if (params.level >= 2 && ratio >= 0.78) {
-          // З 2-го рівня (200м+): суцільний шар КАМЕНЮ (100 ХП, +10 золота)!
+        } else if (params.level >= 5 && ratio >= 0.86) {
+          bType = rnd < 0.15 ? B_BASALT : B_OBSIDIAN;
+        } else if (params.level >= 4 && ratio >= 0.82) {
+          bType = rnd < 0.15 ? B_SLATE : B_BASALT;
+        } else if (params.level >= 3 && ratio >= 0.78) {
+          bType = rnd < 0.15 ? B_ROCK : B_SLATE;
+        } else if (params.level >= 2 && ratio >= 0.74) {
           bType = rnd < 0.14 ? B_GRAVEL : B_ROCK;
         } else {
           // 1-й рівень: гравій (50 ХП) + рідкісні кам'яні валуни на самому дні
@@ -272,10 +282,11 @@ window.MineGame = {
         }
 
         const def = BLOCK_DEFS[bType];
+        const scaledHp = Math.round(def.hp * (params.depthScale || 1));
         row.push({
           type: bType,
-          hp: def.hp,
-          maxHp: def.hp,
+          hp: scaledHp,
+          maxHp: scaledHp,
           gold: 0,
           artifact: null,
           seed: Math.random()
@@ -368,7 +379,7 @@ window.MineGame = {
     // Гравець бачить сонар крізь породу і сам вирішує: прорубатися заради сундука+перку чи обійти!
     const burrows = [];
     const chests = [];
-    const burrowCount = 7;
+    const burrowCount = 7 + (params.mutator ? (params.mutator.extraBurrows || 0) : 0);
     for (let b = 0; b < burrowCount; b++) {
       const bRatio = 0.10 + (b / burrowCount) * 0.78 + Math.random() * 0.05;
       const br = Math.max(surfaceOffset + 5, Math.min(totalRows - 5, surfaceOffset + Math.floor(bRatio * playRows)));
@@ -471,6 +482,10 @@ window.MineGame = {
       playRows,
       surfaceOffset,
       artifactCoords,
+      mineLevel: params.level || 1,
+      depthScale: params.depthScale || 1,
+      enemyScale: params.enemyScale || 1,
+      mutator: params.mutator || null,
       timeRemaining: params.surviveSec,
       totalDuration: params.surviveSec,
       elapsed: 0,
@@ -611,6 +626,9 @@ window.MineGame = {
     this.active = true;
     this.paused = false;
     this.computeTunnelBFS();
+    if (params.mutator) {
+      this.showEventBanner(`${params.mutator.icon} ${window.I18N.t('mutator.banner', { lvl: params.level, name: window.I18N.t('mutator.' + params.mutator.id) })}`, '#facc15');
+    }
     this.lastTime = performance.now();
     if (!this.rafId) {
       this.rafId = requestAnimationFrame(ts => this.loop(ts));
@@ -755,9 +773,12 @@ window.MineGame = {
   },
 
   getGoldMult() {
-    const p = this.state && this.state.player;
+    const st = this.state;
+    const p = st && st.player;
     if (!p) return 1;
-    return p.perks.greed_engine > 0 ? 1 + 0.6 * Math.min(2.5, this.getPerkPower('greed_engine')) : 1;
+    const greed = p.perks.greed_engine > 0 ? 1 + 0.6 * Math.min(2.5, this.getPerkPower('greed_engine')) : 1;
+    const mutGold = st.mutator ? (st.mutator.goldMult || 1) : 1;
+    return greed * (st.depthScale || 1) * mutGold;
   },
 
   getDamageMult() {
@@ -802,9 +823,11 @@ window.MineGame = {
   },
 
   gainRunXp(amount) {
-    const p = this.state.player;
+    const st = this.state;
+    const p = st.player;
     const driveXpMult = 1 + (Math.min(100, p.momentum || 0) / 100) * 0.45;
-    const bonusMult = (p.perks.magnet > 0 ? 1 + this.getPerkPower('magnet') * 0.25 : 1) * driveXpMult;
+    const mutXp = st.mutator ? (st.mutator.xpMult || 1) : 1;
+    const bonusMult = (p.perks.magnet > 0 ? 1 + this.getPerkPower('magnet') * 0.25 : 1) * driveXpMult * mutXp;
     p.xp += amount * bonusMult;
     if (p.xp >= p.xpNeed && !this.paused) {
       p.xp -= p.xpNeed;
@@ -1259,6 +1282,10 @@ window.MineGame = {
       kamikaze: (st.elapsed > 18 ? 11 + Math.round(progress * 14) : 0)
     };
 
+    if (st.mutator && st.mutator.boostType && weights[st.mutator.boostType] !== undefined) {
+      weights[st.mutator.boostType] += 28;
+    }
+
     let sum = 0;
     for (const k in weights) sum += weights[k];
     let r = Math.random() * sum;
@@ -1307,9 +1334,10 @@ window.MineGame = {
     const bossMult = opts.boss ? 3.4 : 1.0;
     const greedSpdMult = p.perks.greed_engine > 0 ? 1.20 : 1.0;
 
-    const baseHp = def.hp * (1 + progress * 1.15) * lvlScale * perkScale * miniMult * bossMult;
+    const lvlMult = (st.enemyScale || 1) * (st.mutator ? (st.mutator.enemyHpMult || 1) : 1);
+    const baseHp = def.hp * (1 + progress * 1.15) * lvlScale * perkScale * miniMult * bossMult * lvlMult;
     const baseSpd = (def.speed + progress * 24 + (aggressiveSurge ? 28 : 0)) * (opts.mini ? 1.15 : (opts.boss ? 0.92 : 1.0)) * greedSpdMult;
-    const baseDmg = def.dmg * (1 + progress * 0.45 + this.getTotalPerkPower() * 0.04) * (opts.mini ? 0.65 : (opts.boss ? 1.35 : 1.0));
+    const baseDmg = def.dmg * (1 + progress * 0.45 + this.getTotalPerkPower() * 0.04) * (opts.mini ? 0.65 : (opts.boss ? 1.35 : 1.0)) * (1 + ((st.mineLevel || 1) - 1) * 0.12);
 
     st.enemies.push({
       type: typeId,

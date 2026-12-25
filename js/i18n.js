@@ -127,6 +127,17 @@ window.LOCALES = {
     'block.clay': 'Глина',
     'block.gravel': 'Гравій',
     'block.stone': 'Камінь',
+    'block.slate': 'Сланець',
+    'block.basalt': 'Базальт',
+    'block.obsidian': 'Обсидіан',
+
+    // Модифікатори глибин (безкінечна прогресія з 2-го рівня)
+    'mutator.banner': 'РІВЕНЬ {lvl} · {name}',
+    'mutator.magma_vein': 'Магматична жила (+25% зол.)',
+    'mutator.permafrost': 'Вічна мерзлота (+25% досвіду)',
+    'mutator.unstable': 'Нестабільна порода (+2 нори)',
+    'mutator.digger_nest': 'Гніздо копачів (+35% зол.)',
+    'mutator.elite_swarm': 'Елітний рій (+40% зол.)',
 
     // Шахта (HUD та ігролад)
     'hud.hull': 'Корпус',
@@ -373,6 +384,17 @@ window.LOCALES = {
     'block.clay': 'Clay',
     'block.gravel': 'Gravel',
     'block.stone': 'Stone',
+    'block.slate': 'Iron Slate',
+    'block.basalt': 'Basalt',
+    'block.obsidian': 'Obsidian',
+
+    // Endless depth mutators (Level 2+)
+    'mutator.banner': 'LEVEL {lvl} · {name}',
+    'mutator.magma_vein': 'Magma Vein (+25% gold)',
+    'mutator.permafrost': 'Permafrost (+25% XP)',
+    'mutator.unstable': 'Unstable Crust (+2 burrows)',
+    'mutator.digger_nest': 'Digger Nest (+35% gold)',
+    'mutator.elite_swarm': 'Elite Swarm (+40% gold)',
 
     // Mine HUD
     'hud.hull': 'Hull',

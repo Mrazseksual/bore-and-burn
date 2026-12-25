@@ -14,7 +14,7 @@ window.ARTIFACTS_CATALOG = [
 window.WORKSHOP_UPGRADES = [
   {
     id: 'drillDmg',
-    max: 25,
+    max: 999,
     icon: '⛏️',
     baseCost: 35,
     costMult: 1.24,
@@ -27,7 +27,7 @@ window.WORKSHOP_UPGRADES = [
   },
   {
     id: 'speed',
-    max: 25,
+    max: 35,
     icon: '⚙️',
     baseCost: 30,
     costMult: 1.22,
@@ -53,7 +53,7 @@ window.WORKSHOP_UPGRADES = [
   },
   {
     id: 'turretDmg',
-    max: 25,
+    max: 999,
     icon: '🔫',
     baseCost: 35,
     costMult: 1.23,
@@ -166,16 +166,33 @@ window.getSkinTierInfo = function getSkinTierInfo(saveOrMinLvl) {
 };
 
 window.getUpgradeCost = function getUpgradeCost(upgDef, currentLvl) {
-  return Math.round(upgDef.baseCost * Math.pow(upgDef.costMult, currentLvl));
+  if (currentLvl <= 25) {
+    return Math.round(upgDef.baseCost * Math.pow(upgDef.costMult, currentLvl));
+  }
+  // Плавне масштабування ціни після 25 рівня для безкінечної гри
+  const base25 = upgDef.baseCost * Math.pow(upgDef.costMult, 25);
+  return Math.round(base25 * Math.pow(1.12, currentLvl - 25));
 };
+
+window.MINE_MUTATORS = [
+  { id: 'magma_vein',  icon: '🌋', goldMult: 1.25, xpMult: 1.0,  enemyHpMult: 1.0,  extraBurrows: 0, boostType: 'pyro' },
+  { id: 'permafrost',  icon: '❄️', goldMult: 1.0,  xpMult: 1.25, enemyHpMult: 1.0,  extraBurrows: 0, boostType: 'frost' },
+  { id: 'unstable',    icon: '💣', goldMult: 1.15, xpMult: 1.0,  enemyHpMult: 1.0,  extraBurrows: 2, boostType: 'kamikaze' },
+  { id: 'digger_nest', icon: '⛏️', goldMult: 1.35, xpMult: 1.0,  enemyHpMult: 1.05, extraBurrows: 1, boostType: 'digger' },
+  { id: 'elite_swarm', icon: '👑', goldMult: 1.40, xpMult: 1.15, enemyHpMult: 1.25, extraBurrows: 1, boostType: 'brood' }
+];
 
 window.getMineParams = function getMineParams(save) {
   const level = Math.max(1, (save && save.mineLevel) || 1);
   const cols = 25;
-  // Формула прогресії рівнів: строго +50м глибини і +30с часу за кожен рівень (стеля 8:00)
-  const rows = 150 + (level - 1) * 50;
+  // Безкінечна формула рівнів: +50м глибини (ігрова сітка до 450 рядів без лагів), +30с часу (стеля 8:00)
+  const displayDepth = 150 + (level - 1) * 50;
+  const rows = Math.min(450, displayDepth);
   const surviveSec = Math.min(480, 300 + (level - 1) * 30);
-  return { level, cols, rows, surviveSec };
+  const depthScale = 1 + Math.max(0, level - 5) * 0.25; // плавний безкінечний скейл порід та золота після 5-го рівня
+  const enemyScale = 1 + (level - 1) * 0.20;
+  const mutator = level >= 2 ? window.MINE_MUTATORS[(level - 2) % window.MINE_MUTATORS.length] : null;
+  return { level, cols, rows, displayDepth, surviveSec, depthScale, enemyScale, mutator };
 };
 
 window.formatTimeMMSS = function formatTimeMMSS(sec) {

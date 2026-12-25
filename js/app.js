@@ -778,7 +778,7 @@ window.AppUI = {
             id: 'mine',
             icon: '🕳️',
             title: t('building.mine.name'),
-            desc: t('building.mine.desc', { depth: mineParams.rows, time: window.formatTimeMMSS(mineParams.surviveSec) }),
+            desc: `Рів. ${mineParams.level} · ` + t('building.mine.desc', { depth: mineParams.displayDepth || mineParams.rows, time: window.formatTimeMMSS(mineParams.surviveSec) }) + (mineParams.mutator ? ` · ${mineParams.mutator.icon} ${t('mutator.' + mineParams.mutator.id)}` : ''),
             unlocked: true,
             badge: `▶ ${t('building.mine.action')}`,
             highlight: true,
