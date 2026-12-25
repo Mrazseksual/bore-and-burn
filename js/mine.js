@@ -2950,6 +2950,77 @@ window.MineGame = {
     }
   },
 
+  ensureBackdropPatterns(ctx) {
+    if (this.tunnelFloorPat && this.wallPlatePat) return;
+    // 1) Безшовна текстура підземної породи-підлоги (замість плоского чорного фону після руйнування блоків)
+    const fc = document.createElement('canvas');
+    fc.width = 192; fc.height = 192;
+    const fctx = fc.getContext('2d');
+    fctx.fillStyle = '#1b1511';
+    fctx.fillRect(0, 0, 192, 192);
+    // Органічні плями темного сланцю/ґрунту
+    for (let i = 0; i < 42; i++) {
+      const h = ((i * 2654435761) >>> 0);
+      const px = h % 192;
+      const py = (h >>> 8) % 192;
+      const rw = 16 + (h % 26);
+      const rh = 10 + ((h >>> 4) % 18);
+      fctx.fillStyle = i % 2 === 0 ? 'rgba(42, 33, 26, 0.45)' : 'rgba(14, 10, 8, 0.5)';
+      fctx.beginPath();
+      fctx.ellipse(px, py, rw, rh, (h % 6) * 0.5, 0, Math.PI * 2);
+      fctx.fill();
+    }
+    // Дрібні камінці та тріщини дна шахти
+    fctx.strokeStyle = 'rgba(10, 7, 5, 0.55)';
+    fctx.lineWidth = 1.2;
+    for (let i = 0; i < 14; i++) {
+      const h = (((i + 7) * 1597334677) >>> 0);
+      const x0 = h % 180;
+      const y0 = (h >>> 8) % 180;
+      fctx.beginPath();
+      fctx.moveTo(x0, y0);
+      fctx.lineTo(x0 + 14, y0 + ((h % 13) - 6));
+      fctx.lineTo(x0 + 24, y0 + (((h >>> 3) % 15) - 7));
+      fctx.stroke();
+    }
+    for (let i = 0; i < 75; i++) {
+      const h = (((i + 31) * 2246822519) >>> 0);
+      const px = h % 192;
+      const py = (h >>> 9) % 192;
+      fctx.fillStyle = i % 3 === 0 ? 'rgba(120, 96, 76, 0.22)' : 'rgba(68, 54, 43, 0.35)';
+      fctx.fillRect(px, py, 2 + (h % 3), 2);
+    }
+    this.tunnelFloorPat = ctx.createPattern(fc, 'repeat');
+
+    // 2) Індустріальна клепана сталева обшивка бокових стін шахти
+    const wc = document.createElement('canvas');
+    wc.width = 96; wc.height = 96;
+    const wctx = wc.getContext('2d');
+    wctx.fillStyle = '#1b2027';
+    wctx.fillRect(0, 0, 96, 96);
+    wctx.fillStyle = '#232a33';
+    wctx.fillRect(2, 2, 44, 44);
+    wctx.fillRect(50, 50, 44, 44);
+    wctx.fillStyle = '#1f252e';
+    wctx.fillRect(50, 2, 44, 44);
+    wctx.fillRect(2, 50, 44, 44);
+    // Заклепки по кутах сталевих плит
+    wctx.fillStyle = '#3f4956';
+    for (const bx of [6, 40, 54, 88]) {
+      for (const by of [6, 40, 54, 88]) {
+        wctx.fillRect(bx, by, 2.5, 2.5);
+      }
+    }
+    wctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+    wctx.lineWidth = 1.5;
+    wctx.strokeRect(0.75, 0.75, 94.5, 94.5);
+    wctx.beginPath();
+    wctx.moveTo(48, 0); wctx.lineTo(48, 96);
+    wctx.moveTo(0, 48); wctx.lineTo(96, 48);
+    wctx.stroke();
+    this.wallPlatePat = ctx.createPattern(wc, 'repeat');
+  },
+
   draw() {
     if (!this.ctx || !this.state) return;
     const ctx = this.ctx;
@@ -2957,9 +3028,9 @@ window.MineGame = {
     const p = st.player;
     const w = this.viewW || this.canvas.width;
     const h = this.viewH || this.canvas.height;
+    this.ensureBackdropPatterns(ctx);
 
-    // Фон проритої шахти
-    ctx.fillStyle = '#181310';
+    ctx.fillStyle = '#14100d';
     ctx.fillRect(0, 0, w, h);
 
     const sx = (Math.random() - 0.5) * st.shake * 2;
@@ -2973,6 +3044,76 @@ window.MineGame = {
     const startC = Math.max(0, Math.floor((st.camX - w / 2) / TILE) - 1);
     const endC = Math.min(st.totalCols - 1, Math.ceil((st.camX + w / 2) / TILE) + 1);
 
+    // 1) Текстурована підземна підлога (відкривається під кожним зруйнованим блоком!)
+    ctx.fillStyle = this.tunnelFloorPat || '#1b1511';
+    ctx.fillRect(startC * TILE, startR * TILE, (endC - startC + 1) * TILE, (endR - startR + 1) * TILE);
+
+    // 2) Стартовий індустріальний шлюз спуску (ряди 0..surfaceOffset-1)
+    if (startR < st.surfaceOffset) {
+      const midC = Math.ceil((st.totalCols - 2) / 2);
+      const bayX = (midC - 3) * TILE;
+      const bayW = 7 * TILE;
+      const bayH = st.surfaceOffset * TILE;
+
+      // Сталева палуба шлюзу
+      ctx.fillStyle = '#242930';
+      ctx.fillRect(bayX, 0, bayW, bayH);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+      ctx.lineWidth = 1;
+      for (let gx = bayX; gx <= bayX + bayW; gx += TILE) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, bayH); ctx.stroke();
+      }
+      for (let gy = 0; gy <= bayH; gy += TILE) {
+        ctx.beginPath(); ctx.moveTo(bayX, gy); ctx.lineTo(bayX + bayW, gy); ctx.stroke();
+      }
+
+      // Рейки спуску по центру камери
+      const centerBayX = bayX + bayW / 2;
+      ctx.fillStyle = '#14171c';
+      for (let ty = 14; ty < bayH - 12; ty += 16) {
+        ctx.fillRect(centerBayX - 24, ty, 48, 5);
+      }
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(centerBayX - 18, 0, 4, bayH - 6);
+      ctx.fillRect(centerBayX + 14, 0, 4, bayH - 6);
+
+      // Верхня бронебрама / балка ліфта
+      ctx.fillStyle = '#181c22';
+      ctx.fillRect(bayX, 0, bayW, 18);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(bayX, 16, bayW, 3);
+      // Сигнальні вогні зверху
+      for (const lx of [bayX + 26, centerBayX, bayX + bayW - 26]) {
+        const pulse = 0.65 + Math.sin(st.elapsed * 4 + lx) * 0.35;
+        ctx.fillStyle = lx === centerBayX ? `rgba(56, 189, 248, ${pulse})` : `rgba(251, 191, 36, ${pulse})`;
+        ctx.beginPath();
+        ctx.arc(lx, 9, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Жовто-чорна аварійна смуга на порозі входу в землю
+      const stripY = bayH - 8;
+      ctx.fillStyle = '#1c1917';
+      ctx.fillRect(bayX, stripY, bayW, 8);
+      ctx.fillStyle = '#eab308';
+      for (let sx0 = bayX + 4; sx0 < bayX + bayW - 8; sx0 += 20) {
+        ctx.beginPath();
+        ctx.moveTo(sx0, stripY + 8);
+        ctx.lineTo(sx0 + 10, stripY + 8);
+        ctx.lineTo(sx0 + 14, stripY);
+        ctx.lineTo(sx0 + 4, stripY);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Тепле прожекторне світло в шлюзі
+      const bayGlow = ctx.createRadialGradient(centerBayX, bayH * 0.48, 12, centerBayX, bayH * 0.48, bayW * 0.52);
+      bayGlow.addColorStop(0, 'rgba(251, 191, 36, 0.14)');
+      bayGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = bayGlow;
+      ctx.fillRect(bayX, 0, bayW, bayH);
+    }
+
     // Сітка блоків
     for (let r = startR; r <= endR; r++) {
       for (let c = startC; c <= endC; c++) {
@@ -2985,8 +3126,40 @@ window.MineGame = {
         }
 
         if (cell.type === B_WALL) {
-          ctx.fillStyle = '#0f172a';
-          ctx.fillRect(x, y, TILE, TILE);
+          ctx.fillStyle = this.wallPlatePat || '#1b2027';
+          ctx.fillRect(x, y, TILE + 0.5, TILE + 0.5);
+          // Внутрішня сталева рама та ліхтарі на межі стіни з шахтою
+          const rightPlay = c < st.totalCols - 1 && st.grid[r][c + 1].type !== B_WALL;
+          const leftPlay = c > 0 && st.grid[r][c - 1].type !== B_WALL;
+          const botPlay = r < st.totalRows - 1 && st.grid[r + 1][c].type !== B_WALL;
+          if (rightPlay) {
+            ctx.fillStyle = '#0f1318';
+            ctx.fillRect(x + TILE - 6, y, 6, TILE);
+            ctx.fillStyle = r % 2 === 0 ? '#ca8a04' : '#334155';
+            ctx.fillRect(x + TILE - 4, y + 4, 2.5, TILE - 8);
+            if (r % 5 === 2) {
+              ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+              ctx.beginPath(); ctx.arc(x + TILE, y + TILE / 2, 22, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = '#fde047';
+              ctx.fillRect(x + TILE - 3, y + TILE / 2 - 4, 3, 8);
+            }
+          }
+          if (leftPlay) {
+            ctx.fillStyle = '#0f1318';
+            ctx.fillRect(x, y, 6, TILE);
+            ctx.fillStyle = r % 2 === 0 ? '#ca8a04' : '#334155';
+            ctx.fillRect(x + 1.5, y + 4, 2.5, TILE - 8);
+            if (r % 5 === 2) {
+              ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+              ctx.beginPath(); ctx.arc(x, y + TILE / 2, 22, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = '#fde047';
+              ctx.fillRect(x, y + TILE / 2 - 4, 3, 8);
+            }
+          }
+          if (botPlay) {
+            ctx.fillStyle = '#0f1318';
+            ctx.fillRect(x, y + TILE - 5, TILE, 5);
+          }
           continue;
         }
 
