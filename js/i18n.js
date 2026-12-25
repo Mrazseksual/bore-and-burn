@@ -393,7 +393,10 @@ window.LOCALES = {
     'build.desc.radar': 'Показує розвідку наступного спуску та 360°-маяки жил, сундуків, нір і артефактів.',
     'build.desc.lab': 'Відкриває рероли перків, бани зайвих карток, удачу та Бестіарій жуків.',
     'build.desc.hangar': 'Відкриває нові класи бурових машин (Двохбурова та Вогнеметник) за слитки.',
-    'build.desc.automine': 'Автономна вишка пасивного видобутку золота в реальному часі (до 8 год сховища).'
+    'build.desc.automine': 'Автономна вишка пасивного видобутку золота в реальному часі (до 8 год сховища).',
+    'workshop.cap_locked': 'Ліміт LV.{cap} · Покращ Майстерню',
+    'workshop.upg_cap_btn': 'Апгрейд Майстерні LV.{lvl} → до LV.{cap} ({cost} зл.)',
+    'workshop.upg_unlim_btn': 'Апгрейд Майстерні LV.{lvl} → без ліміту ({cost} зл.)'
   },
 
   en: {
@@ -786,7 +789,10 @@ window.LOCALES = {
     'build.desc.radar': 'Shows next descent intel and 360° pointers to veins, chests, burrows, and artifacts.',
     'build.desc.lab': 'Unlocks perk rerolls, perk bans, rarity luck, and the Bug Bestiary.',
     'build.desc.hangar': 'Unlocks new drill rig classes (Twin-Drill & Pyro Flamethrower) for ingots.',
-    'build.desc.automine': 'Autonomous rig that passively extracts gold in real time (up to 8h storage).'
+    'build.desc.automine': 'Autonomous rig that passively extracts gold in real time (up to 8h storage).',
+    'workshop.cap_locked': 'Cap LV.{cap} · Upgrade Workshop',
+    'workshop.upg_cap_btn': 'Upgrade Workshop LV.{lvl} → LV.{cap} ({cost} ing.)',
+    'workshop.upg_unlim_btn': 'Upgrade Workshop LV.{lvl} → Unlimited ({cost} ing.)'
   }
 };
 

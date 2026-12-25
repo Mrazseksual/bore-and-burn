@@ -2018,11 +2018,18 @@ window.AppUI = {
       const cCommon = window.ASSET_PATHS.ui.cardCommon;
       const cRare = window.ASSET_PATHS.ui.cardRare;
 
+      const wsLvl = window.getBuildingLevel(save, 'workshop') || 1;
+      const wsCap = window.getWorkshopStatCap(save);
+      const wsNext = window.getBuildingNextCost(save, 'workshop');
+      const nextCapVal = wsNext ? [5, 10, 15, 20, 999][wsNext.nextLvl - 1] : 999;
+      const canWsUpg = wsNext && (save.ingots || 0) >= wsNext.cost;
+
       const upgHTML = window.WORKSHOP_UPGRADES.map(u => {
         const cur = save.upgrades[u.id] || 0;
         const isMax = cur >= u.max;
+        const isCapped = !isMax && cur >= wsCap;
         const cost = window.getUpgradeCost(u, cur);
-        const canAfford = save.gold >= cost && !isMax;
+        const canAfford = save.gold >= cost && !isMax && !isCapped;
 
         return `
           <div class="ui-card-common space-y-1.5" style="background-image:url('${cCommon}');">
@@ -2030,7 +2037,7 @@ window.AppUI = {
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="text-xs font-black uppercase tracking-wide text-amber-100 leading-tight">${t(`upg.${u.id}.name`)}</span>
-                  <span class="text-[10px] font-mono text-amber-300/90">LV.${cur}</span>
+                  <span class="text-[10px] font-mono ${isCapped ? 'text-orange-300 font-bold' : 'text-amber-300/90'}">LV.${cur}${wsCap < 999 ? `/${wsCap}` : ''}</span>
                 </div>
                 <div class="text-[11px] text-stone-300/85 leading-snug mt-0.5 break-words">${t(`upg.${u.id}.desc`)}</div>
               </div>
@@ -2038,34 +2045,32 @@ window.AppUI = {
             </div>
             <button
               type="button"
-              ${isMax || !canAfford ? 'disabled' : ''}
+              ${isMax || isCapped || !canAfford ? 'disabled' : ''}
               onclick="AppUI.buyWorkshopUpgrade('${u.id}')"
-              class="w-full py-1.5 px-2.5 rounded text-[11px] font-black uppercase tracking-wider transition ${
+              class="w-full py-1.5 px-2.5 rounded text-[11px] font-black uppercase tracking-wider transition inline-flex items-center justify-center gap-1 ${
                 isMax
                   ? 'bg-stone-900/90 text-emerald-400 border border-emerald-500/40 cursor-default'
-                  : canAfford
-                    ? 'bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/70 text-stone-950 hover:brightness-110 cursor-pointer'
-                    : 'bg-stone-900/80 text-stone-500 border border-stone-700/60 cursor-not-allowed'
+                  : isCapped
+                    ? 'bg-orange-950/60 text-orange-300 border border-orange-500/50 cursor-not-allowed'
+                    : canAfford
+                      ? 'bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/70 text-stone-950 hover:brightness-110 cursor-pointer'
+                      : 'bg-stone-900/80 text-stone-500 border border-stone-700/60 cursor-not-allowed'
               }">
-              ${isMax ? t('workshop.maxed') : t('workshop.buy', { cost })}
+              ${isMax ? t('workshop.maxed') : (isCapped ? `${window.UI_ICONS.lock}${t('workshop.cap_locked', { cap: wsCap })}` : t('workshop.buy', { cost }))}
             </button>
           </div>
         `;
       }).join('');
-
-      const wsLvl = window.getBuildingLevel(save, 'workshop') || 1;
-      const wsCap = window.getWorkshopStatCap(save);
-      const wsNext = window.getBuildingNextCost(save, 'workshop');
-      const canWsUpg = wsNext && (save.ingots || 0) >= wsNext.cost;
 
       return `
         <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
           <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[94vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
             <div class="flex items-center justify-between gap-2">
               <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 drop-shadow truncate">${t('workshop.title')} · LV.${wsLvl}</h2>
-              <span class="px-2 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-xs font-mono font-black text-amber-300 shrink-0">
-                ${save.gold} G
-              </span>
+              <div class="flex items-center gap-1 shrink-0">
+                <span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-[11px] font-mono font-black text-amber-300">${window.UI_ICONS.coin}${save.gold}</span>
+                <span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-stone-950/90 border border-orange-500/50 text-[11px] font-mono font-black text-orange-300">${window.UI_ICONS.ingot}${save.ingots || 0}</span>
+              </div>
             </div>
 
             <!-- Прев'ю поточного корпусу та прогрес по 5 рівнів кожного пункту -->
@@ -2104,8 +2109,10 @@ window.AppUI = {
               <button
                 type="button"
                 onclick="AppUI.confirmBuildOrUpgrade('workshop')"
-                class="w-full py-1.5 px-3 rounded-lg border text-[11px] font-black uppercase tracking-wider ${canWsUpg ? 'bg-orange-500/25 border-orange-400 text-orange-200 hover:brightness-110 cursor-pointer' : 'bg-stone-950/70 border-stone-700 text-stone-500 cursor-not-allowed'}">
-                ${t('build.upg_btn', { lvl: wsNext.nextLvl, cost: wsNext.cost })}
+                class="w-full py-2 px-3 rounded-lg border text-[11px] font-black uppercase tracking-wider ${canWsUpg ? 'bg-gradient-to-b from-orange-400 to-amber-600 border-amber-200/70 text-stone-950 hover:brightness-110 cursor-pointer' : 'bg-stone-950/75 border-orange-500/40 text-orange-200/70 cursor-not-allowed'}">
+                ${nextCapVal >= 999
+                  ? t('workshop.upg_unlim_btn', { lvl: wsNext.nextLvl, cost: wsNext.cost })
+                  : t('workshop.upg_cap_btn', { lvl: wsNext.nextLvl, cap: nextCapVal, cost: wsNext.cost })}
               </button>
             ` : ''}
 

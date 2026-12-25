@@ -157,9 +157,9 @@ window.BUILDING_ECONOMY = {
     build: { currency: 'gold', cost: 200 },
     upgrades: [
       { lvl: 2, currency: 'ingots', cost: 2 },
-      { lvl: 3, currency: 'ingots', cost: 4 },
-      { lvl: 4, currency: 'ingots', cost: 7 },
-      { lvl: 5, currency: 'ingots', cost: 10 }
+      { lvl: 3, currency: 'ingots', cost: 3 },
+      { lvl: 4, currency: 'ingots', cost: 5 },
+      { lvl: 5, currency: 'ingots', cost: 7 }
     ]
   },
   smelter: {
