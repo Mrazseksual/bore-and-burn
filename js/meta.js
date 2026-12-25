@@ -60,7 +60,7 @@ window.WORKSHOP_UPGRADES = [
     baseCost: 55,
     costMult: 1.31,
     getValue(lvl) {
-      return Math.round(16 + lvl * 4 + lvl * lvl * 0.08);
+      return Math.round(20 + lvl * 4 + lvl * lvl * 0.08);
     },
     formatStat(lvl) {
       return window.I18N.t('upg.turretDmg.stat', { val: this.getValue(lvl) });

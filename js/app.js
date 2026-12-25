@@ -1372,7 +1372,7 @@ window.AppUI = {
       },
       {
         id: 'workshop',
-        x: 48.5, y: 48.5, w: 11.8,
+        x: 41.8, y: 46.5, w: 11.8,
         sprite: bLvl('workshop') > 0 ? bPaths.workshop : bPaths.ruins,
         title: t('building.workshop.name'),
         unlocked: bLvl('workshop') > 0
@@ -1387,7 +1387,7 @@ window.AppUI = {
       },
       {
         id: 'mine',
-        x: 30.8, y: 53.5, w: 11.8,
+        x: 31.0, y: 53.5, w: 11.8,
         sprite: bPaths.mine,
         title: t('building.mine.name'),
         unlocked: true,
@@ -1403,7 +1403,7 @@ window.AppUI = {
       },
       {
         id: 'merchant',
-        x: 41.5, y: 68.0, w: 11.6,
+        x: 37.5, y: 66.8, w: 11.6,
         sprite: bLvl('merchant') > 0 ? bPaths.merchant : bPaths.ruins,
         title: t('building.merchant.name'),
         unlocked: bLvl('merchant') > 0,
@@ -1419,16 +1419,21 @@ window.AppUI = {
       const dimClass = !b.unlocked && !canAffordBuild ? 'opacity-85 hover:scale-105 active:scale-95' : 'hover:scale-105 active:scale-95';
       const glowClass = b.id === 'mine'
         ? 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.9)]'
-        : ((b.highlight || canAffordBuild) ? 'drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]' : 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.8)]');
+        : (canAffordBuild
+          ? 'drop-shadow-[0_0_16px_rgba(52,211,153,0.95)] town-build-glow'
+          : (b.highlight ? 'drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]' : 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.8)]'));
 
-      // Парящий маркер над дахом — живі події або доступна побудова!
+      // Парящий маркер над дахом — живі події або яскравий пульсуючий маркер «ПОБУДУВАТИ»!
       let bubbleText = '';
       let bubbleTone = 'bg-amber-400 text-stone-950 border-amber-100';
+      let bubbleAnim = 'town-bob';
       if (canAffordBuild) {
-        bubbleText = nextInfo.currency === 'gold'
+        const pricePart = nextInfo.currency === 'gold'
           ? `${window.UI_ICONS.coin}<span>${nextInfo.cost}</span>`
           : `${window.UI_ICONS.ingot}<span>${nextInfo.cost}</span>`;
-        bubbleTone = 'bg-gradient-to-b from-emerald-300 to-emerald-500 text-stone-950 border-emerald-100';
+        bubbleText = `<span class="tracking-wider">${t('town.build_badge')}</span><span class="opacity-60">·</span>${pricePart}`;
+        bubbleTone = 'bg-gradient-to-b from-emerald-300 via-emerald-400 to-emerald-500 text-stone-950 border-emerald-100 ring-2 ring-emerald-300/70';
+        bubbleAnim = 'town-build-pulse';
       } else if (b.id === 'merchant' && b.unlocked && save.artifacts.length > 0) {
         bubbleText = `${window.UI_ICONS.relic}<span>+${save.artifacts.length}</span>`;
         bubbleTone = 'bg-gradient-to-b from-cyan-300 to-sky-500 text-stone-950 border-cyan-100';
@@ -1442,7 +1447,7 @@ window.AppUI = {
 
       const bubbleHTML = bubbleText ? `
         <div
-          class="town-bob mb-[-8px] z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-black font-mono tracking-tight shadow-[0_4px_10px_rgba(0,0,0,0.75)] pointer-events-none whitespace-nowrap ${bubbleTone}">
+          class="${bubbleAnim} mb-[-8px] z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-black font-mono tracking-tight shadow-[0_4px_14px_rgba(16,185,129,0.55)] pointer-events-none whitespace-nowrap ${bubbleTone}">
           ${bubbleText}
         </div>
       ` : '';
@@ -1452,7 +1457,9 @@ window.AppUI = {
         const priceTag = nextInfo.currency === 'gold'
           ? `${nextInfo.cost}G`
           : `${window.UI_ICONS.ingot}${nextInfo.cost}`;
-        labelHTML = `${window.UI_ICONS.lock}${b.title} · ${priceTag}`;
+        labelHTML = canAffordBuild
+          ? `${b.title} · ${priceTag}`
+          : `${window.UI_ICONS.lock}${b.title} · ${priceTag}`;
       } else if (b.id === 'mine') {
         labelHTML = `${b.title} · LV.${mineParams.level}`;
       } else if (b.id === 'smelter' && b.unlocked) {
@@ -1488,7 +1495,7 @@ window.AppUI = {
         <div
           style="left:${b.x}%; top:${b.y + labelTopOffset}%; z-index:200; transform:translate(-50%,-50%);"
           class="absolute pointer-events-none whitespace-nowrap text-center">
-          <div ${b.subId ? `id="${b.subId}"` : ''} class="town-label-text inline-flex items-center justify-center gap-0.5 text-[11px] sm:text-xs font-black uppercase tracking-wider ${b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-300/85')}">
+          <div ${b.subId ? `id="${b.subId}"` : ''} class="town-label-text inline-flex items-center justify-center gap-0.5 text-[11px] sm:text-xs font-black uppercase tracking-wider ${canAffordBuild ? 'text-emerald-300' : (b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-300/85'))}">
             ${labelHTML}
           </div>
         </div>
@@ -1581,9 +1588,9 @@ window.AppUI = {
     };
 
     if (!window.AppState.townCam) {
-      // Відкриваємо камеру так, щоб одразу було видно Спуск у шахту + усі 3 стартові будівлі за золото (Торговець, Майстерня, Плавильня)!
-      const initX = -(worldW * 0.385 - vw / 2);
-      const initY = -(worldH * 0.50 - vh * 0.55);
+      // Відкриваємо камеру так, щоб одразу без свайпу було видно Спуск у шахту + Майстерню + Торговця!
+      const initX = -(worldW * 0.365 - vw / 2);
+      const initY = -(worldH * 0.53 - vh * 0.52);
       window.AppState.townCam = clamp(initX, initY);
     } else {
       window.AppState.townCam = clamp(window.AppState.townCam.x, window.AppState.townCam.y);
@@ -1806,7 +1813,12 @@ window.AppUI = {
         `;
       }).join('');
 
-      const suppliesHTML = (window.MERCHANT_CONSUMABLES || []).map(c => {
+      const suppliesHTML = `
+        <div class="flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/20 border border-amber-400/70 text-amber-200 text-[10px] font-black uppercase tracking-wider">
+          <svg class="w-3.5 h-3.5 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 10-12h-7l0-8z"/></svg>
+          <span>${t('merchant.one_run_badge')}</span>
+        </div>
+      ` + (window.MERCHANT_CONSUMABLES || []).map(c => {
         const isArmed = armed.includes(c.id);
         const finalCost = Math.round(c.cost * mods.supplyMult);
         const canBuy = !isArmed && save.gold >= finalCost;
@@ -1815,7 +1827,10 @@ window.AppUI = {
             <div class="flex items-center gap-2 min-w-0">
               <div class="w-8 h-8 rounded bg-stone-950/90 border ${isArmed ? 'border-emerald-400/70' : 'border-amber-500/40'} flex items-center justify-center shrink-0">${window.getIconSVG(c.id, 'w-5 h-5')}</div>
               <div class="min-w-0">
-                <div class="text-xs font-extrabold text-amber-100 truncate">${t(`cons.${c.id}.name`)}</div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-xs font-extrabold text-amber-100 truncate">${t(`cons.${c.id}.name`)}</span>
+                  <span class="px-1.5 py-0.2 rounded bg-orange-500/25 border border-orange-400/60 text-[8.5px] font-black uppercase tracking-wide text-orange-200 whitespace-nowrap">${t('merchant.one_run_badge')}</span>
+                </div>
                 <div class="text-[10px] text-stone-300 leading-snug">${t(`cons.${c.id}.desc`)}</div>
               </div>
             </div>

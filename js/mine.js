@@ -79,10 +79,17 @@ window.MineGame = {
 
   // Синтезатор звуку (WebAudio без зовнішніх файлів)
   audioCtx: null,
+  usePixi: false,
 
   init(canvasEl, callbacks) {
     this.canvas = canvasEl;
-    this.ctx = canvasEl.getContext('2d');
+    if (window.MinePixiEngine && window.MinePixiEngine.init(canvasEl)) {
+      this.usePixi = true;
+      this.ctx = null;
+    } else {
+      this.usePixi = false;
+      this.ctx = canvasEl.getContext('2d');
+    }
     this.onRunEnd = callbacks.onRunEnd;
     this.onPerkPrompt = callbacks.onPerkPrompt;
     this.bindInputs();
@@ -91,7 +98,13 @@ window.MineGame = {
   },
 
   ensureAudio() {
-    if (!window.AppState || !window.AppState.save.soundOn) return;
+    const soundOn = !window.AppState || window.AppState.save.soundOn;
+    if (window.GameAudio) {
+      window.GameAudio.setMuted(!soundOn);
+      if (soundOn) window.GameAudio.ensure();
+      return;
+    }
+    if (!soundOn) return;
     if (!this.audioCtx) {
       try { this.audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
     }
@@ -101,7 +114,14 @@ window.MineGame = {
   },
 
   beep(freq, dur = 0.07, type = 'triangle', vol = 0.04, slide = 0) {
-    if (!window.AppState || !window.AppState.save.soundOn || !this.audioCtx) return;
+    if (!window.AppState || !window.AppState.save.soundOn) return;
+    if (window.GameAudio) {
+      window.GameAudio.setMuted(false);
+      // Route legacy beep calls to procedural audio tones
+      window.GameAudio._playTone(type, freq, slide ? Math.max(30, freq + slide) : freq, dur, Math.min(0.16, vol * 1.6));
+      return;
+    }
+    if (!this.audioCtx) return;
     const now = this.audioCtx.currentTime;
     const osc = this.audioCtx.createOscillator();
     const g = this.audioCtx.createGain();
@@ -116,15 +136,31 @@ window.MineGame = {
     osc.stop(now + dur);
   },
 
+  triggerImpact(shake = 0, hitStopSec = 0, shaderPulse = 0, kickX = 0, kickY = 0) {
+    const st = this.state;
+    if (!st) return;
+    if (shake > 0) st.shake = Math.max(st.shake || 0, shake);
+    if (hitStopSec > 0) st.hitStop = Math.max(st.hitStop || 0, hitStopSec);
+    if (shaderPulse > 0) st.shaderPulse = Math.max(st.shaderPulse || 0, shaderPulse);
+    if (kickX) st.camKickX = (st.camKickX || 0) + kickX;
+    if (kickY) st.camKickY = (st.camKickY || 0) + kickY;
+  },
+
   resize() {
     if (!this.canvas) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = this.canvas.parentElement.getBoundingClientRect();
-    this.canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-    this.canvas.height = Math.max(1, Math.floor(rect.height * dpr));
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.viewW = rect.width;
-    this.viewH = rect.height;
+    const rw = Math.max(1, Math.floor(rect.width));
+    const rh = Math.max(1, Math.floor(rect.height));
+    this.viewW = rw;
+    this.viewH = rh;
+    if (this.usePixi && window.MinePixiEngine) {
+      window.MinePixiEngine.resize(rw, rh);
+    } else if (this.ctx) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.canvas.width = Math.max(1, Math.floor(rw * dpr));
+      this.canvas.height = Math.max(1, Math.floor(rh * dpr));
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
   },
 
   bindInputs() {
@@ -718,8 +754,19 @@ window.MineGame = {
       extraction: null,   // Капсула Евакуації (з'являється за 45 сек до фінішу)
       eventBanner: null,  // { text, color, life, maxLife }
       camX: startX,
-      camY: startY + 70
+      camY: startY + 70,
+      camVx: 0,
+      camVy: 0,
+      camKickX: 0,
+      camKickY: 0,
+      hitStop: 0,
+      shaderPulse: 0
     };
+
+    if (this.usePixi && window.MinePixiEngine) {
+      window.MinePixiEngine.clearChunks();
+    }
+    this.resize();
 
     // Заселяємо доріжки патрульними жуками та нори їхніми охоронцями
     for (const b of burrows) {
@@ -770,6 +817,7 @@ window.MineGame = {
     this.active = false;
     this.paused = false;
     this.pointer.active = false;
+    if (window.GameAudio) window.GameAudio.stopDrillLoop();
   },
 
   // Параметри модульного бура гравця (спільні для рендеру та геймплейних якорів)
@@ -875,18 +923,29 @@ window.MineGame = {
     st.distMap = dist;
   },
 
-  spawnParticles(x, y, color, count = 6, speed = 110, size = 3.5) {
+  spawnParticles(x, y, color, count = 6, speed = 110, size = 3.5, kind = 'shard') {
+    const st = this.state;
+    if (!st) return;
+    // Cap particle count for rock-solid 60-120 FPS
+    if (st.particles.length > 420) {
+      st.particles.splice(0, st.particles.length - 360);
+    }
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
-      const sp = speed * (0.3 + Math.random() * 0.8);
-      this.state.particles.push({
+      const sp = speed * (0.32 + Math.random() * 0.85);
+      const maxL = kind === 'smoke' ? (0.45 + Math.random() * 0.35) : (0.28 + Math.random() * 0.28);
+      st.particles.push({
         x, y,
         vx: Math.cos(a) * sp,
         vy: Math.sin(a) * sp,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * (kind === 'shard' ? 16 : 5),
+        drag: kind === 'smoke' ? 0.94 : (kind === 'spark' ? 0.92 : 0.89),
+        kind,
         color,
-        size: size * (0.65 + Math.random() * 0.7),
-        life: 0.25 + Math.random() * 0.22,
-        maxLife: 0.47
+        size: size * (0.65 + Math.random() * 0.72),
+        life: maxL,
+        maxLife: maxL
       });
     }
   },
@@ -1295,8 +1354,17 @@ window.MineGame = {
     const wx = c * TILE + TILE / 2;
     const wy = r * TILE + TILE / 2;
 
-    this.spawnParticles(wx, wy, def ? def.chip : '#cbd5e1', 9, 130, 4);
-    this.beep(cell.type === B_STONE ? 120 : 190, 0.05, 'square', 0.025, -40);
+    const hardness = cell.type >= B_STONE ? 3 : (cell.type >= B_GRAVEL ? 2 : 1);
+    this.spawnParticles(wx, wy, def ? def.chip : '#cbd5e1', 10, 145, 4.2, 'shard');
+    this.spawnParticles(wx, wy, '#78716c', 3, 55, 6.5, 'smoke');
+    if (window.GameAudio && window.AppState && window.AppState.save.soundOn) {
+      window.GameAudio.rockBreak(hardness);
+    } else {
+      this.beep(cell.type === B_STONE ? 120 : 190, 0.05, 'square', 0.025, -40);
+    }
+    if (window.GameHaptics) window.GameHaptics.blockBreak(hardness >= 2);
+    st.shake = Math.max(st.shake, hardness >= 2 ? 2.6 : 1.4);
+    p.recoilOffset = Math.min(5, (p.recoilOffset || 0) + (hardness >= 2 ? 2.2 : 1.1));
 
     // Нарахування золота строго за кількість зруйнованих блоків (Пісок=1, Глина=2, Гравій=5) × Темп-комбо × Жадібний двигун
     this.addMomentum(11);
@@ -1333,9 +1401,15 @@ window.MineGame = {
       const marker = st.artifactCoords.find(a => a.r === r && a.c === c);
       if (marker) marker.collected = true;
       const artName = window.I18N.t(`artifact.${cell.artifact.id}`);
-      this.spawnParticles(wx, wy, cell.artifact.color, 24, 210, 5);
-      this.beep(480, 0.22, 'triangle', 0.08, 420);
-      st.shake = Math.max(st.shake, 7);
+      this.spawnParticles(wx, wy, cell.artifact.color, 26, 230, 5.2, 'spark');
+      this.spawnParticles(wx, wy, '#ffffff', 10, 160, 4.0, 'spark');
+      if (window.GameAudio && window.AppState && window.AppState.save.soundOn) {
+        window.GameAudio.artifactFound();
+      } else {
+        this.beep(480, 0.22, 'triangle', 0.08, 420);
+      }
+      if (window.GameHaptics) window.GameHaptics.artifact();
+      this.triggerImpact(7.5, 0.024, 0.55);
       this.addFloater(wx, wy - 10, window.I18N.t('float.artifact', { name: artName }), '#67e8f9', 15);
     }
 
@@ -1481,7 +1555,8 @@ window.MineGame = {
     const greedSpdMult = p.perks.greed_engine > 0 ? 1.20 : 1.0;
 
     const lvlMult = (st.enemyScale || 1) * (st.mutator ? (st.mutator.enemyHpMult || 1) : 1);
-    const baseHp = def.hp * (1 + progress * 1.15) * lvlScale * perkScale * miniMult * bossMult * lvlMult;
+    const earlyLv1Mult = (st.mineLevel === 1) ? (st.elapsed < 75 ? 0.80 : 0.90) : 1.0;
+    const baseHp = def.hp * (1 + progress * 1.15) * lvlScale * perkScale * miniMult * bossMult * lvlMult * earlyLv1Mult;
     const baseSpd = (def.speed + progress * 24 + (aggressiveSurge ? 28 : 0)) * (opts.mini ? 1.15 : (opts.boss ? 0.92 : 1.0)) * greedSpdMult;
     const baseDmg = def.dmg * (1 + progress * 0.45 + this.getTotalPerkPower() * 0.04) * (opts.mini ? 0.65 : (opts.boss ? 1.35 : 1.0)) * (1 + ((st.mineLevel || 1) - 1) * 0.12);
 
@@ -1489,6 +1564,8 @@ window.MineGame = {
       type: typeId,
       x: spawnX,
       y: spawnY,
+      faceAngle: Math.atan2(p.y - spawnY, p.x - spawnX),
+      _animSeed: Math.random() * 100,
       knockVx: 0,
       knockVy: 0,
       stunTimer: 0,
@@ -1665,6 +1742,30 @@ window.MineGame = {
     }
   },
 
+  clampToMineBounds(entity, radius = 16) {
+    const st = this.state;
+    if (!st) return;
+    const minX = TILE + radius;
+    const maxX = (st.totalCols - 1) * TILE - radius;
+    const minY = TILE * 1.45 + radius; // нижче закритих броневоріт стартового шлюзу
+    const maxY = (st.totalRows - 1) * TILE - radius;
+
+    if (entity.x < minX) entity.x = minX;
+    else if (entity.x > maxX) entity.x = maxX;
+    if (entity.y < minY) entity.y = minY;
+    else if (entity.y > maxY) entity.y = maxY;
+
+    // У межах стартового шлюзу (над рівнем поверхні) жорстко тримаємо в стінках шлюзу
+    const surfY = st.surfaceOffset * TILE;
+    if (entity.y < surfY - radius * 0.25) {
+      const centerCol = Math.ceil(st.playCols / 2);
+      const bayMinX = (centerCol - 3) * TILE + radius;
+      const bayMaxX = (centerCol + 4) * TILE - radius;
+      if (entity.x < bayMinX) entity.x = bayMinX;
+      else if (entity.x > bayMaxX) entity.x = bayMaxX;
+    }
+  },
+
   resolveSolidBlocks(entity, radius, crushNubs = false) {
     const st = this.state;
     const subHp = st.subHp;
@@ -1823,32 +1924,48 @@ window.MineGame = {
       let diff = targetAngle - p.angle;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      const turnSpeed = 6.2;
-      if (Math.abs(diff) <= turnSpeed * dt) p.angle = targetAngle;
-      else p.angle += Math.sign(diff) * turnSpeed * dt;
+      // Плавна інерція повороту з живою вагою корпусу
+      const desiredAngVel = Math.max(-7.5, Math.min(7.5, diff * 11.5));
+      p.angVel = (p.angVel || 0) + (desiredAngVel - (p.angVel || 0)) * Math.min(1, dt * 16);
+      p.angle += p.angVel * dt;
+    } else {
+      p.angVel = (p.angVel || 0) * Math.max(0, 1 - dt * 14);
+      p.angle += p.angVel * dt;
     }
 
     if (p.boostCd > 0) p.boostCd = Math.max(0, p.boostCd - dt);
     if (p.boostTimer > 0) p.boostTimer = Math.max(0, p.boostTimer - dt);
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+    if (p.recoilOffset > 0) p.recoilOffset = Math.max(0, p.recoilOffset - dt * 28);
+    if (p.turretRecoil > 0) p.turretRecoil = Math.max(0, p.turretRecoil - dt * 9);
 
     const isBoosting = p.boostTimer > 0;
-    const curSpeed = isBoosting
+    const targetSpeed = isBoosting
       ? p.moveSpeedPx * 2.35
       : (hasInput ? p.moveSpeedPx * throttle : 0);
-    p.vx = Math.cos(p.angle) * curSpeed;
-    p.vy = Math.sin(p.angle) * curSpeed;
+    const targetVx = Math.cos(p.angle) * targetSpeed;
+    const targetVy = Math.sin(p.angle) * targetSpeed;
+    const accelRate = isBoosting ? 18 : (hasInput ? 11.5 : 9.5);
+    p.vx += (targetVx - p.vx) * Math.min(1, dt * accelRate);
+    p.vy += (targetVy - p.vy) * Math.min(1, dt * accelRate);
 
-    if (isBoosting && Math.random() < 0.7) {
-      this.spawnParticles(p.x - Math.cos(p.angle) * 20, p.y - Math.sin(p.angle) * 20, '#fb923c', 1, 120, 3.6);
+    if (isBoosting && Math.random() < 0.8) {
+      this.spawnParticles(p.x - Math.cos(p.angle) * 20, p.y - Math.sin(p.angle) * 20, p.perks.phase_dash > 0 ? '#22d3ee' : '#fb923c', 2, 135, 3.8, 'spark');
+      this.spawnParticles(p.x - Math.cos(p.angle) * 24, p.y - Math.sin(p.angle) * 24, '#78716c', 1, 55, 6.5, 'smoke');
     }
 
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.y = Math.max(TILE * 0.8, p.y);
-
     const bodyRadius = Math.min(21, p.radius * (1 + (p.sizeScale - 1) * 0.22));
-    this.resolveSolidBlocks(p, bodyRadius);
+    // Підкрокова фізика (sub-stepping): навіть на максимальному ривку бур ніколи не пролетить крізь стіну!
+    const moveDist = Math.hypot(p.vx * dt, p.vy * dt);
+    const steps = Math.min(4, Math.max(1, Math.ceil(moveDist / (SUB_CELL * 0.55))));
+    const stepDt = dt / steps;
+    for (let s = 0; s < steps; s++) {
+      p.x += p.vx * stepDt;
+      p.y += p.vy * stepDt;
+      this.clampToMineBounds(p, bodyRadius);
+      this.resolveSolidBlocks(p, bodyRadius);
+      this.clampToMineBounds(p, bodyRadius);
+    }
 
     p.drillingBlock = null;
     let drillingStone = false;
@@ -1934,9 +2051,11 @@ window.MineGame = {
               st.runGold += earned;
               this.addMomentum(v.type === 'amber' ? 28 : 16);
               this.carveSubCircle(v.x, v.y, v.r + 12);
-              this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#fde047', 20, 175, 4.4);
-              this.beep(v.type === 'amber' ? 520 : 420, 0.14, 'triangle', 0.065, 220);
-              st.shake = Math.max(st.shake, v.type === 'amber' ? 5.5 : 3.5);
+              this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#fde047', 22, 185, 4.4, 'spark');
+              if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.veinBreak(v.type === 'amber');
+              else this.beep(v.type === 'amber' ? 520 : 420, 0.14, 'triangle', 0.065, 220);
+              if (window.GameHaptics) window.GameHaptics.veinBreak(v.type === 'amber');
+              this.triggerImpact(v.type === 'amber' ? 5.5 : 3.5, v.type === 'amber' ? 0.018 : 0, 0.35);
               this.addFloater(v.x, v.y - 10, window.I18N.t('float.gold', { val: earned }), v.type === 'amber' ? '#fdba74' : '#fde047', v.type === 'amber' ? 16 : 14);
               this.gainRunXp(v.type === 'amber' ? 8 : 4);
             }
@@ -1947,8 +2066,14 @@ window.MineGame = {
       if (hitAnyRock) {
         p.continuousDrillSec = Math.min(4, p.continuousDrillSec + dt);
         p.spinPhase += dt * (isBoosting ? 56 : 38);
-        if (Math.random() < 0.65) {
-          this.spawnParticles(tipX + (Math.random() - 0.5) * 14, tipY + (Math.random() - 0.5) * 14, hitChipColor, 2, 95, 3.1);
+        const drillHardness = drillingStone ? 3 : (p.drillingBlock && st.grid[p.drillingBlock.r] && st.grid[p.drillingBlock.r][p.drillingBlock.c] && st.grid[p.drillingBlock.r][p.drillingBlock.c].type >= B_GRAVEL ? 2 : 1);
+        if (window.GameHaptics) window.GameHaptics.drillTick(drillHardness);
+        st.shake = Math.max(st.shake, isBoosting ? 2.4 : (drillHardness >= 2 ? 1.5 : 0.9));
+        if (Math.random() < 0.78) {
+          this.spawnParticles(tipX + (Math.random() - 0.5) * 14, tipY + (Math.random() - 0.5) * 14, hitChipColor, 2, 115, 3.4, 'shard');
+        }
+        if (Math.random() < (drillHardness >= 2 ? 0.55 : 0.28)) {
+          this.spawnParticles(tipX + (Math.random() - 0.5) * 10, tipY + (Math.random() - 0.5) * 10, '#fde047', 1, 155, 2.8, 'spark');
         }
       } else {
         p.continuousDrillSec = Math.max(0, p.continuousDrillSec - dt * 2);
@@ -1957,6 +2082,15 @@ window.MineGame = {
     } else {
       p.continuousDrillSec = Math.max(0, p.continuousDrillSec - dt * 2);
       p.spinPhase += dt * 6;
+    }
+
+    // Живий процедурний звук мотора та хрусту породи під буром
+    if (window.GameAudio) {
+      const soundOn = !window.AppState || window.AppState.save.soundOn;
+      window.GameAudio.setMuted(!soundOn);
+      const speedRatio = Math.min(1, Math.hypot(p.vx, p.vy) / Math.max(1, p.moveSpeedPx));
+      const hardLvl = drillingStone ? 3 : (p.drillingBlock ? 1.6 : 1);
+      window.GameAudio.updateDrillLoop(soundOn && this.active && !this.paused, Boolean(p.drillingBlock), hardLvl, p.heat || 0, isBoosting, speedRatio);
     }
 
     // Затухання спалаху жил
@@ -2588,17 +2722,20 @@ window.MineGame = {
         }
         if (hitAny) {
           p.muzzleFlash = 1;
+          p.turretRecoil = 0.7;
           for (let k = 0; k < 6; k++) {
             const a = (fireAngle !== null ? fireAngle : p.turretAngle) + (Math.random() - 0.5) * 1.5;
-            this.spawnParticles(p.x + Math.cos(a) * 28, p.y + Math.sin(a) * 28, k % 2 === 0 ? '#fb923c' : '#fde047', 1, 180, 5);
+            this.spawnParticles(p.x + Math.cos(a) * 28, p.y + Math.sin(a) * 28, k % 2 === 0 ? '#fb923c' : '#fde047', 1, 180, 5, 'spark');
           }
-          this.beep(190, 0.05, 'sawtooth', 0.02, -50);
+          if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot('flame');
+          else this.beep(190, 0.05, 'sawtooth', 0.02, -50);
         }
       }
     } else if (fireAngle !== null && p.fireCd <= 0) {
       const rapidMult = 1 + p.perks.rapid * 0.30;
       p.fireCd = 0.34 / (rapidMult * this.getBerserkMult());
       p.muzzleFlash = 1;
+      p.turretRecoil = 1;
       // Виліт кулі з самого центру башти (відступ 3 px), щоб не існувало мертвої зони впритул!
       const bx = p.x + Math.cos(fireAngle) * 3;
       const by = p.y + Math.sin(fireAngle) * 3;
@@ -2615,7 +2752,8 @@ window.MineGame = {
         bounces: 0,
         isCryo: hasCryo
       });
-      this.beep(360, 0.04, 'sawtooth', 0.02, -110);
+      if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot(p.weapon);
+      else this.beep(360, 0.04, 'sawtooth', 0.02, -110);
     }
 
     // Кулі: перевірка влучання по ВІДРІЗКУ руху (prevX,prevY -> x,y) ПЕРЕД стіною, з підтримкою рикошету, кріо та блискавки
@@ -3088,7 +3226,15 @@ window.MineGame = {
 
       // Менший радіус колізії зі стіною (0.65) + crushNubs=true: жук збиває дрібні крихти породи й не стопориться!
       const hitWall = this.resolveSolidBlocks(e, e.r * 0.65, true);
+      this.clampToMineBounds(e, e.r * 0.65);
       const actualMoved = Math.hypot(e.x - prevEX, e.y - prevEY);
+      if (actualMoved > 0.25) {
+        const moveAng = Math.atan2(e.y - prevEY, e.x - prevEX);
+        let aDiff = moveAng - (e.faceAngle !== undefined ? e.faceAngle : moveAng);
+        while (aDiff > Math.PI) aDiff -= Math.PI * 2;
+        while (aDiff < -Math.PI) aDiff += Math.PI * 2;
+        e.faceAngle = (e.faceAngle !== undefined ? e.faceAngle : moveAng) + aDiff * Math.min(1, dt * 11);
+      }
       if (hitWall && !pauseForSpit && actualMoved < e.speed * spdMult * dt * 0.35) {
         e.stuckTimer = (e.stuckTimer || 0) + dt;
         if (e.stuckTimer > 0.55 && !e.sealed) {
@@ -3110,6 +3256,7 @@ window.MineGame = {
         const ny = pd > 0.01 ? relY / pd : -noseDirY;
         e.x = p.x + nx * minSep;
         e.y = p.y + ny * minSep;
+        this.clampToMineBounds(e, e.r * 0.65);
         pd = minSep;
       }
 
@@ -3129,8 +3276,10 @@ window.MineGame = {
           this.damageEnemy(e, ramDmg, { isDrill: true, stun: 0.35 });
           e.knockVx = dirToBugX * 220 * kbMult;
           e.knockVy = dirToBugY * 220 * kbMult;
-          this.spawnParticles(e.x, e.y, '#fde047', 6, 130, 3);
-          this.beep(150, 0.07, 'sawtooth', 0.04, -40);
+          this.spawnParticles(e.x, e.y, '#fde047', 6, 130, 3, 'spark');
+          if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.bugHit();
+          else this.beep(150, 0.07, 'sawtooth', 0.04, -40);
+          if (window.GameHaptics) window.GameHaptics.enemyKill(false);
         } else if (e.atkCd <= 0 && p.invuln <= 0) {
           if (this.absorbAegisHit()) { e.atkCd = 0.85; continue; }
           // Укус корпусу з відскоком жука назад і повноцінним вікном невразливості (0.65с)
@@ -3144,9 +3293,12 @@ window.MineGame = {
           const hitDmg = e.dmg * bDef;
           p.hp -= hitDmg;
           p.invuln = 0.65;
-          st.shake = Math.max(st.shake, 6);
-          this.beep(85, 0.12, 'sawtooth', 0.06, -30);
-          this.spawnParticles(p.x, p.y, '#ef4444', 8, 120, 3.5);
+          p.recoilOffset = Math.min(7, (p.recoilOffset || 0) + 4.5);
+          this.triggerImpact(7, 0.022, 0.65, -dirToBugX * 7, -dirToBugY * 7);
+          if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.playerHit();
+          else this.beep(85, 0.12, 'sawtooth', 0.06, -30);
+          if (window.GameHaptics) window.GameHaptics.playerHit();
+          this.spawnParticles(p.x, p.y, '#ef4444', 10, 145, 3.8, 'spark');
           this.addFloater(p.x, p.y - 20, `-${Math.round(hitDmg)}`, '#f87171', 14);
           if (p.hp <= 0) {
             p.hp = 0;
@@ -3157,13 +3309,16 @@ window.MineGame = {
       }
     }
 
-    // Частинки та написи
+    // Фізичні частинки (обертові осколки, іскри, дим) та написи
+    const dragPow = Math.max(0.5, dt * 60);
     for (let i = st.particles.length - 1; i >= 0; i--) {
       const pt = st.particles[i];
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.vx *= 0.9;
-      pt.vy *= 0.9;
+      const df = Math.pow(pt.drag || 0.9, dragPow);
+      pt.vx *= df;
+      pt.vy *= df;
+      if (pt.vrot) pt.rot = (pt.rot || 0) + pt.vrot * dt;
       pt.life -= dt;
       if (pt.life <= 0) st.particles.splice(i, 1);
     }
@@ -3173,13 +3328,16 @@ window.MineGame = {
       fl.life -= dt;
       if (fl.life <= 0) st.floaters.splice(i, 1);
     }
-    if (st.shake > 0) st.shake = Math.max(0, st.shake - 28 * dt);
+    if (st.shake > 0) st.shake = Math.max(0, st.shake - 26 * dt);
+    if (st.shaderPulse > 0) st.shaderPulse = Math.max(0, st.shaderPulse - 3.6 * dt);
+    st.camKickX = (st.camKickX || 0) * Math.max(0, 1 - dt * 14);
+    st.camKickY = (st.camKickY || 0) * Math.max(0, 1 - dt * 14);
 
-    // Камера: плавно тримає бур і трохи зміщується вперед за курсом
+    // Пружинна камера з плавним випередженням за вектором швидкості
     const worldW = st.totalCols * TILE;
     const worldH = st.totalRows * TILE;
-    const leadX = Math.cos(p.angle) * 28;
-    const leadY = Math.sin(p.angle) * 44;
+    const leadX = Math.cos(p.angle) * 24 + (p.vx || 0) * 0.18;
+    const leadY = Math.sin(p.angle) * 34 + (p.vy || 0) * 0.18;
     let targetCamX = p.x + leadX;
     let targetCamY = p.y + leadY;
 
@@ -3192,8 +3350,13 @@ window.MineGame = {
     const halfH = this.viewH / 2;
     targetCamY = Math.max(halfH, Math.min(worldH - halfH, targetCamY));
 
-    st.camX += (targetCamX - st.camX) * Math.min(1, 8 * dt);
-    st.camY += (targetCamY - st.camY) * Math.min(1, 8 * dt);
+    // Критично-демпфована пружина камери (відчуття Unity/Godot)
+    const springK = 52;
+    const damp = 13.5;
+    st.camVx = ((st.camVx || 0) + (targetCamX - st.camX) * springK * dt) * Math.max(0, 1 - damp * dt);
+    st.camVy = ((st.camVy || 0) + (targetCamY - st.camY) * springK * dt) * Math.max(0, 1 - damp * dt);
+    st.camX += st.camVx * dt;
+    st.camY += st.camVy * dt;
 
     if (window.AppUI) {
       window.AppUI.syncMineHUD(st, isStalling);
@@ -3204,6 +3367,7 @@ window.MineGame = {
     this.active = false;
     this.paused = false;
     this.pointer.active = false;
+    if (window.GameAudio) window.GameAudio.stopDrillLoop();
     const st = this.state;
     const finalGold = won ? st.runGold : Math.floor(st.runGold * 0.5);
     if (this.onRunEnd) {
@@ -3297,6 +3461,7 @@ window.MineGame = {
       cctx.arc(wx, ly, radius, 0, Math.PI * 2);
       cctx.fill();
       cctx.restore();
+      chunk.dirty = true;
     }
   },
 
@@ -3436,7 +3601,12 @@ window.MineGame = {
   },
 
   draw() {
-    if (!this.ctx || !this.state) return;
+    if (!this.state) return;
+    if (this.usePixi && window.MinePixiEngine && window.MinePixiEngine.ready) {
+      window.MinePixiEngine.render(this);
+      return;
+    }
+    if (!this.ctx) return;
     const ctx = this.ctx;
     const st = this.state;
     const p = st.player;
@@ -4726,7 +4896,12 @@ window.MineGame = {
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
     this.lastTime = now;
     if (this.active) {
-      this.update(dt);
+      if (this.state && this.state.hitStop > 0 && !this.paused) {
+        this.state.hitStop = Math.max(0, this.state.hitStop - dt);
+        if (this.state.shaderPulse > 0) this.state.shaderPulse = Math.max(0, this.state.shaderPulse - dt * 3.6);
+      } else {
+        this.update(dt);
+      }
       this.draw();
     }
     this.rafId = requestAnimationFrame(ts => this.loop(ts));

@@ -335,6 +335,8 @@ window.LOCALES = {
     // Торговець: передбойові витратники
     'merchant.tab_sell': 'Артефакти',
     'merchant.tab_supply': 'Витратники',
+    'merchant.one_run_badge': 'ТІЛЬКИ НА 1 ЗАЇЗД',
+    'town.build_badge': 'ПОБУДУВАТИ',
     'merchant.supply_sub': 'Діють на наступний спуск і витрачаються при старті',
     'merchant.armed': 'Активовано',
     'merchant.buy': '{cost} G',
@@ -753,6 +755,8 @@ window.LOCALES = {
     // Merchant: pre-run consumables
     'merchant.tab_sell': 'Artifacts',
     'merchant.tab_supply': 'Supplies',
+    'merchant.one_run_badge': '1 RUN ONLY',
+    'town.build_badge': 'BUILD',
     'merchant.supply_sub': 'Active for your next descent and consumed on launch',
     'merchant.armed': 'Armed',
     'merchant.buy': '{cost} G',
