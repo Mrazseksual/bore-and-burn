@@ -1688,20 +1688,12 @@ window.MineGame = {
 
     // Видача рідкісного артефакту!
     if (cell.artifact) {
-      st.runArtifacts.push(cell.artifact.id);
       const marker = st.artifactCoords.find(a => a.r === r && a.c === c);
-      if (marker) marker.collected = true;
-      const artName = window.I18N.t(`artifact.${cell.artifact.id}`);
-      this.spawnParticles(wx, wy, cell.artifact.color, 26, 230, 5.2, 'spark');
-      this.spawnParticles(wx, wy, '#ffffff', 10, 160, 4.0, 'spark');
-      if (window.GameAudio && window.AppState && window.AppState.save.soundOn) {
-        window.GameAudio.artifactFound();
+      if (marker) {
+        this.collectArtifact(marker, wx, wy);
       } else {
-        this.beep(480, 0.22, 'triangle', 0.08, 420);
+        this.collectArtifact({ r, c, artDef: cell.artifact, collected: false }, wx, wy);
       }
-      if (window.GameHaptics) window.GameHaptics.artifact();
-      this.triggerImpact(7.5, 0.024, 0.55);
-      this.addFloater(wx, wy - 10, window.I18N.t('float.artifact', { name: artName }), '#67e8f9', 15);
     }
 
     // Осколкове буріння: розбитий блок вибухає шрапнеллю в бік ворогів (гравій б'є сильніше)
@@ -1735,18 +1727,54 @@ window.MineGame = {
     if (def) this.gainRunXp(fromSonic ? def.xp * 0.25 : def.xp);
   },
 
+  collectArtifact(marker, wx, wy) {
+    const st = this.state;
+    if (!st || !marker || marker.collected) return;
+    marker.collected = true;
+    const artDef = marker.artDef;
+    if (!artDef) return;
+    if (st.grid[marker.r] && st.grid[marker.r][marker.c]) {
+      st.grid[marker.r][marker.c].artifact = null;
+    }
+    st.runArtifacts.push(artDef.id);
+    const ax = wx !== undefined ? wx : (marker.c * TILE + TILE * 0.5);
+    const ay = wy !== undefined ? wy : (marker.r * TILE + TILE * 0.5);
+    const artName = window.I18N.t(`artifact.${artDef.id}`);
+    this.spawnParticles(ax, ay, artDef.color || '#22d3ee', 26, 230, 5.2, 'spark');
+    this.spawnParticles(ax, ay, '#ffffff', 10, 160, 4.0, 'spark');
+    if (window.GameAudio && window.AppState && window.AppState.save.soundOn) {
+      window.GameAudio.artifactFound();
+    } else {
+      this.beep(480, 0.22, 'triangle', 0.08, 420);
+    }
+    if (window.GameHaptics) window.GameHaptics.artifact();
+    this.triggerImpact(7.5, 0.024, 0.55);
+    this.addFloater(ax, ay - 10, window.I18N.t('float.artifact', { name: artName }), '#67e8f9', 15);
+  },
+
   hasLineOfSight(x1, y1, x2, y2) {
     const st = this.state;
     const dist = Math.hypot(x2 - x1, y2 - y1);
-    const steps = Math.max(1, Math.ceil(dist / 16));
+    const subHp = st.subHp;
+    const subCols = st.subCols;
+    const subRows = st.subRows;
+    const steps = Math.max(1, Math.ceil(dist / 10));
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
       const px = x1 + (x2 - x1) * t;
       const py = y1 + (y2 - y1) * t;
-      const r = Math.floor(py / TILE);
-      const c = Math.floor(px / TILE);
-      if (st.grid[r] && st.grid[r][c] && st.grid[r][c].type !== B_EMPTY) {
-        return false;
+      if (subHp) {
+        const sr = Math.floor(py / SUB_CELL);
+        const sc = Math.floor(px / SUB_CELL);
+        if (sr >= 0 && sr < subRows && sc >= 0 && sc < subCols && subHp[sr * subCols + sc] > 0) {
+          return false;
+        }
+      } else {
+        const r = Math.floor(py / TILE);
+        const c = Math.floor(px / TILE);
+        if (st.grid[r] && st.grid[r][c] && st.grid[r][c].type !== B_EMPTY) {
+          return false;
+        }
       }
     }
     return true;
@@ -1816,23 +1844,60 @@ window.MineGame = {
     let spawnX = opts.x;
     let spawnY = opts.y;
     if (spawnX === undefined || spawnY === undefined) {
-      const candidates = [];
+      const halfW = (this.viewW || window.innerWidth || 420) * 0.5 + 54;
+      const halfH = (this.viewH || window.innerHeight || 760) * 0.5 + 54;
+      const viewLeft = st.camX - halfW;
+      const viewRight = st.camX + halfW;
+      const viewTop = st.camY - halfH;
+      const viewBottom = st.camY + halfH;
+
+      const offscreenCandidates = [];
       if (st.distMap) {
         for (let r = 1; r < rows - 1; r++) {
+          const wy = r * TILE + TILE * 0.5;
           for (let c = 1; c < cols - 1; c++) {
             const d = st.distMap[r * cols + c];
-            if (d >= 4 && d <= 15) {
-              candidates.push({ r, c, d });
+            if (d >= 6 && d <= 26) {
+              const wx = c * TILE + TILE * 0.5;
+              // Строго ЗА межами видимого екрана — жуки ніколи не виникають з повітря перед гравцем!
+              if (wx < viewLeft || wx > viewRight || wy < viewTop || wy > viewBottom) {
+                offscreenCandidates.push({ r, c, d });
+              }
             }
           }
         }
       }
-      spawnX = Math.ceil(st.playCols / 2) * TILE + TILE / 2;
-      spawnY = 1.5 * TILE;
-      if (candidates.length > 0) {
-        const pick = candidates[Math.floor(Math.random() * candidates.length)];
-        spawnX = pick.c * TILE + TILE / 2;
-        spawnY = pick.r * TILE + TILE / 2;
+
+      if (offscreenCandidates.length > 0) {
+        const pick = offscreenCandidates[Math.floor(Math.random() * offscreenCandidates.length)];
+        spawnX = pick.c * TILE + TILE * 0.5;
+        spawnY = pick.r * TILE + TILE * 0.5;
+        // Прив'язуємо до реальної порожньої 12px суб-клітинки всередині тайлу
+        if (st.subHp) {
+          const baseSr = pick.r * SUB;
+          const baseSc = pick.c * SUB;
+          let found = false;
+          for (let dr = 1; dr < SUB && !found; dr++) {
+            for (let dc = 1; dc < SUB && !found; dc++) {
+              if (st.subHp[(baseSr + dr) * st.subCols + (baseSc + dc)] <= 0) {
+                spawnX = (baseSc + dc + 0.5) * SUB_CELL;
+                spawnY = (baseSr + dr + 0.5) * SUB_CELL;
+                found = true;
+              }
+            }
+          }
+        }
+      } else {
+        // Якщо гравець ще зовсім біля старту — спавнимо зверху в шлюзі лише якщо шлюз уже за екраном
+        const bayX = Math.ceil(st.playCols / 2) * TILE + TILE * 0.5;
+        const bayY = 1.5 * TILE;
+        if (bayY < viewTop) {
+          spawnX = bayX;
+          spawnY = bayY;
+        } else {
+          // Немає жодної точки за екраном — пропускаємо спавн замість появи посеред екрана!
+          return;
+        }
       }
     }
 
@@ -3164,19 +3229,22 @@ window.MineGame = {
         continue;
       }
 
-      const br = Math.floor(b.y / TILE);
-      const bc = Math.floor(b.x / TILE);
-      if (st.grid[br] && st.grid[br][bc] && st.grid[br][bc].type !== B_EMPTY) {
+      const bSr = Math.floor(b.y / SUB_CELL);
+      const bSc = Math.floor(b.x / SUB_CELL);
+      const hitRock = st.subHp
+        ? (bSr < 0 || bSr >= st.subRows || bSc < 0 || bSc >= st.subCols || st.subHp[bSr * st.subCols + bSc] > 0)
+        : (st.grid[Math.floor(b.y / TILE)] && st.grid[Math.floor(b.y / TILE)][Math.floor(b.x / TILE)] && st.grid[Math.floor(b.y / TILE)][Math.floor(b.x / TILE)].type !== B_EMPTY);
+      if (hitRock) {
         if (b.bouncesLeft > 0) {
           b.bouncesLeft -= 1;
           b.bounces = (b.bounces || 0) + 1;
           b.dmg *= 1.25;
           b.lastHit = null;
-          const pr = Math.floor(prevY / TILE);
-          const pc = Math.floor(prevX / TILE);
-          if (pc !== bc) b.vx = -b.vx;
-          if (pr !== br) b.vy = -b.vy;
-          if (pc === bc && pr === br) { b.vx = -b.vx; b.vy = -b.vy; }
+          const pSr = Math.floor(prevY / SUB_CELL);
+          const pSc = Math.floor(prevX / SUB_CELL);
+          if (pSc !== bSc) b.vx = -b.vx;
+          if (pSr !== bSr) b.vy = -b.vy;
+          if (pSc === bSc && pSr === bSr) { b.vx = -b.vx; b.vy = -b.vy; }
           b.x = prevX;
           b.y = prevY;
           this.spawnParticles(b.x, b.y, '#bae6fd', 2, 70, 2);
@@ -3194,9 +3262,12 @@ window.MineGame = {
       eb.y += eb.vy * dt;
       eb.life -= dt;
       if (eb.life <= 0) { st.enemyBullets.splice(i, 1); continue; }
-      const ebr = Math.floor(eb.y / TILE);
-      const ebc = Math.floor(eb.x / TILE);
-      if (st.grid[ebr] && st.grid[ebr][ebc] && st.grid[ebr][ebc].type !== B_EMPTY) {
+      const ebSr = Math.floor(eb.y / SUB_CELL);
+      const ebSc = Math.floor(eb.x / SUB_CELL);
+      const ebHitRock = st.subHp
+        ? (ebSr < 0 || ebSr >= st.subRows || ebSc < 0 || ebSc >= st.subCols || st.subHp[ebSr * st.subCols + ebSc] > 0)
+        : (st.grid[Math.floor(eb.y / TILE)] && st.grid[Math.floor(eb.y / TILE)][Math.floor(eb.x / TILE)] && st.grid[Math.floor(eb.y / TILE)][Math.floor(eb.x / TILE)].type !== B_EMPTY);
+      if (ebHitRock) {
         this.spawnParticles(eb.x, eb.y, '#a3e635', 4, 80, 2.5);
         st.enemyBullets.splice(i, 1);
         continue;
@@ -3286,6 +3357,33 @@ window.MineGame = {
           this.paused = true;
           this.pointer.active = false;
           this.onPerkPrompt(p.runLvl, { boostedRarity: true, fromChest: true });
+        }
+      }
+    }
+    // Надійний підбір реліквій (артефактів): спрацьовує одразу при проїзді по артефакту або розкопуванні його центру!
+    if (st.artifactCoords && st.artifactCoords.length) {
+      const magBonus = (p.perks && p.perks.magnet > 0 ? p.perks.magnet * 18 : 0) + (st.magnetRunBonus ? 28 : 0);
+      for (const ac of st.artifactCoords) {
+        if (ac.collected) continue;
+        const ax = ac.c * TILE + TILE * 0.5;
+        const ay = ac.r * TILE + TILE * 0.5;
+        const dist = Math.hypot(ax - p.x, ay - p.y);
+        let centerExposed = false;
+        if (st.subHp) {
+          const baseSr = ac.r * SUB;
+          const baseSc = ac.c * SUB;
+          // Якщо розкопано хоча б 1 із 4 центральних 12px суб-клітинок артефакту — він відкритий!
+          if (
+            st.subHp[(baseSr + 1) * st.subCols + (baseSc + 1)] <= 0 ||
+            st.subHp[(baseSr + 1) * st.subCols + (baseSc + 2)] <= 0 ||
+            st.subHp[(baseSr + 2) * st.subCols + (baseSc + 1)] <= 0 ||
+            st.subHp[(baseSr + 2) * st.subCols + (baseSc + 2)] <= 0
+          ) {
+            centerExposed = true;
+          }
+        }
+        if (dist <= bodyRadius + 24 || (centerExposed && dist <= bodyRadius + 46 + magBonus)) {
+          this.collectArtifact(ac, ax, ay);
         }
       }
     }
