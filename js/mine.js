@@ -2084,18 +2084,29 @@ window.MineGame = {
         }
       }
 
-      // Видобуток вбудованих золотих та янтарних жил прямо при дотику бура!
+      // Видобуток золотих та янтарних жил при бурінні або проїзді корпусом по викопаній жилі!
       if (st.veins && st.veins.length > 0) {
         for (let i = 0; i < st.veins.length; i++) {
           const v = st.veins[i];
           if (v.collected) continue;
-          const vd = Math.hypot(v.x - tipX, v.y - tipY);
-          if (vd <= carveR + v.r * 0.65) {
+          const vdTip = Math.hypot(v.x - tipX, v.y - tipY);
+          const vdBody = Math.hypot(v.x - p.x, v.y - p.y);
+          const touchedTip = vdTip <= carveR + v.r * 0.85;
+          const touchedBody = vdBody <= bodyRadius + v.r * 0.95;
+          if (touchedTip || touchedBody) {
             hitAnyRock = true;
-            v.hp -= dps * dt * 1.15;
-            v.flash = 0.14;
-            if (Math.random() < 0.65) {
-              this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#facc15', 2, 115, 3.2);
+            const vSc = Math.max(0, Math.min(subCols - 1, Math.floor(v.x / SUB_CELL)));
+            const vSr = Math.max(0, Math.min(subRows - 1, Math.floor(v.y / SUB_CELL)));
+            const exposed = subHp[vSr * subCols + vSc] <= 0;
+            // Якщо жила вже викопана або бур проїхав прямо по ній — збираємо одразу!
+            if (exposed || touchedBody) {
+              v.hp = 0;
+            } else {
+              v.hp -= dps * dt * 2.6;
+              v.flash = 0.14;
+              if (Math.random() < 0.65) {
+                this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#facc15', 2, 115, 3.2, 'spark');
+              }
             }
             if (v.hp <= 0) {
               v.collected = true;
