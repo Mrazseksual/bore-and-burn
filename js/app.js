@@ -896,13 +896,10 @@ window.AppUI = {
       const dimClass = !b.unlocked ? 'opacity-85' : 'hover:scale-105 active:scale-95';
       const glowClass = b.highlight ? 'drop-shadow-[0_0_16px_rgba(251,191,36,0.55)]' : 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.8)]';
 
-      // Парящий ігровий маркер над дахом (у стилі Clash of Clans — тільки для живих подій/дій!)
+      // Парящий маркер над дахом — тільки для центральних/нижніх будівель із живими подіями (не на верхньому краї карти!)
       let bubbleText = '';
       let bubbleTone = 'bg-amber-400 text-stone-950 border-amber-100';
-      if (b.id === 'mine') {
-        bubbleText = `⛏️ LV.${mineParams.level}`;
-        bubbleTone = 'bg-gradient-to-b from-amber-300 to-amber-500 text-stone-950 border-amber-100';
-      } else if (b.id === 'smelter' && b.unlocked) {
+      if (b.id === 'smelter' && b.unlocked) {
         const sm = window.getSmelterStatus(save);
         if (sm.readyCount > 0) {
           bubbleText = `🔶 +${sm.readyCount}`;
@@ -920,14 +917,15 @@ window.AppUI = {
         bubbleTone = 'bg-gradient-to-b from-orange-300 to-amber-500 text-stone-950 border-amber-100';
       }
 
-      const showBubble = Boolean(bubbleText);
-      const bubbleHTML = showBubble ? `
+      const bubbleHTML = bubbleText ? `
         <div
           ${b.subId ? `id="${b.subId}"` : ''}
-          class="town-bob mb-[-10px] z-10 px-2 py-0.5 rounded-full border text-[10px] font-black font-mono tracking-tight shadow-[0_4px_10px_rgba(0,0,0,0.75)] pointer-events-none whitespace-nowrap ${bubbleTone}">
+          class="town-bob mb-[-8px] z-10 px-2 py-0.5 rounded-full border text-[10px] font-black font-mono tracking-tight shadow-[0_4px_10px_rgba(0,0,0,0.75)] pointer-events-none whitespace-nowrap ${bubbleTone}">
           ${bubbleText}
         </div>
       ` : (b.subId ? `<div id="${b.subId}" class="hidden"></div>` : '');
+
+      const labelText = b.id === 'mine' ? `${b.title} · LV.${mineParams.level}` : `${!b.unlocked ? '🔒 ' : ''}${b.title}`;
 
       return `
         <button
@@ -942,12 +940,14 @@ window.AppUI = {
             alt="${b.title}"
             draggable="false"
             class="w-full h-auto pointer-events-none ${glowClass}" />
-          <div class="mt-0.5 relative z-20 text-center pointer-events-none whitespace-nowrap">
-            <div class="town-label-text text-[11px] sm:text-xs font-black uppercase tracking-wider ${b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-300/80')}">
-              ${!b.unlocked ? '🔒 ' : ''}${b.title}
-            </div>
-          </div>
         </button>
+        <div
+          style="left:${b.x}%; top:${b.y + 6.8}%; z-index:200; transform:translate(-50%,-50%);"
+          class="absolute pointer-events-none whitespace-nowrap text-center">
+          <div class="town-label-text text-[11px] sm:text-xs font-black uppercase tracking-wider ${b.highlight ? 'text-amber-300' : (b.unlocked ? 'text-stone-100' : 'text-stone-300/85')}">
+            ${labelText}
+          </div>
+        </div>
       `;
     }).join('');
 

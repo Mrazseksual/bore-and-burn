@@ -1,17 +1,17 @@
 // Offline-first Service Worker for BORE & BURN (caches entire game for instant offline load)
-const CACHE_NAME = 'bore-and-burn-v20261225f';
+const CACHE_NAME = 'bore-and-burn-v20261225g';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './js/i18n.js?v=20261225f',
-  './js/assets.js?v=20261225f',
-  './js/rig.js?v=20261225f',
-  './js/meta.js?v=20261225f',
-  './js/perks.js?v=20261225f',
-  './js/mine.js?v=20261225f',
-  './js/app.js?v=20261225f',
+  './js/i18n.js?v=20261225g',
+  './js/assets.js?v=20261225g',
+  './js/rig.js?v=20261225g',
+  './js/meta.js?v=20261225g',
+  './js/perks.js?v=20261225g',
+  './js/mine.js?v=20261225g',
+  './js/app.js?v=20261225g',
   './assets/ui/menu_bg.webp',
   './assets/ui/town_bg.webp',
   './assets/ui/button_frame.webp',
@@ -41,7 +41,6 @@ self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async cache => {
       await cache.addAll(CORE_ASSETS);
-      // Also cache Tailwind CDN so the app renders identically with zero internet
       try {
         const twReq = new Request('https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js', { mode: 'no-cors' });
         const twRes = await fetch(twReq);
@@ -61,6 +60,18 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request).then(resp => {
+        if (resp && resp.status === 200) {
+          const clone = resp.clone();
+          caches.open(CACHE_NAME).then(c => c.put('./index.html', clone));
+        }
+        return resp;
+      }).catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
   event.respondWith(
     caches.match(event.request, { ignoreSearch: false }).then(cached => {
       if (cached) return cached;
@@ -70,13 +81,7 @@ self.addEventListener('fetch', event => {
           caches.open(CACHE_NAME).then(c => c.put(event.request, clone));
         }
         return resp;
-      }).catch(() => {
-        // Offline fallback for navigation requests
-        if (event.request.mode === 'navigate') {
-          return caches.match('./index.html');
-        }
-        return caches.match(event.request, { ignoreSearch: true });
-      });
+      }).catch(() => caches.match(event.request, { ignoreSearch: true }));
     })
   );
 });
