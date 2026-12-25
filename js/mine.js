@@ -502,7 +502,8 @@ window.MineGame = {
         // Польовий рівень всередині спуску
         runLvl: 1,
         xp: 0,
-        xpNeed: 10,
+        xpNeed: 6,
+        momentum: 0,          // 0..100 шкала темпу (до x2.0 золота й досвіду за постійний рух!)
         perks: {
           ricochet: 0, magma: 0, shrapnel: 0, overheat: 0, drone: 0,
           arc: 0, collapse: 0, cryo: 0, leech: 0, sonic: 0,
@@ -511,6 +512,7 @@ window.MineGame = {
         },
         perkPower: {},        // накопичений множник рарності по перку
         activeSynergies: new Set(),
+        evolvedSynergies: new Set(),
         leechKills: 0,
         lastNovaHpRatio: 1.0,
         collapseCd: 0,
@@ -681,14 +683,26 @@ window.MineGame = {
     this.state.floaters.push({ x, y, text, color, size, life: 0.9, maxLife: 0.9, vy: -36 });
   },
 
+  getComboMult() {
+    const p = this.state && this.state.player;
+    if (!p) return 1;
+    return 1 + (Math.min(100, p.momentum || 0) / 100);
+  },
+
+  addMomentum(val) {
+    const p = this.state && this.state.player;
+    if (!p) return;
+    p.momentum = Math.min(100, (p.momentum || 0) + val);
+  },
+
   gainRunXp(amount) {
     const p = this.state.player;
-    const bonusMult = p.perks.magnet > 0 ? 1 + this.getPerkPower('magnet') * 0.35 : 1;
+    const bonusMult = (p.perks.magnet > 0 ? 1 + this.getPerkPower('magnet') * 0.35 : 1) * this.getComboMult();
     p.xp += amount * bonusMult;
     if (p.xp >= p.xpNeed && !this.paused) {
       p.xp -= p.xpNeed;
       p.runLvl += 1;
-      p.xpNeed = Math.round(p.xpNeed * 1.45 + 6);
+      p.xpNeed = Math.round(p.xpNeed * 1.28 + 4);
       if (this.onPerkPrompt) {
         this.paused = true;
         this.pointer.active = false;
@@ -704,6 +718,10 @@ window.MineGame = {
 
   hasSynergy(synId) {
     return this.state && this.state.player.activeSynergies.has(synId);
+  },
+
+  hasEvolution(synId) {
+    return this.state && this.state.player.evolvedSynergies && this.state.player.evolvedSynergies.has(synId);
   },
 
   applyPerk(offer) {
@@ -727,6 +745,21 @@ window.MineGame = {
           }
         });
         p.activeSynergies = next;
+
+        // Еволюція синергії (супер-форма), коли обидва перки активні і хоча б один >= 3 рівня (або сума >= 5)
+        if (window.SYNERGY_DEFS) {
+          for (const s of window.SYNERGY_DEFS) {
+            const l1 = p.perks[s.pair[0]] || 0;
+            const l2 = p.perks[s.pair[1]] || 0;
+            if (l1 > 0 && l2 > 0 && (l1 >= 3 || l2 >= 3 || l1 + l2 >= 5)) {
+              if (!p.evolvedSynergies.has(s.id)) {
+                p.evolvedSynergies.add(s.id);
+                this.showEventBanner(window.I18N.t('event.evolution', { name: window.I18N.t('synergy.' + s.id) }), '#f0abfc');
+                this.beep(640, 0.25, 'triangle', 0.08, 360);
+              }
+            }
+          }
+        }
       }
     }
     this.beep(520, 0.12, 'triangle', 0.06, 220);
@@ -779,16 +812,36 @@ window.MineGame = {
       e.stunTimer = Math.max(e.stunTimer || 0, opts.stun * sMult);
     }
     if (e.hp <= 0) {
-      // Бур-вампір: кожен 5-й убитий упритул (або дроном при синергії) жук лікує корпус
+      // Бур-вампір: кожен 5-й убитий упритул (або кожен 3-й при еволюції Кривавої пили!) лікує корпус
       const dist = Math.hypot(e.x - p.x, e.y - p.y);
       const countsForLeech = (p.perks.leech > 0) && (dist < 95 || (opts.isDrone && this.hasSynergy('blood_saw')));
       if (countsForLeech) {
         p.leechKills += 1;
-        if (p.leechKills >= 5) {
+        const needKills = this.hasEvolution('blood_saw') ? 3 : 5;
+        if (p.leechKills >= needKills) {
           p.leechKills = 0;
           const heal = 6 + Math.round(this.getPerkPower('leech') * 4);
           p.hp = Math.min(p.maxHp, p.hp + heal);
           this.addFloater(p.x, p.y - 26, `+${heal} HP`, '#4ade80', 13);
+        }
+      }
+      // Еволюція «Крижаний град» (frost_shatter): заморожений жук після смерті розлітається на 3 рикошетні крижані осколки!
+      if (this.hasEvolution('frost_shatter') && e.cryoTimer > 0 && !opts.isIceShard) {
+        for (let k = 0; k < 3; k++) {
+          const a = (k / 3) * Math.PI * 2 + Math.random() * 0.6;
+          st.bullets.push({
+            x: e.x, y: e.y,
+            vx: Math.cos(a) * 520,
+            vy: Math.sin(a) * 520,
+            dmg: p.baseTurretDmg * 0.85,
+            r: 4.2,
+            color: '#67e8f9',
+            life: 1.1,
+            bouncesLeft: 2,
+            bounces: 0,
+            isCryo: true,
+            isIceShard: true
+          });
         }
       }
       // Ланцюговий вибух (overload): підпалені або заморожені жуки вибухають після смерті
@@ -850,7 +903,8 @@ window.MineGame = {
         e.y += ny * 38;
         this.damageEnemy(e, dmg, { isFire: true, isExplosion: true, burn: 3.0, burnDps: 10 + pwr * 4 });
         if (this.hasSynergy('storm_core')) {
-          this.triggerChainLightning(e.x, e.y, e, p.baseTurretDmg * 0.65, 2);
+          const jumps = this.hasEvolution('storm_core') ? 5 : 2;
+          this.triggerChainLightning(e.x, e.y, e, p.baseTurretDmg * 0.72, jumps);
         }
       }
     }
@@ -861,14 +915,32 @@ window.MineGame = {
     const p = st.player;
     const pwr = this.getPerkPower('collapse');
     if (pwr <= 0) return;
-    const backX = p.x - Math.cos(p.angle) * 62;
-    const backY = p.y - Math.sin(p.angle) * 62;
+    const backX = p.x - Math.cos(p.angle) * 76;
+    const backY = p.y - Math.sin(p.angle) * 76;
     const radius = 92 + pwr * 14;
     const hell = this.hasSynergy('hell_tunnel');
+    const hellEvo = this.hasEvolution('hell_tunnel');
     st.rings.push({ x: backX, y: backY, r: 10, maxR: radius, color: hell ? '#f97316' : '#a8a29e', life: 0.35, maxLife: 0.35, width: 7 });
-    this.spawnParticles(backX, backY, hell ? '#fb923c' : '#78716c', 12, 130, 5);
+    this.spawnParticles(backX, backY, hell ? '#fb923c' : '#78716c', 14, 140, 5);
+
+    // Реальний завал тунелю позаду бура: засипає прохід блоком піску, відрізаючи переслідувачів!
+    const br = Math.floor(backY / TILE);
+    const bc = Math.floor(backX / TILE);
+    if (br > st.surfaceOffset + 1 && br < st.totalRows - 2 && bc > 1 && bc < st.totalCols - 2) {
+      if (st.grid[br][bc].type === B_EMPTY && Math.hypot(bc * TILE + TILE / 2 - p.x, br * TILE + TILE / 2 - p.y) > TILE * 1.15) {
+        const sDef = BLOCK_DEFS[B_SAND];
+        st.grid[br][bc] = { type: B_SAND, hp: sDef.hp, maxHp: sDef.hp, gold: 0, artifact: null, seed: Math.random() };
+      }
+    }
+
     if (hell) {
-      st.magmaZones.push({ x: backX, y: backY, r: 44, life: 3.5, maxLife: 3.5, dps: 16 + pwr * 6 });
+      st.magmaZones.push({
+        x: backX, y: backY,
+        r: hellEvo ? 68 : 44,
+        life: hellEvo ? 5.5 : 3.5,
+        maxLife: hellEvo ? 5.5 : 3.5,
+        dps: (hellEvo ? 24 : 16) + pwr * 6
+      });
     }
     for (const e of st.enemies) {
       if (e.hp <= 0) continue;
@@ -880,6 +952,7 @@ window.MineGame = {
         e.y += ny * 32;
         this.damageEnemy(e, p.baseTurretDmg * (0.6 + pwr * 0.3), {
           isExplosion: true,
+          isFire: hell,
           stun: 1.4 + pwr * 0.25,
           burn: hell ? 3.5 : 0,
           burnDps: hell ? 18 + pwr * 5 : 0
@@ -897,6 +970,23 @@ window.MineGame = {
     const fy = p.y + Math.sin(p.angle) * 28;
     const radius = 88 + pwr * 12;
     st.rings.push({ x: fx, y: fy, r: 12, maxR: radius, color: '#38bdf8', life: 0.28, maxLife: 0.28, width: 4 });
+    // Еволюція «Жива кузня» (living_forge): звукове кільце пускає 4 шрапнелі на всі боки!
+    if (this.hasEvolution('living_forge')) {
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI * 2 + p.angle;
+        st.bullets.push({
+          x: fx, y: fy,
+          vx: Math.cos(a) * 450,
+          vy: Math.sin(a) * 450,
+          dmg: p.baseTurretDmg * 0.9,
+          r: 4.2,
+          color: '#fbbf24',
+          life: 0.7,
+          isShrapnel: true,
+          bounces: 0
+        });
+      }
+    }
     // Пошкоджує сусідні блоки, розширюючи тунель
     const r0 = Math.max(1, Math.floor((fy - radius) / TILE));
     const r1 = Math.min(st.totalRows - 2, Math.floor((fy + radius) / TILE));
@@ -935,13 +1025,15 @@ window.MineGame = {
     this.spawnParticles(wx, wy, def ? def.chip : '#cbd5e1', 9, 130, 4);
     this.beep(cell.type === B_STONE ? 120 : 190, 0.05, 'square', 0.025, -40);
 
-    // Нарахування золота строго за кількість зруйнованих блоків (Пісок=1, Глина=2, Гравій=5, Камінь=10)
+    // Нарахування золота строго за кількість зруйнованих блоків (Пісок=1, Глина=2, Гравій=5) × Темп-комбо
+    this.addMomentum(5);
     const blockGold = def ? (def.gold || 0) : 0;
     if (blockGold > 0) {
-      st.runGold += blockGold;
+      const earnedGold = Math.max(1, Math.round(blockGold * this.getComboMult()));
+      st.runGold += earnedGold;
       if (cell.type === B_GRAVEL) {
         this.spawnParticles(wx, wy, '#facc15', 8, 130, 3.6);
-        this.addFloater(wx, wy - 6, window.I18N.t('float.gold', { val: blockGold }), '#fde047', 12);
+        this.addFloater(wx, wy - 6, window.I18N.t('float.gold', { val: earnedGold }), '#fde047', 12);
       }
       // Бур-вампір: гравійний блок відновлює міцність
       if (p.perks.leech > 0 && cell.type === B_GRAVEL) {
@@ -1513,24 +1605,114 @@ window.MineGame = {
       this.triggerSonicRing();
     }
 
-    // Дрон-перехоплювач: циркулярна пила на орбіті
+    // Шкала Темпу (Momentum): падає, якщо стоїш на місці, і тримається в русі!
+    p.momentum = Math.max(0, (p.momentum || 0) - dt * (hasInput ? 3.5 : 14));
+
+    // Вогнемет: б'є полум'ям по жуках поруч із корпусом
+    if (p.flameCd > 0) p.flameCd -= dt;
+    if (p.perks.flamethrower > 0 && p.flameCd <= 0) {
+      const pwr = this.getPerkPower('flamethrower');
+      p.flameCd = Math.max(0.28, 0.55 - pwr * 0.05);
+      const flameR = 88 + pwr * 10;
+      let hitAny = false;
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - p.x, e.y - p.y) <= flameR) {
+          this.damageEnemy(e, p.baseTurretDmg * (0.4 + pwr * 0.2), { isFire: true, burn: 2.5, burnDps: 10 + pwr * 4 });
+          hitAny = true;
+        }
+      }
+      if (hitAny) {
+        this.spawnParticles(p.x + Math.cos(p.turretAngle) * 28, p.y + Math.sin(p.turretAngle) * 28, '#fb923c', 7, 150, 4.5);
+      }
+    }
+
+    // Сейсмо-міни: залишає міни в тунелі; вибух б'є жуків І розносить сусідню породу!
+    if (p.mineCd > 0) p.mineCd -= dt;
+    if (p.perks.mines > 0 && hasInput && p.mineCd <= 0) {
+      const pwr = this.getPerkPower('mines');
+      p.mineCd = Math.max(1.6, 3.6 - pwr * 0.35);
+      st.mines.push({
+        x: p.x - Math.cos(p.angle) * 26,
+        y: p.y - Math.sin(p.angle) * 26,
+        r: 9,
+        blastR: 78 + pwr * 12,
+        dmg: p.baseTurretDmg * (1.5 + pwr * 0.55),
+        life: 16
+      });
+    }
+    for (let i = st.mines.length - 1; i >= 0; i--) {
+      const m = st.mines[i];
+      m.life -= dt;
+      if (m.life <= 0) { st.mines.splice(i, 1); continue; }
+      let triggered = false;
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - m.x, e.y - m.y) <= m.r + e.r + 14) { triggered = true; break; }
+      }
+      if (triggered) {
+        st.rings.push({ x: m.x, y: m.y, r: 8, maxR: m.blastR, color: '#f97316', life: 0.3, maxLife: 0.3, width: 6 });
+        this.spawnParticles(m.x, m.y, '#fb923c', 14, 170, 4.5);
+        st.shake = Math.max(st.shake, 5);
+        // Міна пробиває навколишню породу, відкриваючи шляхи відходу!
+        const r0 = Math.max(1, Math.floor((m.y - m.blastR * 0.78) / TILE));
+        const r1 = Math.min(st.totalRows - 2, Math.floor((m.y + m.blastR * 0.78) / TILE));
+        const c0 = Math.max(1, Math.floor((m.x - m.blastR * 0.78) / TILE));
+        const c1 = Math.min(st.totalCols - 2, Math.floor((m.x + m.blastR * 0.78) / TILE));
+        for (let rr = r0; rr <= r1; rr++) {
+          for (let cc = c0; cc <= c1; cc++) {
+            const cell = st.grid[rr][cc];
+            if (!cell || cell.type === B_EMPTY || cell.type === B_WALL) continue;
+            if (Math.hypot(cc * TILE + TILE / 2 - m.x, rr * TILE + TILE / 2 - m.y) <= m.blastR * 0.78) {
+              this.onBlockBroken(rr, cc, cell, true);
+            }
+          }
+        }
+        for (const e of st.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - m.x, e.y - m.y) <= m.blastR) {
+            this.damageEnemy(e, m.dmg, { isExplosion: true, isFire: true, stun: 0.6 });
+          }
+        }
+        st.mines.splice(i, 1);
+      }
+    }
+
+    // Турбо-досвід (magnet): періодичний імпульс по дрібних жуках поруч
+    if (p.magnetCd > 0) p.magnetCd -= dt;
+    if (p.perks.magnet > 0 && p.magnetCd <= 0) {
+      const pwr = this.getPerkPower('magnet');
+      p.magnetCd = 2.6;
+      const pulseR = 110 + pwr * 12;
+      st.rings.push({ x: p.x, y: p.y, r: 10, maxR: pulseR, color: '#a78bfa', life: 0.25, maxLife: 0.25, width: 3 });
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - p.x, e.y - p.y) <= pulseR) {
+          this.damageEnemy(e, p.baseTurretDmg * (0.3 + pwr * 0.12), { isExplosion: true });
+        }
+      }
+    }
+
+    // Дрон-перехоплювач: циркулярна пила на орбіті (еволюція Кривава пила = x1.5 розмір і швидкість!)
     if (p.perks.drone > 0) {
       const pwr = this.getPerkPower('drone');
-      p.droneAngle += dt * (3.2 + pwr * 0.45);
+      const sawEvo = this.hasEvolution('blood_saw');
+      p.droneAngle += dt * ((sawEvo ? 4.8 : 3.2) + pwr * 0.45);
       if (p.droneHitCd > 0) p.droneHitCd -= dt;
       if (p.droneHitCd <= 0) {
-        p.droneHitCd = 0.14;
+        p.droneHitCd = sawEvo ? 0.10 : 0.14;
         const count = Math.min(3, Math.max(1, Math.ceil(pwr / 1.8)));
-        const orbitR = 54;
+        const orbitR = sawEvo ? 60 : 54;
+        const hitR = sawEvo ? 26 : 18;
         for (let dIdx = 0; dIdx < count; dIdx++) {
           const da = p.droneAngle + (dIdx * Math.PI * 2) / count;
           const dx = p.x + Math.cos(da) * orbitR;
           const dy = p.y + Math.sin(da) * orbitR;
           for (const e of st.enemies) {
             if (e.hp <= 0) continue;
-            if (Math.hypot(e.x - dx, e.y - dy) <= e.r + 18) {
-              this.damageEnemy(e, p.baseTurretDmg * (0.55 + pwr * 0.25), { isDrone: true });
-              this.spawnParticles(e.x, e.y, '#fcd34d', 3, 90, 2.2);
+            if (Math.hypot(e.x - dx, e.y - dy) <= e.r + hitR) {
+              this.damageEnemy(e, p.baseTurretDmg * ((sawEvo ? 0.8 : 0.55) + pwr * 0.25), { isDrone: true });
+              this.spawnParticles(e.x, e.y, sawEvo ? '#f43f5e' : '#fcd34d', 3, 90, 2.2);
             }
           }
         }
@@ -1883,6 +2065,7 @@ window.MineGame = {
       }
 
       if (e.hp <= 0) {
+        this.addMomentum(9);
         this.spawnParticles(e.x, e.y, e.fill || (e.heavy ? '#fb923c' : '#ef4444'), 10, 140, 3.8);
         this.beep(110, 0.06, 'square', 0.03, -40);
         this.gainRunXp(e.xp || (e.heavy ? 4 : 2));
@@ -2443,28 +2626,30 @@ window.MineGame = {
       ctx.restore();
     }
 
-    // Дрон-перехоплювач (циркулярні пили на орбіті)
+    // Дрон-перехоплювач (циркулярні пили на орбіті; еволюція Кривава пила = x1.5 розмір і багряне сяйво!)
     if (p.perks.drone > 0) {
       const pwr = this.getPerkPower('drone');
+      const sawEvo = this.hasEvolution('blood_saw');
       const count = Math.min(3, Math.max(1, Math.ceil(pwr / 1.8)));
-      const orbitR = 54;
+      const orbitR = sawEvo ? 60 : 54;
+      const sawR = sawEvo ? 15 : 10;
       for (let dIdx = 0; dIdx < count; dIdx++) {
         const da = p.droneAngle + (dIdx * Math.PI * 2) / count;
         const dx = p.x + Math.cos(da) * orbitR;
         const dy = p.y + Math.sin(da) * orbitR;
         ctx.save();
         ctx.translate(dx, dy);
-        ctx.rotate(p.droneAngle * 6);
-        ctx.fillStyle = '#fbbf24';
-        ctx.strokeStyle = '#451a03';
-        ctx.lineWidth = 2;
+        ctx.rotate(p.droneAngle * (sawEvo ? 9 : 6));
+        ctx.fillStyle = sawEvo ? '#f43f5e' : '#fbbf24';
+        ctx.strokeStyle = sawEvo ? '#ffe4e6' : '#451a03';
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.arc(0, 0, sawR, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#0c0a09';
         ctx.beginPath();
-        ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+        ctx.arc(0, 0, sawEvo ? 5 : 3.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -2752,6 +2937,29 @@ window.MineGame = {
     ctx.globalAlpha = 1;
 
     ctx.restore();
+
+    // Шкала Темпу / Драйву (постійний рух = до x2.0 золота та досвіду!)
+    if ((p.momentum || 0) > 2) {
+      const pct = Math.min(1, p.momentum / 100);
+      const multStr = this.getComboMult().toFixed(2);
+      const gw = 136;
+      const gx = (w - gw) / 2;
+      const gy = 54;
+      ctx.save();
+      ctx.fillStyle = 'rgba(12, 10, 9, 0.78)';
+      ctx.fillRect(gx, gy, gw, 16);
+      ctx.fillStyle = pct > 0.75 ? '#f43f5e' : (pct > 0.4 ? '#f59e0b' : '#38bdf8');
+      ctx.fillRect(gx + 2, gy + 2, (gw - 4) * pct, 12);
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(gx, gy, gw, 16);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`🔥 DRIVE ×${multStr}`, w / 2, gy + 8.5);
+      ctx.restore();
+    }
 
     // Банер хвилі / боса / евакуації зверху екрана
     if (st.eventBanner) {
