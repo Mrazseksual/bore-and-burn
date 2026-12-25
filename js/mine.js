@@ -2981,21 +2981,21 @@ window.MineGame = {
         const y = r * TILE;
 
         if (cell.type === B_EMPTY) {
-          // Текстура задньої стінки тунелю
-          ctx.strokeStyle = 'rgba(255,255,255,0.025)';
-          ctx.strokeRect(x, y, TILE, TILE);
           continue;
         }
 
         if (cell.type === B_WALL) {
-          ctx.fillStyle = '#111827';
+          ctx.fillStyle = '#0f172a';
           ctx.fillRect(x, y, TILE, TILE);
-          ctx.fillStyle = '#1f2937';
-          ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
           continue;
         }
 
-        // Безшовна нарізка текстури породи (6x6 блоків на одну безшовну текстуру)
+        const topEmpty = r > 0 && st.grid[r - 1][c].type === B_EMPTY;
+        const botEmpty = r < st.totalRows - 1 && st.grid[r + 1][c].type === B_EMPTY;
+        const leftEmpty = c > 0 && st.grid[r][c - 1].type === B_EMPTY;
+        const rightEmpty = c < st.totalCols - 1 && st.grid[r][c + 1].type === B_EMPTY;
+
+        // Безшовна нарізка текстури породи (6x6 блоків на одну суцільну текстуру землі без сітки!)
         const def = BLOCK_DEFS[cell.type];
         const customBlockImg = def && def.asset ? window.getLoadedImage(def.asset) : null;
 
@@ -3003,35 +3003,40 @@ window.MineGame = {
           const tilesPerTex = 6;
           const sw = customBlockImg.naturalWidth / tilesPerTex;
           const sh = customBlockImg.naturalHeight / tilesPerTex;
-          const sx = (c % tilesPerTex) * sw;
-          const sy = (r % tilesPerTex) * sh;
-          ctx.drawImage(customBlockImg, sx, sy, sw, sh, x, y, TILE, TILE);
-
-          // Ледь помітна сітка блоків + контрастна обводка по краях, де блок межує з тунелем або іншою породою
-          ctx.strokeStyle = 'rgba(20, 15, 10, 0.14)';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
-
-          const topEmpty = r > 0 && st.grid[r - 1][c].type === B_EMPTY;
-          const botEmpty = r < st.totalRows - 1 && st.grid[r + 1][c].type === B_EMPTY;
-          const leftEmpty = c > 0 && st.grid[r][c - 1].type === B_EMPTY;
-          const rightEmpty = c < st.totalCols - 1 && st.grid[r][c + 1].type === B_EMPTY;
-          if (topEmpty || botEmpty || leftEmpty || rightEmpty) {
-            ctx.fillStyle = '#1b1613';
-            if (topEmpty) ctx.fillRect(x, y, TILE, 3);
-            if (botEmpty) ctx.fillRect(x, y + TILE - 3, TILE, 3);
-            if (leftEmpty) ctx.fillRect(x, y, 3, TILE);
-            if (rightEmpty) ctx.fillRect(x + TILE - 3, y, 3, TILE);
-          }
+          const tsx = (c % tilesPerTex) * sw;
+          const tsy = (r % tilesPerTex) * sh;
+          ctx.drawImage(customBlockImg, tsx, tsy, sw, sh, x, y, TILE + 0.5, TILE + 0.5);
         } else {
           ctx.fillStyle = def.fill;
-          ctx.fillRect(x, y, TILE, TILE);
-          ctx.fillStyle = def.hi;
-          ctx.fillRect(x, y, TILE, 3);
-          ctx.fillRect(x, y, 3, TILE);
+          ctx.fillRect(x, y, TILE + 0.5, TILE + 0.5);
+          // Органічні мінеральні вкраплення замість кубиків, щоб глибокі породи теж виглядали цільною скелею
+          const h1 = ((r * 73856093) ^ (c * 19349663)) >>> 0;
           ctx.fillStyle = def.shade;
-          ctx.fillRect(x, y + TILE - 4, TILE, 4);
-          ctx.fillRect(x + TILE - 4, y, 4, TILE);
+          ctx.globalAlpha = 0.28;
+          ctx.fillRect(x + (h1 % 26) + 4, y + ((h1 >> 5) % 24) + 4, 10, 6);
+          ctx.fillStyle = def.hi;
+          ctx.globalAlpha = 0.22;
+          ctx.fillRect(x + ((h1 >> 9) % 28) + 6, y + ((h1 >> 13) % 28) + 6, 6, 4);
+          ctx.globalAlpha = 1;
+        }
+
+        // Рельєфний зріз породи ТІЛЬКИ на межі з проритим тунелем (суцільна земля всередині!)
+        if (topEmpty || botEmpty || leftEmpty || rightEmpty) {
+          ctx.fillStyle = 'rgba(18, 13, 10, 0.85)';
+          if (topEmpty) ctx.fillRect(x, y, TILE, 3);
+          if (botEmpty) ctx.fillRect(x, y + TILE - 3, TILE, 3);
+          if (leftEmpty) ctx.fillRect(x, y, 3, TILE);
+          if (rightEmpty) ctx.fillRect(x + TILE - 3, y, 3, TILE);
+
+          ctx.fillStyle = def.hi;
+          ctx.globalAlpha = 0.22;
+          if (topEmpty) ctx.fillRect(x, y + 3, TILE, 2);
+          if (leftEmpty) ctx.fillRect(x + 3, y, 2, TILE);
+          ctx.fillStyle = def.shade;
+          ctx.globalAlpha = 0.35;
+          if (botEmpty) ctx.fillRect(x, y + TILE - 6, TILE, 3);
+          if (rightEmpty) ctx.fillRect(x + TILE - 6, y, 3, TILE);
+          ctx.globalAlpha = 1;
         }
 
         // ВБУДОВАНЕ ЗОЛОТО прямо всередині блоку (піску, глини чи каменю)
