@@ -177,7 +177,11 @@ window.AppUI = {
       }
     }
     if (result.won) {
-      save.mineLevel = (save.mineLevel || 1) + 1;
+      const playedLvl = result.mineLevel || save.selectedMineLevel || save.mineLevel || 1;
+      if (playedLvl >= (save.mineLevel || 1)) {
+        save.mineLevel = (save.mineLevel || 1) + 1;
+        save.selectedMineLevel = save.mineLevel;
+      }
       if (save.mineLevel >= window.AUTOMINE_CONFIG.unlockLevel) {
         if (!save.automine) save.automine = { lvl: 1, lastClaimAt: Date.now() };
         else if (!save.automine.lastClaimAt) save.automine.lastClaimAt = Date.now();
@@ -288,7 +292,8 @@ window.AppUI = {
     const res = window.startSmeltJob(save);
     if (!res.ok) {
       if (res.reason === 'gold') {
-        this.showToast(window.I18N.t('smelter.no_gold', { cost: window.SMELTER_CONFIG.goldCost }));
+        const sCfg = window.getSmelterConfigForSave(save);
+        this.showToast(window.I18N.t('smelter.no_gold', { cost: sCfg.goldCost }));
       } else {
         this.showToast(window.I18N.t('smelter.full_toast'));
       }
@@ -395,7 +400,15 @@ window.AppUI = {
   openBuilding(id) {
     const save = window.AppState.save;
     if (id === 'mine') {
-      this.startMineDescent();
+      if ((save.mineLevel || 1) >= 2) {
+        if (!save.selectedMineLevel || save.selectedMineLevel > save.mineLevel) {
+          save.selectedMineLevel = save.mineLevel;
+        }
+        window.AppState.modal = 'mine_select';
+        this.render();
+      } else {
+        this.startMineDescent();
+      }
       return;
     }
     if (window.BUILDING_ECONOMY && window.BUILDING_ECONOMY[id]) {
@@ -409,9 +422,6 @@ window.AppUI = {
       save.justUnlockedTown = false;
       window.writeSave(save);
       if (id === 'lab' && !window.AppState.labTab) window.AppState.labTab = 'upgrades';
-      if (id === 'merchant' && !window.AppState.merchantTab) {
-        window.AppState.merchantTab = save.artifacts.length > 0 ? 'sell' : 'supply';
-      }
       window.AppState.modal = id;
       this.render();
       if (id === 'workshop') {
@@ -420,6 +430,69 @@ window.AppUI = {
       return;
     }
     this.showToast(window.I18N.t('building.coming_soon'));
+  },
+
+  stepMineLevel(delta) {
+    const save = window.AppState.save;
+    const maxLvl = Math.max(1, save.mineLevel || 1);
+    const cur = Math.max(1, Math.min(maxLvl, save.selectedMineLevel || maxLvl));
+    save.selectedMineLevel = Math.max(1, Math.min(maxLvl, cur + delta));
+    window.writeSave(save);
+    if (window.GameAudio && save.soundOn) window.GameAudio.pickup();
+    this.renderModalOnly();
+  },
+
+  setMineLevel(lvl) {
+    const save = window.AppState.save;
+    const maxLvl = Math.max(1, save.mineLevel || 1);
+    save.selectedMineLevel = Math.max(1, Math.min(maxLvl, lvl));
+    window.writeSave(save);
+    if (window.GameAudio && save.soundOn) window.GameAudio.pickup();
+    this.renderModalOnly();
+  },
+
+  launchSelectedMine() {
+    window.AppState.modal = null;
+    this.startMineDescent();
+  },
+
+  openMinePause() {
+    if (window.AppState.screen !== 'mine' || !window.MineGame || !window.MineGame.active) return;
+    if (window.AppState.modal && window.AppState.modal !== 'pause') return;
+    if (window.AppState.modal === 'pause') {
+      this.resumeFromPause();
+      return;
+    }
+    window.MineGame.paused = true;
+    window.MineGame.pointer.active = false;
+    if (window.GameAudio) window.GameAudio.stopDrillLoop();
+    window.AppState.modal = 'pause';
+    this.renderModalOnly();
+  },
+
+  resumeFromPause() {
+    if (window.AppState.modal !== 'pause') return;
+    window.AppState.modal = null;
+    if (window.MineGame && window.MineGame.active) {
+      window.MineGame.paused = false;
+      window.MineGame.lastTime = performance.now();
+    }
+    this.renderModalOnly();
+  },
+
+  retreatFromMine() {
+    window.AppState.modal = null;
+    if (window.MineGame && window.MineGame.active) {
+      window.MineGame.finishRun(false);
+    }
+  },
+
+  toggleMineSound() {
+    const save = window.AppState.save;
+    save.soundOn = !save.soundOn;
+    window.writeSave(save);
+    if (window.GameAudio && !save.soundOn) window.GameAudio.stopDrillLoop();
+    this.renderModalOnly();
   },
 
   confirmBuildOrUpgrade(id) {
@@ -440,9 +513,6 @@ window.AppUI = {
       this.showToast(window.I18N.t('build.built_toast', { name }));
       window.AppState.modal = id;
       if (id === 'lab' && !window.AppState.labTab) window.AppState.labTab = 'upgrades';
-      if (id === 'merchant' && !window.AppState.merchantTab) {
-        window.AppState.merchantTab = save.artifacts.length > 0 ? 'sell' : 'supply';
-      }
     } else {
       this.showToast(window.I18N.t('build.upgraded_toast', { name, lvl: res.newLvl }));
     }
@@ -464,8 +534,7 @@ window.AppUI = {
     if (!def) return;
     if (!Array.isArray(save.activeConsumables)) save.activeConsumables = [];
     if (save.activeConsumables.includes(consId)) return;
-    const mods = window.getMerchantModifiers(save);
-    const finalCost = Math.round(def.cost * mods.supplyMult);
+    const finalCost = window.getConsumableCost ? window.getConsumableCost(save, def) : Math.round(def.cost * window.getMerchantModifiers(save).supplyMult);
     if (save.gold < finalCost) return;
     save.gold -= finalCost;
     save.activeConsumables.push(consId);
@@ -1760,8 +1829,18 @@ window.AppUI = {
             </div>
           </div>
 
-          <div class="w-full max-w-[440px] flex items-center justify-center px-1">
-            <span id="hudRadar" class="hidden items-center gap-1 px-2.5 py-0.5 rounded bg-gradient-to-b from-cyan-950/95 to-stone-950/95 border border-cyan-400/55 text-[11px] font-bold text-cyan-200 shadow-lg animate-pulse"></span>
+          <div class="w-full max-w-[440px] flex items-center justify-between gap-2 px-1">
+            <div class="flex-1 flex items-center justify-start">
+              <span id="hudRadar" class="hidden items-center gap-1 px-2.5 py-0.5 rounded bg-gradient-to-b from-cyan-950/95 to-stone-950/95 border border-cyan-400/55 text-[11px] font-bold text-cyan-200 shadow-lg animate-pulse"></span>
+            </div>
+            <button
+              type="button"
+              ontouchstart="event.preventDefault(); event.stopPropagation(); AppUI.openMinePause()"
+              onclick="AppUI.openMinePause()"
+              aria-label="Pause"
+              class="pointer-events-auto w-9 h-9 rounded-lg bg-stone-950/90 border border-amber-500/60 text-amber-300 flex items-center justify-center shadow-[0_4px_12px_rgba(0,0,0,0.85)] active:scale-90 hover:border-amber-300 transition cursor-pointer shrink-0">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+            </button>
           </div>
         </div>
 
@@ -1788,6 +1867,148 @@ window.AppUI = {
     const modal = window.AppState.modal;
     const save = window.AppState.save;
     if (!modal) return '';
+
+    if (modal === 'mine_select') {
+      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const mp = window.getMineParams(save);
+      const isUk = window.I18N.lang !== 'en';
+      const goldMult = window.getMineGoldMult ? window.getMineGoldMult(mp.level) : 1;
+      const armed = Array.isArray(save.activeConsumables) ? save.activeConsumables : [];
+      const mutName = mp.mutator ? t(`mut.${mp.mutator.id}.name`) : (isUk ? 'Стандартна шахта' : 'Standard Mine');
+      const mutDesc = mp.mutator ? t(`mut.${mp.mutator.id}.desc`) : (isUk ? 'Чистий спуск без модифікаторів' : 'Clean descent with no mutators');
+      const unit = isUk ? 'м' : 'm';
+
+      return `
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
+          <div class="ui-modal-frame w-full max-w-sm space-y-3 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
+            <div class="text-center space-y-0.5">
+              <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${isUk ? 'ВИБІР РІВНЯ ШАХТИ' : 'SELECT MINE LEVEL'}</h2>
+              <p class="text-[11px] text-stone-300">${isUk ? `Відкрито рівнів: ${mp.maxUnlocked}` : `Unlocked levels: ${mp.maxUnlocked}`}</p>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-stone-950/90 border border-amber-500/45">
+              <button type="button" onclick="AppUI.stepMineLevel(-1)" ${mp.level <= 1 ? 'disabled' : ''} class="w-10 h-10 rounded-lg border font-black text-base flex items-center justify-center ${mp.level > 1 ? 'bg-stone-800 border-amber-400/70 text-amber-200 hover:brightness-110 cursor-pointer' : 'bg-stone-900 border-stone-800 text-stone-600 cursor-not-allowed'}">◀</button>
+              <div class="text-center flex-1">
+                <div class="text-xl font-mono font-black text-amber-300 leading-none">LV.${mp.level}</div>
+                <div class="text-[10px] font-bold text-stone-400 mt-1">${mp.level === mp.maxUnlocked ? (isUk ? 'НОВИЙ РУБІЖ' : 'FRONTIER') : (isUk ? 'ПОВТОРНИЙ ЗАЇЗД' : 'REPLAY')}</div>
+              </div>
+              <button type="button" onclick="AppUI.stepMineLevel(1)" ${mp.level >= mp.maxUnlocked ? 'disabled' : ''} class="w-10 h-10 rounded-lg border font-black text-base flex items-center justify-center ${mp.level < mp.maxUnlocked ? 'bg-stone-800 border-amber-400/70 text-amber-200 hover:brightness-110 cursor-pointer' : 'bg-stone-900 border-stone-800 text-stone-600 cursor-not-allowed'}">▶</button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 text-center text-[11px] font-mono">
+              <div class="p-2 rounded-lg bg-stone-950/85 border border-stone-800">
+                <div class="text-[9px] text-stone-400 uppercase">${isUk ? 'Глибина' : 'Depth'}</div>
+                <div class="font-black text-stone-100">${mp.displayDepth}${unit}</div>
+              </div>
+              <div class="p-2 rounded-lg bg-stone-950/85 border border-stone-800">
+                <div class="text-[9px] text-stone-400 uppercase">${isUk ? 'Час' : 'Time'}</div>
+                <div class="font-black text-amber-200">${window.formatTimeMMSS(mp.surviveSec)}</div>
+              </div>
+              <div class="p-2 rounded-lg bg-stone-950/85 border border-stone-800">
+                <div class="text-[9px] text-stone-400 uppercase">${isUk ? 'Золото' : 'Gold'}</div>
+                <div class="font-black text-amber-300">×${goldMult >= 10 ? Math.round(goldMult) : goldMult.toFixed(1)}</div>
+              </div>
+            </div>
+
+            <div class="p-2.5 rounded-xl bg-stone-950/80 border border-stone-700/70 flex items-center gap-2 text-left">
+              <div class="w-8 h-8 rounded bg-stone-900 border border-amber-500/40 flex items-center justify-center shrink-0">
+                ${mp.mutator ? window.getIconSVG(mp.mutator.id, 'w-5 h-5') : window.UI_ICONS.depth}
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold text-amber-200 truncate">${mutName}</div>
+                <div class="text-[10px] text-stone-300 leading-snug">${mutDesc}</div>
+              </div>
+            </div>
+
+            ${armed.length > 0 ? `
+              <div class="flex items-center justify-center gap-1.5 flex-wrap">
+                ${armed.map(cid => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-950/85 border border-emerald-400/50 text-[10px] font-bold text-emerald-200">${window.getIconSVG(cid, 'w-3.5 h-3.5')} ${t(`cons.${cid}.name`)}</span>`).join('')}
+              </div>
+            ` : ''}
+
+            <div class="flex items-center gap-2 pt-1">
+              <button type="button" onclick="AppUI.closeModal()" class="px-3.5 py-2.5 rounded-xl bg-stone-900 border border-stone-600 text-stone-200 font-extrabold text-xs uppercase cursor-pointer hover:border-amber-400">
+                ${t('common.close')}
+              </button>
+              <button type="button" onclick="AppUI.launchSelectedMine()" class="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/80 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 cursor-pointer shadow-lg">
+                ${isUk ? `СПУСК НА LV.${mp.level}` : `DESCEND LV.${mp.level}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'pause') {
+      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const isUk = window.I18N.lang !== 'en';
+      const st = window.MineGame && window.MineGame.state;
+      const perksMap = (st && st.player && st.player.perks) || {};
+      const activePerks = Object.entries(perksMap).filter(([, lvl]) => lvl > 0);
+      const allSynergies = Array.isArray(window.SYNERGIES) ? window.SYNERGIES : [];
+      const unlockedSyns = allSynergies.filter(s => s.requires && s.requires.every(r => (perksMap[r] || 0) > 0));
+      const nearSyns = allSynergies.filter(s => s.requires && s.requires.some(r => (perksMap[r] || 0) > 0) && !s.requires.every(r => (perksMap[r] || 0) > 0)).slice(0, 3);
+
+      return `
+        <div class="fixed inset-0 z-30 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2">
+          <div class="ui-modal-frame-tall w-full max-w-md max-h-[90vh] flex flex-col space-y-2.5 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${isUk ? 'ПАУЗА' : 'PAUSED'}</h2>
+                <p class="text-[11px] text-stone-300">${isUk ? `Шахта LV.${(st && st.mineLevel) || 1} · Збірка перків` : `Mine LV.${(st && st.mineLevel) || 1} · Active Build`}</p>
+              </div>
+              <button type="button" onclick="AppUI.toggleMineSound()" class="px-2.5 py-1.5 rounded-lg bg-stone-950/90 border border-amber-500/50 text-[11px] font-black text-amber-200 cursor-pointer hover:border-amber-300">
+                ${save.soundOn ? t('menu.sound_on') : t('menu.sound_off')}
+              </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto space-y-2.5 pr-1">
+              <div class="p-2.5 rounded-xl bg-stone-950/85 border border-stone-800 space-y-1.5">
+                <div class="text-[10px] font-black uppercase tracking-wider text-amber-300/90">${isUk ? `Активні перки (${activePerks.length})` : `Active Perks (${activePerks.length})`}</div>
+                ${activePerks.length === 0
+                  ? `<div class="text-[11px] text-stone-400 py-2 text-center">${isUk ? 'Ще не вибрано жодного перку — копай і підвищуй рівень!' : 'No perks yet — drill and level up!'}</div>`
+                  : `<div class="grid grid-cols-2 gap-1.5">
+                      ${activePerks.map(([pid, lvl]) => `
+                        <div class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-stone-900/90 border border-stone-700/70">
+                          ${window.getIconSVG(pid, 'w-4 h-4')}
+                          <span class="text-[11px] font-bold text-stone-100 truncate flex-1">${t(`perk.${pid}.name`)}</span>
+                          <span class="text-[10px] font-mono font-black text-amber-300">×${lvl}</span>
+                        </div>
+                      `).join('')}
+                    </div>`}
+              </div>
+
+              ${(unlockedSyns.length > 0 || nearSyns.length > 0) ? `
+                <div class="p-2.5 rounded-xl bg-stone-950/85 border border-purple-500/35 space-y-1.5">
+                  <div class="text-[10px] font-black uppercase tracking-wider text-purple-300">${isUk ? 'Синергії / Еволюції' : 'Synergies / Evolutions'}</div>
+                  ${unlockedSyns.map(s => `
+                    <div class="px-2 py-1 rounded-lg bg-purple-950/60 border border-purple-400/60 text-[11px] text-purple-100 flex items-center justify-between gap-2">
+                      <span class="font-black truncate">★ ${t(`syn.${s.id}.name`)}</span>
+                      <span class="text-[9px] font-black uppercase text-emerald-300 shrink-0">${isUk ? 'АКТИВНО' : 'ACTIVE'}</span>
+                    </div>
+                  `).join('')}
+                  ${nearSyns.map(s => `
+                    <div class="px-2 py-1 rounded-lg bg-stone-900/80 border border-stone-700/60 text-[10px] text-stone-300 flex items-center justify-between gap-2">
+                      <span class="font-bold text-stone-200 truncate">${t(`syn.${s.id}.name`)}</span>
+                      <span class="text-[9px] text-stone-400 shrink-0">${s.requires.map(r => ((perksMap[r] || 0) > 0 ? '✓ ' : '+ ') + t(`perk.${r}.name`)).join(' · ')}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="space-y-1.5 pt-1">
+              <button type="button" onclick="AppUI.resumeFromPause()" class="w-full py-2.5 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/80 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 cursor-pointer">
+                ${isUk ? 'ПРОДОВЖИТИ ЗАЇЗД' : 'RESUME RUN'}
+              </button>
+              <button type="button" onclick="AppUI.retreatFromMine()" class="w-full py-2 rounded-xl bg-red-950/80 border border-red-500/50 text-red-200 font-extrabold text-[11px] uppercase tracking-wider hover:bg-red-900/80 cursor-pointer">
+                ${isUk ? 'ЕВАКУЮВАТИСЯ ДОСТРОКОВО (50% ЗОЛОТА)' : 'RETREAT EARLY (50% GOLD)'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
 
     if (modal === 'build') {
       const mFrame = window.ASSET_PATHS.ui.modalFrame;
@@ -1861,7 +2082,7 @@ window.AppUI = {
         </div>
       ` + (window.MERCHANT_CONSUMABLES || []).map(c => {
         const isArmed = armed.includes(c.id);
-        const finalCost = Math.round(c.cost * mods.supplyMult);
+        const finalCost = window.getConsumableCost ? window.getConsumableCost(save, c) : Math.round(c.cost * mods.supplyMult);
         const canBuy = !isArmed && save.gold >= finalCost;
         return `
           <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${isArmed ? cRare : cCommon}');">
@@ -2678,45 +2899,126 @@ window.AppUI = {
     if (modal === 'result' && window.AppState.lastResult) {
       const mFrame = window.ASSET_PATHS.ui.modalFrame;
       const res = window.AppState.lastResult;
+      const isUk = window.I18N.lang !== 'en';
+      const gs = res.goldStats || {};
+      const goldSources = [
+        { k: 'veins', label: isUk ? 'Жили' : 'Veins', val: gs.veins || 0, col: 'text-amber-300' },
+        { k: 'chests', label: isUk ? 'Сундуки' : 'Chests', val: gs.chests || 0, col: 'text-yellow-300' },
+        { k: 'burrows', label: isUk ? 'Портали' : 'Burrows', val: gs.burrows || 0, col: 'text-purple-300' },
+        { k: 'boss', label: isUk ? 'Бос' : 'Boss', val: gs.boss || 0, col: 'text-orange-300' },
+        { k: 'extraction', label: isUk ? 'Евакуація' : 'Extract', val: gs.extraction || 0, col: 'text-emerald-300' }
+      ].filter(x => x.val > 0);
+
+      const totalKills = Object.values(res.killsByType || {}).reduce((a, b) => a + (b || 0), 0);
+      const dmgMap = res.dmgStats || {};
+      const dmgLabels = {
+        turret: isUk ? 'Турель' : 'Turret',
+        drill: isUk ? 'Бур / Таран' : 'Drill / Ram',
+        drone: isUk ? 'Дрони' : 'Drones',
+        flamethrower: isUk ? 'Вогнемет' : 'Flamethrower',
+        blast: isUk ? 'Вибухи / Перки' : 'Blasts / Perks',
+        burn: isUk ? 'Опік' : 'Burn',
+        perks: isUk ? 'Перки' : 'Perks'
+      };
+      const dmgColors = {
+        turret: 'bg-sky-400',
+        drill: 'bg-amber-400',
+        drone: 'bg-cyan-400',
+        flamethrower: 'bg-orange-500',
+        blast: 'bg-rose-500',
+        burn: 'bg-orange-400',
+        perks: 'bg-purple-400'
+      };
+      const dmgEntries = Object.entries(dmgMap)
+        .filter(([, v]) => v > 0)
+        .sort((a, b) => b[1] - a[1]);
+      const totalDmg = dmgEntries.reduce((s, [, v]) => s + v, 0);
+      const topDmg = dmgEntries.slice(0, 4);
+
       return `
         <div class="fixed inset-0 z-30 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2">
-          <div class="ui-modal-frame w-full max-w-sm space-y-3 text-center drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
-            <div class="space-y-1">
-              <h2 class="text-lg font-black uppercase tracking-wider ${res.won ? 'text-emerald-300' : 'text-red-400'} drop-shadow">
-                ${res.won ? t('result.win_title') : t('result.lose_title')}
+          <div class="ui-modal-frame-tall w-full max-w-md max-h-[92vh] flex flex-col space-y-2.5 text-center drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
+            <div class="space-y-0.5">
+              <h2 class="text-base sm:text-lg font-black uppercase tracking-wider ${res.won ? 'text-emerald-300' : 'text-red-400'} drop-shadow">
+                ${res.won ? t('result.win_title') : t('result.lose_title')} · LV.${res.mineLevel || 1}
               </h2>
-              <p class="text-xs text-stone-300 leading-snug">
+              <p class="text-[11px] text-stone-300 leading-snug">
                 ${res.won ? t('result.win_sub') : t('result.lose_sub')}
               </p>
             </div>
 
-            <div class="p-3.5 rounded-xl bg-stone-950 border border-stone-800 space-y-1.5 text-xs font-mono text-left">
-              <div class="flex items-center gap-1.5 ${res.won ? 'text-amber-300 font-bold' : 'text-red-400 line-through'}">
-                ${window.UI_ICONS.coin}<span>${res.won ? t('result.gold_kept', { val: res.goldEarned }) : t('result.gold_lost', { val: res.goldEarned })}</span>
+            <div class="flex-1 overflow-y-auto space-y-2 pr-0.5 text-left">
+              <!-- Основні підсумки -->
+              <div class="p-3 rounded-xl bg-stone-950/90 border border-stone-800 space-y-1.5 text-xs font-mono">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 ${res.won ? 'text-amber-300 font-bold' : 'text-red-300 font-bold'}">
+                    ${window.UI_ICONS.coin}<span>${res.won ? t('result.gold_kept', { val: res.goldEarned }) : t('result.gold_lost', { val: res.goldEarned })}</span>
+                  </div>
+                  <span class="text-[10px] text-stone-400">${window.formatTimeMMSS(res.elapsed || 0)}</span>
+                </div>
+                ${(res.ingotsEarned || 0) > 0 ? `
+                  <div class="flex items-center gap-1.5 text-orange-300 font-bold">
+                    ${window.UI_ICONS.ingot}<span>${t('result.ingots_kept', { n: res.ingotsEarned })}</span>
+                  </div>
+                ` : ''}
+                <div class="flex items-center justify-between gap-2 text-[11px]">
+                  <div class="flex items-center gap-1.5 text-cyan-300 font-bold">
+                    ${window.UI_ICONS.relic}<span>${t('result.artifacts_kept', { n: res.artifactsFound.length })} <span class="text-stone-400">(${res.relicProgress !== undefined ? res.relicProgress : save.artifacts.length}/3 → +1)</span></span>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between gap-2 text-[11px] text-stone-300">
+                  <div class="flex items-center gap-1.5">${window.UI_ICONS.depth}<span>${t('result.depth_reached', { d: res.maxDepth })}</span></div>
+                  <span class="text-rose-300 font-bold">${isUk ? `Жуків: ${totalKills}` : `Kills: ${totalKills}`}</span>
+                </div>
               </div>
-              ${(res.ingotsEarned || 0) > 0 ? `
-                <div class="flex items-center gap-1.5 text-orange-300 font-bold">
-                  ${window.UI_ICONS.ingot}<span>${t('result.ingots_kept', { n: res.ingotsEarned })}</span>
+
+              <!-- Розбивка золота -->
+              ${goldSources.length > 0 ? `
+                <div class="p-2.5 rounded-xl bg-stone-950/85 border border-stone-800 space-y-1">
+                  <div class="text-[10px] font-black uppercase tracking-wider text-amber-300/90">${isUk ? 'Джерела золота' : 'Gold Breakdown'}</div>
+                  <div class="flex flex-wrap gap-1.5 text-[10px] font-mono">
+                    ${goldSources.map(s => `<span class="px-2 py-0.5 rounded bg-stone-900 border border-stone-700/70 ${s.col} font-bold">${s.label}: +${s.val}</span>`).join('')}
+                  </div>
                 </div>
               ` : ''}
-              <div class="flex items-center gap-1.5 text-cyan-300 font-bold">
-                ${window.UI_ICONS.relic}<span>${t('result.artifacts_kept', { n: res.artifactsFound.length })} <span class="text-stone-400">(${res.relicProgress !== undefined ? res.relicProgress : save.artifacts.length}/3 → +1)</span></span>
-              </div>
-              <div class="flex items-center gap-1.5 text-stone-300">
-                ${window.UI_ICONS.depth}<span>${t('result.depth_reached', { d: res.maxDepth })}</span>
-              </div>
-            </div>
 
-            ${res.newlyUnlocked ? `
-              <div class="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs font-bold text-emerald-200">
-                ${t('town.unlocked_banner')}
-              </div>
-            ` : ''}
+              <!-- Топ джерел урону -->
+              ${topDmg.length > 0 && totalDmg > 0 ? `
+                <div class="p-2.5 rounded-xl bg-stone-950/85 border border-stone-800 space-y-1.5">
+                  <div class="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-sky-300/90">
+                    <span>${isUk ? 'Статистика урону' : 'Damage Breakdown'}</span>
+                    <span class="font-mono text-stone-400">${Math.round(totalDmg)}</span>
+                  </div>
+                  <div class="space-y-1">
+                    ${topDmg.map(([src, val]) => {
+                      const pct = Math.max(1, Math.round((val / totalDmg) * 100));
+                      return `
+                        <div class="space-y-0.5">
+                          <div class="flex justify-between text-[10px] font-mono">
+                            <span class="text-stone-200 font-bold">${dmgLabels[src] || src}</span>
+                            <span class="text-stone-300">${Math.round(val)} <span class="text-stone-500">(${pct}%)</span></span>
+                          </div>
+                          <div class="w-full h-1.5 rounded-full bg-stone-900 overflow-hidden">
+                            <div class="h-full ${dmgColors[src] || 'bg-amber-400'}" style="width:${pct}%"></div>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              ` : ''}
+
+              ${res.newlyUnlocked ? `
+                <div class="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs font-bold text-emerald-200 text-center">
+                  ${t('town.unlocked_banner')}
+                </div>
+              ` : ''}
+            </div>
 
             <button
               type="button"
               onclick="AppUI.returnFromMineToTown()"
-              class="w-full py-3 rounded-xl bg-amber-500 text-stone-950 font-black text-sm hover:bg-amber-400 cursor-pointer">
+              class="w-full py-2.5 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/80 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 cursor-pointer">
               ${t('result.to_town')}
             </button>
           </div>
@@ -2872,4 +3174,14 @@ window.AppUI = {
 
 window.addEventListener('DOMContentLoaded', () => {
   window.AppUI.init();
+  window.addEventListener('keydown', (e) => {
+    if ((e.code === 'Escape' || e.code === 'KeyP') && window.AppState && window.AppState.screen === 'mine') {
+      window.AppUI.openMinePause();
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && window.AppState && window.AppState.screen === 'mine' && !window.AppState.modal && window.MineGame && window.MineGame.active) {
+      window.AppUI.openMinePause();
+    }
+  });
 });

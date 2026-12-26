@@ -723,6 +723,8 @@ window.MineGame = {
       })(),
 
       runGold: 0,
+      goldStats: { veins: 0, chests: 0, burrows: 0, boss: 0, extraction: 0 },
+      dmgStats: {},
       runIngots: 0,
       runKills: {},
       rerollsLeft: (save.lab && save.lab.reroll) || 0,
@@ -1409,6 +1411,16 @@ window.MineGame = {
       dmg *= window.getBestiaryBonuses(st.bestiarySave, e.type).dmgMult;
     }
 
+    const dealt = Math.min(Math.max(0, e.hp), dmg);
+    if (st.dmgStats && dealt > 0) {
+      const src = opts.source
+        || (opts.isDrill ? 'drill'
+          : (opts.isDrone ? 'drone'
+            : (opts.isBullet ? 'turret'
+              : (opts.isFire && !opts.isExplosion ? 'flamethrower'
+                : (opts.isExplosion ? 'blast' : 'perks')))));
+      st.dmgStats[src] = (st.dmgStats[src] || 0) + dealt;
+    }
     e.hp -= dmg;
     e.flash = 0.11;
     e.recoil = 1.0;
@@ -2302,7 +2314,9 @@ window.MineGame = {
         ext.holdSec += dt;
         if (ext.holdSec >= ext.holdNeed) {
           const extMult = window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1;
-          st.runGold += Math.round(45 * extMult);
+          const extGold = Math.round(45 * extMult);
+          st.runGold += extGold;
+          if (st.goldStats) st.goldStats.extraction += extGold;
           this.beep(660, 0.3, 'triangle', 0.09, 360);
           this.finishRun(true);
           return;
@@ -2494,6 +2508,7 @@ window.MineGame = {
               const radarBonus = (st.radarLvl || 0) >= 3 ? 1.15 : 1;
               const earned = Math.max(2, Math.round(v.gold * this.getComboMult() * this.getGoldMult() * radarBonus));
               st.runGold += earned;
+              if (st.goldStats) st.goldStats.veins += earned;
               this.addMomentum(v.type === 'amber' ? 28 : 16);
               this.carveSubCircle(v.x, v.y, v.r + 12);
               this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#fde047', 22, 185, 4.4, 'spark');
@@ -3157,6 +3172,7 @@ window.MineGame = {
                 brw.alive = false;
                 const reward = Math.round((15 + brw.depthFactor * 25) * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
                 st.runGold += reward;
+                if (st.goldStats) st.goldStats.burrows += reward;
                 this.gainRunXp(8);
                 this.spawnParticles(brw.x, brw.y, '#a855f7', 20, 180, 5);
                 this.addFloater(brw.x, brw.y - 12, window.I18N.t('float.burrow_destroyed', { val: reward }), '#e879f9', 14);
@@ -3252,6 +3268,7 @@ window.MineGame = {
               brw.alive = false;
               const reward = Math.round((15 + brw.depthFactor * 25) * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
               st.runGold += reward;
+                if (st.goldStats) st.goldStats.burrows += reward;
               this.gainRunXp(8);
               this.spawnParticles(brw.x, brw.y, '#a855f7', 20, 180, 5);
               this.addFloater(brw.x, brw.y - 12, window.I18N.t('float.burrow_destroyed', { val: reward }), '#e879f9', 14);
@@ -3396,6 +3413,7 @@ window.MineGame = {
           brw.alive = false;
           const reward = Math.round((15 + brw.depthFactor * 25) * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
           st.runGold += reward;
+                if (st.goldStats) st.goldStats.burrows += reward;
           this.gainRunXp(8);
           this.spawnParticles(brw.x, brw.y, '#a855f7', 22, 190, 5);
           this.addFloater(brw.x, brw.y - 12, window.I18N.t('float.burrow_destroyed', { val: reward }), '#e879f9', 14);
@@ -3407,6 +3425,7 @@ window.MineGame = {
       if (Math.hypot(ch.x - p.x, ch.y - p.y) <= bodyRadius + 24) {
         ch.opened = true;
         st.runGold += ch.gold;
+        if (st.goldStats) st.goldStats.chests += ch.gold;
         this.spawnParticles(ch.x, ch.y, '#facc15', 26, 220, 5.0);
         this.beep(720, 0.18, 'triangle', 0.08, 340);
         this.addFloater(ch.x, ch.y - 12, window.I18N.t('float.chest_gold', { val: ch.gold }), '#fde047', 16);
@@ -3508,6 +3527,7 @@ window.MineGame = {
         if (e.boss) {
           const bossGold = Math.round(55 * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
           st.runGold += bossGold;
+          if (st.goldStats) st.goldStats.boss += bossGold;
           st.runIngots = (st.runIngots || 0) + 1;
           this.addFloater(e.x, e.y - 18, window.I18N.t('float.boss_gold', { val: bossGold }), '#facc15', 16);
           this.addFloater(e.x, e.y - 38, window.I18N.t('float.boss_ingot', { val: 1 }), '#fb923c', 16);
@@ -3921,7 +3941,12 @@ window.MineGame = {
     if (this.onRunEnd) {
       this.onRunEnd({
         won,
+        mineLevel: st.mineLevel || 1,
         goldEarned: finalGold,
+        rawGold: st.runGold,
+        goldStats: Object.assign({ veins: 0, chests: 0, burrows: 0, boss: 0, extraction: 0 }, st.goldStats || {}),
+        dmgStats: Object.assign({}, st.dmgStats || {}),
+        elapsed: st.elapsed || 0,
         ingotsEarned: st.runIngots || 0,
         killsByType: Object.assign({}, st.runKills || {}),
         artifactsFound: [...st.runArtifacts],

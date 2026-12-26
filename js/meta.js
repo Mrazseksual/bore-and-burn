@@ -255,8 +255,12 @@ window.buildOrUpgradeBuilding = function buildOrUpgradeBuilding(save, id, nowMs 
 window.getSmelterConfigForSave = function getSmelterConfigForSave(save) {
   const lvl = Math.max(1, Math.min(3, window.getBuildingLevel(save, 'smelter') || 1));
   const mins = lvl === 1 ? 5 : (lvl === 2 ? 4 : 3);
+  const mineLvl = Math.max(1, (save && save.mineLevel) || 1);
+  const mult = window.getMineGoldMult ? window.getMineGoldMult(mineLvl) : 1;
+  // Плавне масштабування ціни переплавки (~1 переможний заїзд за злиток на будь-якому рівні шахти)
+  const scaledGoldCost = Math.round(350 * Math.pow(mult, 0.78) / 10) * 10;
   return {
-    goldCost: window.SMELTER_CONFIG.goldCost,
+    goldCost: Math.max(350, scaledGoldCost),
     maxSlots: lvl,
     durationMs: mins * 60 * 1000,
     durationMin: mins,
@@ -278,6 +282,14 @@ window.getMerchantModifiers = function getMerchantModifiers(save) {
   };
 };
 
+window.getConsumableCost = function getConsumableCost(save, consDef) {
+  if (!consDef) return 0;
+  const mods = window.getMerchantModifiers(save);
+  const mineLvl = Math.max(1, (save && save.mineLevel) || 1);
+  const mult = window.getMineGoldMult ? window.getMineGoldMult(mineLvl) : 1;
+  return Math.max(50, Math.round((consDef.cost * mods.supplyMult * Math.pow(mult, 0.72)) / 5) * 5);
+};
+
 window.getAutoMineStatus = function getAutoMineStatus(save, nowMs = Date.now()) {
   const cfg = window.AUTOMINE_CONFIG;
   const mineLvl = Math.max(1, (save && save.mineLevel) || 1);
@@ -285,8 +297,8 @@ window.getAutoMineStatus = function getAutoMineStatus(save, nowMs = Date.now()) 
   const unlocked = builtLvl >= 1 && mineLvl >= cfg.unlockLevel;
   const am = (save && save.automine) || { lvl: 1, lastClaimAt: 0 };
   const lvl = Math.max(1, Math.min(cfg.maxLvl, builtLvl || am.lvl || 1));
-  const depthFactor = 1 + Math.max(0, mineLvl - cfg.unlockLevel) * 0.12;
-  const ratePerHour = Math.round((75 + (lvl - 1) * 55) * depthFactor);
+  const econMult = window.getMineGoldMult ? window.getMineGoldMult(mineLvl) : 1;
+  const ratePerHour = Math.round((85 + (lvl - 1) * 45) * econMult);
   const maxStorage = ratePerHour * cfg.maxHours;
   const lastAt = am.lastClaimAt > 0 ? am.lastClaimAt : nowMs;
   const elapsedHours = unlocked ? Math.min(cfg.maxHours, Math.max(0, (nowMs - lastAt) / 3600000)) : 0;
@@ -547,17 +559,21 @@ window.MINE_MUTATORS = [
   { id: 'elite_swarm', icon: 'elite_swarm', goldMult: 1.40, xpMult: 1.15, enemyHpMult: 1.25, extraBurrows: 1, boostType: 'brood' }
 ];
 
-window.getMineParams = function getMineParams(save) {
-  const level = Math.max(1, (save && save.mineLevel) || 1);
+window.getMineParams = function getMineParams(save, overrideLevel) {
+  const maxUnlocked = Math.max(1, (save && save.mineLevel) || 1);
+  const rawSel = overrideLevel !== undefined
+    ? overrideLevel
+    : ((save && save.selectedMineLevel) ? save.selectedMineLevel : maxUnlocked);
+  const level = Math.max(1, Math.min(maxUnlocked, Math.floor(rawSel || maxUnlocked)));
   const cols = 25;
   // Безкінечна формула рівнів: +50м глибини (ігрова сітка до 450 рядів без лагів), +30с часу (стеля 8:00)
   const displayDepth = 150 + (level - 1) * 50;
   const rows = Math.min(450, displayDepth);
   const surviveSec = Math.min(480, 300 + (level - 1) * 30);
-  const depthScale = 1 + Math.max(0, level - 5) * 0.25; // плавний безкінечний скейл порід та золота після 5-го рівня
+  const depthScale = 1 + Math.max(0, level - 5) * 0.25;
   const enemyScale = 1 + (level - 1) * 0.20;
   const mutator = level >= 2 ? window.MINE_MUTATORS[(level - 2) % window.MINE_MUTATORS.length] : null;
-  return { level, cols, rows, displayDepth, surviveSec, depthScale, enemyScale, mutator };
+  return { level, maxUnlocked, cols, rows, displayDepth, surviveSec, depthScale, enemyScale, mutator };
 };
 
 window.formatTimeMMSS = function formatTimeMMSS(sec) {
