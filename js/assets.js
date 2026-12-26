@@ -12,6 +12,9 @@ window.ASSET_PATHS = {
     cardEpic: 'assets/ui/card_epic.webp',       // рамка епічного перку
     cardSynergy: 'assets/ui/card_synergy.webp', // рамка синергії / еволюції
     modalFrame: 'assets/ui/modal_frame.webp',   // металева панель для модальних вікон
+    mineSelectFrame: 'assets/ui/mine_select_frame.webp', // рамка вибору рівня шахти
+    pauseFrame: 'assets/ui/pause_frame.webp',            // рамка меню паузи
+    resultFrame: 'assets/ui/result_frame.webp',          // рамка звіту/статистики заїзду
     townBg: 'assets/ui/town_bg.webp',           // панорамна карта шахтарської бази
     townHud: 'assets/ui/town_hud.webp',         // верхній дизельпанк-HUD городка
     mineHud: 'assets/ui/mine_hud.webp',         // верхній бойовий HUD шахти

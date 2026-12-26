@@ -1869,7 +1869,7 @@ window.AppUI = {
     if (!modal) return '';
 
     if (modal === 'mine_select') {
-      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const mFrame = window.ASSET_PATHS.ui.mineSelectFrame || window.ASSET_PATHS.ui.modalFrame;
       const mp = window.getMineParams(save);
       const isUk = window.I18N.lang !== 'en';
       const goldMult = window.getMineGoldMult ? window.getMineGoldMult(mp.level) : 1;
@@ -1880,7 +1880,7 @@ window.AppUI = {
 
       return `
         <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
-          <div class="ui-modal-frame w-full max-w-sm space-y-3 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
+          <div class="ui-frame-mine-select w-full max-w-md space-y-2.5 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
             <div class="text-center space-y-0.5">
               <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${isUk ? 'ВИБІР РІВНЯ ШАХТИ' : 'SELECT MINE LEVEL'}</h2>
               <p class="text-[11px] text-stone-300">${isUk ? `Відкрито рівнів: ${mp.maxUnlocked}` : `Unlocked levels: ${mp.maxUnlocked}`}</p>
@@ -1940,7 +1940,7 @@ window.AppUI = {
     }
 
     if (modal === 'pause') {
-      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const mFrame = window.ASSET_PATHS.ui.pauseFrame || window.ASSET_PATHS.ui.modalFrame;
       const isUk = window.I18N.lang !== 'en';
       const st = window.MineGame && window.MineGame.state;
       const perksMap = (st && st.player && st.player.perks) || {};
@@ -1951,7 +1951,7 @@ window.AppUI = {
 
       return `
         <div class="fixed inset-0 z-30 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2">
-          <div class="ui-modal-frame-tall w-full max-w-md max-h-[90vh] flex flex-col space-y-2.5 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
+          <div class="ui-frame-pause w-full max-w-md max-h-[92vh] flex flex-col space-y-2.5 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
             <div class="flex items-center justify-between gap-2">
               <div>
                 <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${isUk ? 'ПАУЗА' : 'PAUSED'}</h2>
@@ -2897,7 +2897,7 @@ window.AppUI = {
     }
 
     if (modal === 'result' && window.AppState.lastResult) {
-      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const mFrame = window.ASSET_PATHS.ui.resultFrame || window.ASSET_PATHS.ui.modalFrame;
       const res = window.AppState.lastResult;
       const isUk = window.I18N.lang !== 'en';
       const gs = res.goldStats || {};
@@ -2937,7 +2937,7 @@ window.AppUI = {
 
       return `
         <div class="fixed inset-0 z-30 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2">
-          <div class="ui-modal-frame-tall w-full max-w-md max-h-[92vh] flex flex-col space-y-2.5 text-center drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
+          <div class="ui-frame-result w-full max-w-md max-h-[92vh] flex flex-col space-y-2.5 text-center drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
             <div class="space-y-0.5">
               <h2 class="text-base sm:text-lg font-black uppercase tracking-wider ${res.won ? 'text-emerald-300' : 'text-red-400'} drop-shadow">
                 ${res.won ? t('result.win_title') : t('result.lose_title')} · LV.${res.mineLevel || 1}
