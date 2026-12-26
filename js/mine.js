@@ -490,12 +490,12 @@ window.MineGame = {
         flash: 0
       });
       // Сундук із золотом + гарантований рідкісний/епічний перк усередині нори!
-      const lvlGoldMult = Math.pow(1.24, Math.max(0, (params.mineLevel || 1) - 1));
+      const lvlGoldMult = window.getMineGoldMult ? window.getMineGoldMult(params.level || 1) : Math.pow(1.22, Math.max(0, (params.level || 1) - 1));
       chests.push({
         id: b,
         x: bx + 30,
         y: by,
-        gold: Math.round((26 + depthFactor * 34 + Math.random() * 10) * lvlGoldMult),
+        gold: Math.round((28 + depthFactor * 36 + Math.random() * 10) * lvlGoldMult),
         opened: false,
         burrowId: b,
         grantsPerk: true
@@ -566,7 +566,7 @@ window.MineGame = {
 
     // Вбудовані золоті та янтарні жили прямо в товщі породи (головне джерело золота в шахті!)
     const veins = [];
-    const veinLvlMult = Math.pow(1.24, Math.max(0, (params.mineLevel || 1) - 1));
+    const veinLvlMult = window.getMineGoldMult ? window.getMineGoldMult(params.level || 1) : Math.pow(1.22, Math.max(0, (params.level || 1) - 1));
     const targetVeinCount = Math.max(22, Math.floor(playRows * 0.30));
     for (let vi = 0; vi < targetVeinCount * 4 && veins.length < targetVeinCount; vi++) {
       const vr = surfaceOffset + 2 + Math.floor(Math.random() * Math.max(1, playRows - 5));
@@ -594,7 +594,7 @@ window.MineGame = {
         type: isAmber ? 'amber' : 'gold',
         hp: vHp,
         maxHp: vHp,
-        gold: Math.round((isAmber ? (16 + depthFactor * 16) : (8 + depthFactor * 10)) * veinLvlMult),
+        gold: Math.round((isAmber ? (18 + depthFactor * 16) : (9 + depthFactor * 10)) * veinLvlMult),
         rot: Math.random() * Math.PI * 2,
         flash: 0,
         collected: false
@@ -2293,7 +2293,8 @@ window.MineGame = {
       if (Math.hypot(p.x - ext.x, p.y - ext.y) <= ext.radius) {
         ext.holdSec += dt;
         if (ext.holdSec >= ext.holdNeed) {
-          st.runGold += 35;
+          const extMult = window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1;
+          st.runGold += Math.round(45 * extMult);
           this.beep(660, 0.3, 'triangle', 0.09, 360);
           this.finishRun(true);
           return;
@@ -3146,7 +3147,7 @@ window.MineGame = {
               this.spawnParticles(brw.x, brw.y, '#fb923c', 3, 90, 2.8);
               if (brw.hp <= 0) {
                 brw.alive = false;
-                const reward = Math.round((15 + brw.depthFactor * 25) * Math.pow(1.24, Math.max(0, (st.mineLevel || 1) - 1)));
+                const reward = Math.round((15 + brw.depthFactor * 25) * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
                 st.runGold += reward;
                 this.gainRunXp(8);
                 this.spawnParticles(brw.x, brw.y, '#a855f7', 20, 180, 5);
@@ -3241,7 +3242,7 @@ window.MineGame = {
             this.spawnParticles(brw.x, brw.y, '#c084fc', 4, 90, 2.8);
             if (brw.hp <= 0) {
               brw.alive = false;
-              const reward = Math.round((15 + brw.depthFactor * 25) * Math.pow(1.24, Math.max(0, (st.mineLevel || 1) - 1)));
+              const reward = Math.round((15 + brw.depthFactor * 25) * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
               st.runGold += reward;
               this.gainRunXp(8);
               this.spawnParticles(brw.x, brw.y, '#a855f7', 20, 180, 5);
@@ -3385,7 +3386,7 @@ window.MineGame = {
         brw.flash = 0.1;
         if (brw.hp <= 0) {
           brw.alive = false;
-          const reward = Math.round((15 + brw.depthFactor * 25) * Math.pow(1.24, Math.max(0, (st.mineLevel || 1) - 1)));
+          const reward = Math.round((15 + brw.depthFactor * 25) * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
           st.runGold += reward;
           this.gainRunXp(8);
           this.spawnParticles(brw.x, brw.y, '#a855f7', 22, 190, 5);
@@ -3497,7 +3498,7 @@ window.MineGame = {
         }
         // Бос-жук (Альфа-Копач / Королева) скидає золото і миттєвий рідкісний/епічний перк!
         if (e.boss) {
-          const bossGold = Math.round(50 * Math.pow(1.24, Math.max(0, (st.mineLevel || 1) - 1)));
+          const bossGold = Math.round(55 * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
           st.runGold += bossGold;
           st.runIngots = (st.runIngots || 0) + 1;
           this.addFloater(e.x, e.y - 18, window.I18N.t('float.boss_gold', { val: bossGold }), '#facc15', 16);

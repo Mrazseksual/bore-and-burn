@@ -11,13 +11,21 @@ window.ARTIFACTS_CATALOG = [
   { id: 'star_compass', icon: 'star_compass', color: '#facc15', value: 150 }
 ];
 
+// Єдиний множник економіки золота за рівнем шахти (синхронізований із кривою цін Майстерні 1.22^L,
+// щоб на КОЖНОМУ рівні від 1 до 30+ один переможний заїзд давав ~3-4 апгрейди без обривів і без гринд-стіни!)
+window.getMineGoldMult = function getMineGoldMult(mineLevel) {
+  const lvl = Math.max(1, mineLevel || 1);
+  if (lvl <= 25) return Math.pow(1.22, lvl - 1);
+  return Math.pow(1.22, 24) * Math.pow(1.12, lvl - 25);
+};
+
 window.WORKSHOP_UPGRADES = [
   {
     id: 'drillDmg',
     max: 999,
     icon: 'drillDmg',
     baseCost: 80,
-    costMult: 1.36,
+    costMult: 1.22,
     getValue(lvl) {
       const base = 10 + lvl * 4.5 + lvl * lvl * 0.12;
       const deepBoost = lvl > 10 ? Math.pow(1.19, lvl - 10) * 14 : 0;
@@ -32,7 +40,7 @@ window.WORKSHOP_UPGRADES = [
     max: 35,
     icon: 'speed',
     baseCost: 75,
-    costMult: 1.34,
+    costMult: 1.21,
     getValue(lvl) {
       return Math.round((3.0 + lvl * 0.15) * 10) / 10;
     },
@@ -45,7 +53,7 @@ window.WORKSHOP_UPGRADES = [
     max: 25,
     icon: 'drillSize',
     baseCost: 90,
-    costMult: 1.36,
+    costMult: 1.22,
     getValue(lvl) {
       return Math.round((1.0 + lvl * 0.034) * 100) / 100;
     },
@@ -58,7 +66,7 @@ window.WORKSHOP_UPGRADES = [
     max: 999,
     icon: 'turretDmg',
     baseCost: 80,
-    costMult: 1.35,
+    costMult: 1.22,
     getValue(lvl) {
       return Math.round(20 + lvl * 4 + lvl * lvl * 0.08);
     },
