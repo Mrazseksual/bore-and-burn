@@ -971,6 +971,34 @@ window.AppUI = {
       radarEl.classList.remove('inline-flex');
     }
 
+    const bossBar = document.getElementById('hudBossBar');
+    if (bossBar && st.enemies) {
+      const boss = st.enemies.find(e => e.boss && e.hp > 0);
+      if (boss) {
+        const isUk = window.I18N.lang !== 'en';
+        const isQueen = boss.bossKind === 'queen';
+        const nameEl = document.getElementById('hudBossName');
+        const hpTxt = document.getElementById('hudBossHpText');
+        const hpFill = document.getElementById('hudBossHpFill');
+        if (nameEl) {
+          nameEl.textContent = isQueen
+            ? (isUk ? 'КОРОЛЕВА УЛЬЯ' : 'HIVE QUEEN')
+            : (isUk ? 'АЛЬФА-КОПАЧ' : 'ALPHA DIGGER');
+          nameEl.className = isQueen ? 'text-purple-300 truncate' : 'text-orange-300 truncate';
+        }
+        if (hpTxt) hpTxt.textContent = `${Math.ceil(boss.hp)}/${Math.ceil(boss.maxHp)}`;
+        if (hpFill) {
+          hpFill.style.width = `${Math.max(0, Math.min(100, (boss.hp / Math.max(1, boss.maxHp)) * 100))}%`;
+          hpFill.className = isQueen
+            ? 'h-full bg-gradient-to-r from-purple-700 via-fuchsia-500 to-pink-400 transition-all duration-75'
+            : 'h-full bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 transition-all duration-75';
+        }
+        bossBar.classList.remove('hidden');
+      } else {
+        bossBar.classList.add('hidden');
+      }
+    }
+
     const boostBtn = document.getElementById('hudBoostBtn');
     if (boostBtn) {
       boostBtn.style.opacity = p.boostCd <= 0 ? '1' : '0.62';
@@ -1838,9 +1866,22 @@ window.AppUI = {
               ontouchstart="event.preventDefault(); event.stopPropagation(); AppUI.openMinePause()"
               onclick="AppUI.openMinePause()"
               aria-label="Pause"
-              class="pointer-events-auto w-9 h-9 rounded-lg bg-stone-950/90 border border-amber-500/60 text-amber-300 flex items-center justify-center shadow-[0_4px_12px_rgba(0,0,0,0.85)] active:scale-90 hover:border-amber-300 transition cursor-pointer shrink-0">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+              class="pointer-events-auto w-10 h-10 flex items-center justify-center active:scale-90 hover:brightness-110 transition cursor-pointer shrink-0 select-none">
+              <img src="${window.ASSET_PATHS.ui.pauseBtn}" alt="Pause" draggable="false" class="w-full h-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)] pointer-events-none" />
             </button>
+          </div>
+
+          <!-- Глобальна полоса HP Боса (з'являється автоматично при виході Альфа-Копача або Королеви Улья) -->
+          <div id="hudBossBar" class="hidden w-full max-w-[360px] px-2">
+            <div class="px-2.5 py-1.5 rounded-xl bg-stone-950/92 border border-orange-500/75 shadow-[0_6px_18px_rgba(0,0,0,0.9)] space-y-1">
+              <div class="flex items-center justify-between text-[10px] font-black uppercase tracking-wider">
+                <span id="hudBossName" class="text-orange-300 truncate">BOSS</span>
+                <span id="hudBossHpText" class="font-mono text-amber-200">0/0</span>
+              </div>
+              <div class="w-full h-2.5 rounded-full bg-stone-900 border border-stone-700 overflow-hidden">
+                <div id="hudBossHpFill" class="h-full bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 transition-all duration-75" style="width:100%"></div>
+              </div>
+            </div>
           </div>
         </div>
 

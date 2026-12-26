@@ -1946,7 +1946,7 @@ window.MineGame = {
       cryoTimer: 0,
       burnTimer: 0,
       burnDps: 0,
-      r: def.r * (opts.mini ? 0.72 : (opts.boss ? 1.45 : 1.0)),
+      r: def.r * (opts.mini ? 0.72 : (opts.boss ? 1.65 : 1.0)),
       hp: baseHp,
       maxHp: baseHp,
       speed: baseSpd,
@@ -1954,6 +1954,11 @@ window.MineGame = {
       xp: opts.boss ? 18 : def.xp,
       heavy: !!def.heavy || !!opts.boss,
       boss: !!opts.boss,
+      bossKind: opts.boss ? (opts.bossKind || (typeId === 'brood' ? 'queen' : 'alpha')) : null,
+      bossState: 'idle',
+      bossTimer: 0,
+      bossCd: 3.0,
+      bossAng: 0,
       ranged: !!def.ranged,
       canDig: !!def.canDig,
       explodes: !!def.explodes,
@@ -3643,13 +3648,134 @@ window.MineGame = {
         }
       }
 
-      const dx = targetX - e.x;
-      const dy = targetY - e.y;
+      // Бойовий ШІ Босів із телеграфами атак (Альфа-Копач: ривок + сейсмоудар; Королева Улья: кислотний віяло-залп + призов рою)
+      let bossFreeze = false;
+      let bossDash = false;
+      if (e.boss && !e.patrol && !e.sealed && e.stunTimer <= 0) {
+        if (e.bossState === 'idle') {
+          e.bossCd = (e.bossCd || 0) - dt;
+          if (e.bossCd <= 0 && distToPlayer < 380) {
+            e.bossAng = Math.atan2(p.y - e.y, p.x - e.x);
+            if (e.bossKind === 'queen') {
+              if (Math.random() < 0.55 || st.enemies.length >= maxEnemiesGlobal - 3) {
+                e.bossState = 'windup_volley';
+                e.bossTimer = 0.78;
+                e.bossMaxTimer = 0.78;
+              } else {
+                e.bossState = 'windup_summon';
+                e.bossTimer = 0.88;
+                e.bossMaxTimer = 0.88;
+              }
+            } else {
+              if (distToPlayer < 145 && Math.random() < 0.55) {
+                e.bossState = 'windup_slam';
+                e.bossTimer = 0.92;
+                e.bossMaxTimer = 0.92;
+              } else {
+                e.bossState = 'windup_dash';
+                e.bossTimer = 0.85;
+                e.bossMaxTimer = 0.85;
+              }
+            }
+            this.beep(150, 0.14, 'sawtooth', 0.05, -40);
+          }
+        } else {
+          e.bossTimer -= dt;
+          if (e.bossState === 'windup_dash') {
+            bossFreeze = true;
+            // Плавно доводимо кут лише в перші 55% телеграфу, щоб гравець міг ухилитися вбік!
+            if (e.bossTimer > e.bossMaxTimer * 0.45) {
+              e.bossAng = Math.atan2(p.y - e.y, p.x - e.x);
+            }
+            if (e.bossTimer <= 0) {
+              e.bossState = 'dashing';
+              e.bossTimer = 0.62;
+              e.bossMaxTimer = 0.62;
+              st.shake = Math.max(st.shake, 7);
+              if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.boost();
+            }
+          } else if (e.bossState === 'dashing') {
+            bossDash = true;
+            this.carveSubCircle(e.x + Math.cos(e.bossAng) * (e.r + 10), e.y + Math.sin(e.bossAng) * (e.r + 10), e.r + 6);
+            if (Math.random() < 0.7) {
+              this.spawnParticles(e.x, e.y, '#fb923c', 2, 130, 3.2, 'spark');
+            }
+            if (e.bossTimer <= 0) {
+              e.bossState = 'idle';
+              e.bossCd = 4.6;
+            }
+          } else if (e.bossState === 'windup_slam') {
+            bossFreeze = true;
+            if (e.bossTimer <= 0) {
+              const slamR = 128;
+              st.rings.push({ x: e.x, y: e.y, r: e.r, maxR: slamR, life: 0.38, maxLife: 0.38, color: '#f97316', width: 6 });
+              this.triggerImpact(9, 0.028, 0.7);
+              if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.explosion();
+              this.spawnParticles(e.x, e.y, '#fb923c', 20, 210, 4.2, 'spark');
+              if (distToPlayer <= slamR + bodyRadius && p.invuln <= 0) {
+                if (!this.absorbAegisHit()) {
+                  const slamDmg = e.dmg * 1.15;
+                  p.hp -= slamDmg;
+                  p.invuln = 0.7;
+                  this.addFloater(p.x, p.y - 22, `-${Math.round(slamDmg)}`, '#f87171', 15);
+                  if (p.hp <= 0) { p.hp = 0; this.finishRun(false); return; }
+                }
+              }
+              e.bossState = 'idle';
+              e.bossCd = 4.8;
+            }
+          } else if (e.bossState === 'windup_volley') {
+            bossFreeze = true;
+            e.bossAng = Math.atan2(p.y - e.y, p.x - e.x);
+            if (e.bossTimer <= 0) {
+              for (let k = -2; k <= 2; k++) {
+                const a = e.bossAng + k * 0.22;
+                st.enemyBullets.push({
+                  x: e.x + Math.cos(a) * (e.r + 4),
+                  y: e.y + Math.sin(a) * (e.r + 4),
+                  vx: Math.cos(a) * 245,
+                  vy: Math.sin(a) * 245,
+                  dmg: e.dmg * 0.8,
+                  r: 6.2,
+                  color: '#d946ef',
+                  life: 1.85
+                });
+              }
+              this.spawnParticles(e.x, e.y, '#e879f9', 14, 150, 3.6, 'spark');
+              this.beep(220, 0.12, 'sawtooth', 0.05, -80);
+              e.bossState = 'idle';
+              e.bossCd = 4.4;
+            }
+          } else if (e.bossState === 'windup_summon') {
+            bossFreeze = true;
+            if (e.bossTimer <= 0) {
+              st.rings.push({ x: e.x, y: e.y, r: e.r, maxR: 110, life: 0.4, maxLife: 0.4, color: '#c084fc', width: 5 });
+              for (let s = 0; s < 3 && st.enemies.length < maxEnemiesGlobal; s++) {
+                const sa = (s / 3) * Math.PI * 2 + Math.random() * 0.4;
+                this.spawnMonster(false, {
+                  x: e.x + Math.cos(sa) * (e.r + 22),
+                  y: e.y + Math.sin(sa) * (e.r + 22),
+                  type: 'rusher',
+                  mini: true
+                });
+              }
+              this.spawnParticles(e.x, e.y, '#c084fc', 18, 170, 4.0, 'spark');
+              e.bossState = 'idle';
+              e.bossCd = 6.2;
+            }
+          }
+        }
+      }
+
+      const dx = bossDash ? Math.cos(e.bossAng) : (targetX - e.x);
+      const dy = bossDash ? Math.sin(e.bossAng) : (targetY - e.y);
       const d = Math.hypot(dx, dy) || 1;
       let spdMult = e.stunTimer > 0 ? 0.15 : (e.patrol ? 0.52 : (isStalling ? 1.32 : 1.0));
       if (e.cryoTimer > 0 && !e.cryoImmune) spdMult *= 0.60; // Кріо сповільнення -40%
       if (e.inMagma && e.fireResist) spdMult *= 1.25;        // Вогнежук прискорюється в магмі!
       if (pauseForSpit) spdMult *= 0.25;
+      if (bossFreeze) spdMult = 0.05;
+      if (bossDash) spdMult = 3.15;
 
       let vx = (dx / d) * e.speed * spdMult + (e.knockVx || 0);
       let vy = (dy / d) * e.speed * spdMult + (e.knockVy || 0);
@@ -4046,6 +4172,223 @@ window.MineGame = {
     }
   },
 
+  getDeepRockTexture(bType, def) {
+    if (!this._deepRockCache) this._deepRockCache = {};
+    if (this._deepRockCache[bType]) return this._deepRockCache[bType];
+
+    const S = 288; // 6 * 48px — matches tilesPerTex = 6 seamlessly
+    const cv = document.createElement('canvas');
+    cv.width = S;
+    cv.height = S;
+    const ctx = cv.getContext('2d');
+
+    // Deterministic PRNG per rock type
+    let seed = (bType * 2654435761) >>> 0;
+    const rand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    // Base fill
+    ctx.fillStyle = def.fill;
+    ctx.fillRect(0, 0, S, S);
+
+    // Helper for seamless edge wrapping
+    const wrapDraw = (x, y, margin, fn) => {
+      const xs = [0];
+      const ys = [0];
+      if (x < margin) xs.push(S);
+      else if (x > S - margin) xs.push(-S);
+      if (y < margin) ys.push(S);
+      else if (y > S - margin) ys.push(-S);
+      for (let i = 0; i < xs.length; i++) {
+        for (let j = 0; j < ys.length; j++) {
+          fn(x + xs[i], y + ys[j]);
+        }
+      }
+    };
+
+    // Soft organic mottled patches (shade & hi)
+    for (let i = 0; i < 42; i++) {
+      const x = rand() * S;
+      const y = rand() * S;
+      const r = 16 + rand() * 34;
+      const col = i % 3 === 0 ? def.hi : def.shade;
+      const alpha = i % 3 === 0 ? 0.14 : 0.24;
+      wrapDraw(x, y, r + 2, (wx, wy) => {
+        const g = ctx.createRadialGradient(wx, wy, 2, wx, wy, r);
+        g.addColorStop(0, col);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(wx, wy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    if (bType >= 18 && bType <= 22) {
+      // Crystalline / Gem layers: faceted crystal clusters with bright specular edges
+      for (let i = 0; i < 28; i++) {
+        const x = rand() * S;
+        const y = rand() * S;
+        const rx = 10 + rand() * 18;
+        const ry = 6 + rand() * 12;
+        const ang = rand() * Math.PI * 2;
+        wrapDraw(x, y, rx + 6, (wx, wy) => {
+          ctx.save();
+          ctx.translate(wx, wy);
+          ctx.rotate(ang);
+          ctx.beginPath();
+          ctx.moveTo(-rx, 0);
+          ctx.lineTo(-rx * 0.3, -ry);
+          ctx.lineTo(rx * 0.65, -ry * 0.7);
+          ctx.lineTo(rx, 0);
+          ctx.lineTo(rx * 0.45, ry);
+          ctx.lineTo(-rx * 0.5, ry * 0.75);
+          ctx.closePath();
+          ctx.globalAlpha = 0.42;
+          ctx.fillStyle = i % 2 === 0 ? def.shade : def.hi;
+          ctx.fill();
+          ctx.globalAlpha = 0.68;
+          ctx.strokeStyle = def.chip;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          // Inner specular ridge
+          ctx.beginPath();
+          ctx.moveTo(-rx * 0.55, 0);
+          ctx.lineTo(rx * 0.55, -ry * 0.25);
+          ctx.globalAlpha = 0.55;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 0.9;
+          ctx.stroke();
+          ctx.restore();
+        });
+      }
+    } else if (bType >= 23) {
+      // Magmatic / Exotic Core layers: dark armored plates + glowing energy fissures
+      ctx.save();
+      for (let i = 0; i < 18; i++) {
+        let x = rand() * S;
+        let y = rand() * S;
+        let ang = rand() * Math.PI * 2;
+        const segs = 4 + Math.floor(rand() * 4);
+        const pts = [[x, y]];
+        for (let s = 0; s < segs; s++) {
+          ang += (rand() - 0.5) * 1.1;
+          const len = 14 + rand() * 22;
+          x += Math.cos(ang) * len;
+          y += Math.sin(ang) * len;
+          pts.push([x, y]);
+        }
+        for (let ox = -S; ox <= S; ox += S) {
+          for (let oy = -S; oy <= S; oy += S) {
+            ctx.beginPath();
+            ctx.moveTo(pts[0][0] + ox, pts[0][1] + oy);
+            for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0] + ox, pts[k][1] + oy);
+            ctx.globalAlpha = 0.32;
+            ctx.strokeStyle = def.hi;
+            ctx.lineWidth = 5.5;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+            ctx.globalAlpha = 0.85;
+            ctx.strokeStyle = def.chip;
+            ctx.lineWidth = 1.7;
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
+    } else if (bType >= 9) {
+      // Metallic / Ore layers: fractured strata + gleaming mineral veins & flecks
+      for (let i = 0; i < 20; i++) {
+        const y = rand() * S;
+        const h = 4 + rand() * 10;
+        ctx.save();
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = i % 2 === 0 ? def.shade : def.hi;
+        ctx.fillRect(0, y, S, h);
+        ctx.restore();
+      }
+      for (let i = 0; i < 56; i++) {
+        const x = rand() * S;
+        const y = rand() * S;
+        const sz = 2.5 + rand() * 6;
+        const ang = rand() * Math.PI;
+        wrapDraw(x, y, sz + 4, (wx, wy) => {
+          ctx.save();
+          ctx.translate(wx, wy);
+          ctx.rotate(ang);
+          ctx.globalAlpha = 0.72;
+          ctx.fillStyle = i % 3 === 0 ? def.chip : def.hi;
+          ctx.fillRect(-sz, -sz * 0.45, sz * 2, sz * 0.9);
+          ctx.restore();
+        });
+      }
+    } else {
+      // Sedimentary / Slate / Granite / Basalt (5..8): layered rock bands & angular cracks
+      for (let i = 0; i < 24; i++) {
+        const y = rand() * S;
+        const h = 5 + rand() * 14;
+        ctx.save();
+        ctx.globalAlpha = 0.25;
+        ctx.fillStyle = i % 2 === 0 ? def.shade : def.hi;
+        ctx.fillRect(0, y, S, h);
+        ctx.restore();
+      }
+    }
+
+    // Universal geological fractures & fine mineral grit for tactile depth
+    ctx.save();
+    for (let i = 0; i < 26; i++) {
+      let x = rand() * S;
+      let y = rand() * S;
+      let ang = rand() * Math.PI * 2;
+      const pts = [[x, y]];
+      for (let s = 0; s < 3; s++) {
+        ang += (rand() - 0.5) * 1.25;
+        const len = 10 + rand() * 18;
+        x += Math.cos(ang) * len;
+        y += Math.sin(ang) * len;
+        pts.push([x, y]);
+      }
+      for (let ox = -S; ox <= S; ox += S) {
+        for (let oy = -S; oy <= S; oy += S) {
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0] + ox, pts[0][1] + oy);
+          for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0] + ox, pts[k][1] + oy);
+          ctx.globalAlpha = 0.46;
+          ctx.strokeStyle = def.shade;
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0] + ox + 1, pts[0][1] + oy + 1);
+          for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0] + ox + 1, pts[k][1] + oy + 1);
+          ctx.globalAlpha = 0.22;
+          ctx.strokeStyle = def.hi;
+          ctx.lineWidth = 1.0;
+          ctx.stroke();
+        }
+      }
+    }
+    for (let i = 0; i < 160; i++) {
+      const x = rand() * S;
+      const y = rand() * S;
+      const r = 0.8 + rand() * 2.2;
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = i % 3 === 0 ? def.hi : def.shade;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    this._deepRockCache[bType] = cv;
+    return cv;
+  },
+
   ensureChunk(chunkIdx) {
     const st = this.state;
     const artReadyKey =
@@ -4083,16 +4426,18 @@ window.MineGame = {
     const tilesPerTex = 6;
     const drawRockTile = (bType, r, c, x, ly, asBlob) => {
       const def = BLOCK_DEFS[bType] || BLOCK_DEFS[B_SAND];
-      const img = def.asset ? window.getLoadedImage(def.asset) : null;
+      const img = def.asset ? window.getLoadedImage(def.asset) : this.getDeepRockTexture(bType, def);
+      const imgW = img ? (img.naturalWidth || img.width) : 0;
+      const imgH = img ? (img.naturalHeight || img.height) : 0;
       if (asBlob) {
         const j = (((r * 73856093) ^ (c * 19349663)) & 7) - 3.5;
         const size = 90;
         bCtx.clearRect(0, 0, 96, 96);
         bCtx.save();
         bCtx.globalCompositeOperation = 'source-over';
-        if (img) {
-          const sw = img.naturalWidth / tilesPerTex;
-          const sh = img.naturalHeight / tilesPerTex;
+        if (img && imgW > 0 && imgH > 0) {
+          const sw = imgW / tilesPerTex;
+          const sh = imgH / tilesPerTex;
           const tsx = (c % tilesPerTex) * sw;
           const tsy = (r % tilesPerTex) * sh;
           bCtx.drawImage(img, tsx, tsy, sw, sh, 3, 3, size, size);
@@ -4113,9 +4458,9 @@ window.MineGame = {
         return;
       }
       cctx.save();
-      if (img) {
-        const sw = img.naturalWidth / tilesPerTex;
-        const sh = img.naturalHeight / tilesPerTex;
+      if (img && imgW > 0 && imgH > 0) {
+        const sw = imgW / tilesPerTex;
+        const sh = imgH / tilesPerTex;
         const tsx = (c % tilesPerTex) * sw;
         const tsy = (r % tilesPerTex) * sh;
         cctx.drawImage(img, tsx, tsy, sw, sh, x, ly, TILE + 0.5, TILE + 0.5);

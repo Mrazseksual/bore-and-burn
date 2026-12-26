@@ -18,7 +18,8 @@ window.ASSET_PATHS = {
     townBg: 'assets/ui/town_bg.webp',           // панорамна карта шахтарської бази
     townHud: 'assets/ui/town_hud.webp',         // верхній дизельпанк-HUD городка
     mineHud: 'assets/ui/mine_hud.webp',         // верхній бойовий HUD шахти
-    boostBtn: 'assets/ui/boost_btn.webp'        // кругла кнопка ривка / форсажу
+    boostBtn: 'assets/ui/boost_btn.webp',       // кругла кнопка ривка / форсажу
+    pauseBtn: 'assets/ui/pause_btn.webp'        // сталева кнопка паузи в шахті
   },
   buildings: {
     mine: 'assets/town/mine.webp',
@@ -75,7 +76,9 @@ window.ASSET_PATHS = {
     brood: 'assets/enemies/brood.webp',
     digger: 'assets/enemies/digger.webp',
     kamikaze: 'assets/enemies/kamikaze.webp',
-    burrow: 'assets/enemies/burrow.webp'
+    burrow: 'assets/enemies/burrow.webp',
+    boss_alpha: 'assets/enemies/boss_alpha.webp',
+    boss_queen: 'assets/enemies/boss_queen.webp'
   }
 };
 

@@ -1273,14 +1273,62 @@
           ? e.facing
           : (e.faceAngle !== undefined ? e.faceAngle : Math.atan2(p.y - e.y, p.x - e.x));
 
-        const tex = this.getAssetTexture(`enemies.${e.type}`);
+        // Boss attack telegraphs (drawn clearly so player can dodge!)
+        if (e.boss && e.bossState && e.bossState !== 'idle') {
+          const prog = e.bossMaxTimer > 0 ? Math.max(0, Math.min(1, 1 - e.bossTimer / e.bossMaxTimer)) : 0.5;
+          const pulse = 0.55 + Math.abs(Math.sin(st.elapsed * 22)) * 0.45;
+          if (e.bossState === 'windup_dash') {
+            const len = 290;
+            const hw = e.r * 0.72;
+            const ca = Math.cos(e.bossAng), sa = Math.sin(e.bossAng);
+            const nx = -sa * hw, ny = ca * hw;
+            eh.lineStyle(2, 0xfef08a, 0.85 * pulse);
+            eh.beginFill(0xef4444, 0.22 + prog * 0.26);
+            eh.drawPolygon([
+              e.x + nx, e.y + ny,
+              e.x + ca * len + nx, e.y + sa * len + ny,
+              e.x + ca * len - nx, e.y + sa * len - ny,
+              e.x - nx, e.y - ny
+            ]);
+            eh.endFill();
+            eh.lineStyle(0);
+          } else if (e.bossState === 'windup_slam') {
+            const slamR = 128;
+            eh.lineStyle(2.5, 0xf97316, 0.9 * pulse);
+            eh.drawCircle(e.x, e.y, slamR);
+            eh.lineStyle(0);
+            eh.beginFill(0xef4444, 0.16 + prog * 0.26);
+            eh.drawCircle(e.x, e.y, Math.max(12, slamR * prog));
+            eh.endFill();
+          } else if (e.bossState === 'windup_volley') {
+            eh.lineStyle(2, 0xe879f9, 0.75 * pulse);
+            for (let k = -2; k <= 2; k++) {
+              const a = e.bossAng + k * 0.22;
+              eh.moveTo(e.x + Math.cos(a) * e.r, e.y + Math.sin(a) * e.r);
+              eh.lineTo(e.x + Math.cos(a) * 210, e.y + Math.sin(a) * 210);
+            }
+            eh.lineStyle(0);
+          } else if (e.bossState === 'windup_summon') {
+            eh.lineStyle(3, 0xc084fc, 0.85 * pulse);
+            eh.drawCircle(e.x, e.y, e.r * (1.2 + prog * 1.1));
+            eh.lineStyle(0);
+          }
+        }
+
+        const texKey = e.boss
+          ? (e.bossKind === 'queen' ? 'enemies.boss_queen' : 'enemies.boss_alpha')
+          : `enemies.${e.type}`;
+        const tex = this.getAssetTexture(texKey) || this.getAssetTexture(`enemies.${e.type}`);
         if (tex) {
           const sp = this.enemyPool.acquire(tex);
           sp.position.set(e.x, e.y);
-          const sz = e.r * 2.55;
-          sp.width = sz * stretchX;
+          const sz = e.r * (e.boss ? 2.75 : 2.55);
+          const aspect = (e.boss && tex.width > 0 && tex.height > 0) ? (tex.width / tex.height) : 1;
+          sp.width = sz * aspect * stretchX;
           sp.height = sz * stretchY;
-          sp.rotation = faceAng + wiggle;
+          sp.rotation = (e.boss && (e.bossState === 'windup_dash' || e.bossState === 'dashing' || e.bossState === 'windup_volley'))
+            ? e.bossAng
+            : (faceAng + wiggle);
           if (e.flash > 0) sp.tint = 0xffffff;
           else if (e.cryoTimer > 0) sp.tint = 0x7dd3fc;
           else if (e.burnTimer > 0) sp.tint = 0xfdba74;
@@ -1419,9 +1467,51 @@
       this.rigShadow.height = 165 * k;
       this.rigShadow.alpha = 0.65;
 
-      // Side modules (shield plates / tesla coils / saws)
+      // Visual Evolution Mk.1 -> Mk.6 chassis attachments + Side perk modules
       const sg = this.rigSideGfx;
       sg.clear();
+      const tier = Math.max(1, Math.min(6, p.skinTier || 1));
+      if (tier >= 2) {
+        // Mk.2+: Reinforced armored side bumpers
+        const plateCol = tier >= 6 ? 0x581c87 : (tier >= 5 ? 0xb45309 : (tier >= 4 ? 0x0c4a6e : (tier >= 3 ? 0x94a3b8 : 0x57534e)));
+        const trimCol = tier >= 6 ? 0xe879f9 : (tier >= 5 ? 0xfacc15 : (tier >= 4 ? 0x38bdf8 : (tier >= 3 ? 0xe2e8f0 : 0xf59e0b)));
+        sg.lineStyle(1.6, trimCol, 0.92);
+        sg.beginFill(plateCol, 0.92);
+        sg.drawPolygon([-64 * k, -58 * k, 44 * k, -62 * k, 66 * k, -46 * k, -56 * k, -44 * k]);
+        sg.drawPolygon([-64 * k, 58 * k, 44 * k, 62 * k, 66 * k, 46 * k, -56 * k, 44 * k]);
+        sg.endFill();
+        sg.lineStyle(0);
+      }
+      if (tier >= 3) {
+        // Mk.3+: Twin rear chrome exhaust pipes
+        sg.lineStyle(1.4, 0xe2e8f0, 0.9);
+        sg.beginFill(0x334155, 1);
+        sg.drawRoundedRect(-108 * k, -44 * k, 24 * k, 12 * k, 3 * k);
+        sg.drawRoundedRect(-108 * k, 32 * k, 24 * k, 12 * k, 3 * k);
+        sg.endFill();
+        sg.lineStyle(0);
+      }
+      if (tier >= 4) {
+        // Mk.4+: Glowing plasma/apex/titan side energy rails
+        const railCol = tier >= 6 ? 0xe879f9 : (tier >= 5 ? 0xfacc15 : 0x22d3ee);
+        const pulseA = 0.65 + Math.sin(st.elapsed * 7) * 0.28;
+        sg.lineStyle(2.4, railCol, pulseA);
+        sg.moveTo(-48 * k, -56 * k);
+        sg.lineTo(42 * k, -56 * k);
+        sg.moveTo(-48 * k, 56 * k);
+        sg.lineTo(42 * k, 56 * k);
+        sg.lineStyle(0);
+      }
+      if (tier >= 5) {
+        // Mk.5+: Heavy swept stabilizer fins
+        const finCol = tier >= 6 ? 0xfacc15 : 0xf59e0b;
+        sg.lineStyle(1.6, 0xfef3c7, 0.9);
+        sg.beginFill(finCol, 0.88);
+        sg.drawPolygon([-42 * k, -60 * k, -82 * k, -78 * k, -70 * k, -54 * k]);
+        sg.drawPolygon([-42 * k, 60 * k, -82 * k, 78 * k, -70 * k, 54 * k]);
+        sg.endFill();
+        sg.lineStyle(0);
+      }
       if (p.perks) {
         if (p.perks.aegis > 0 || p.perks.gold_armor > 0) {
           sg.beginFill(0x38bdf8, 0.85);
@@ -1902,6 +1992,9 @@
       }
       if (!showExtDist && this.extDistText) this.extDistText.visible = false;
 
+      // Compact Mini-Radar (bottom-left)
+      this._drawMiniRadar(g, st, w, h);
+
       // Event banner
       if (st.eventBanner && st.eventBanner.life > 0) {
         this.bannerText.visible = true;
@@ -1912,6 +2005,171 @@
       } else {
         this.bannerText.visible = false;
       }
+    },
+
+    _drawMiniRadar(g, st, w, h) {
+      if (!st || !st.player) return;
+      const p = st.player;
+      const rad = w < 420 ? 38 : 44;
+      const rx = rad + 14;
+      const ry = h - (w >= 768 ? rad + 54 : rad + 26);
+      const range = 640 + (st.radarLvl || 0) * 180;
+      const scale = (rad - 5) / range;
+
+      // Dark backing & brass industrial bezel
+      g.lineStyle(3, 0x451a03, 0.92);
+      g.beginFill(0x0c0a09, 0.78);
+      g.drawCircle(rx, ry, rad + 1.5);
+      g.endFill();
+
+      g.lineStyle(1.5, 0xd97706, 0.85);
+      g.drawCircle(rx, ry, rad);
+
+      // Inner range ring & crosshair
+      g.lineStyle(1, 0x34d399, 0.16);
+      g.drawCircle(rx, ry, rad * 0.5);
+      g.moveTo(rx - rad + 4, ry);
+      g.lineTo(rx + rad - 4, ry);
+      g.moveTo(rx, ry - rad + 4);
+      g.lineTo(rx, ry + rad - 4);
+
+      // Cardinal ticks on bezel
+      g.lineStyle(1.5, 0xfbbf24, 0.7);
+      for (let i = 0; i < 4; i++) {
+        const a = i * (Math.PI * 0.5);
+        g.moveTo(rx + Math.cos(a) * (rad - 3), ry + Math.sin(a) * (rad - 3));
+        g.lineTo(rx + Math.cos(a) * (rad + 1), ry + Math.sin(a) * (rad + 1));
+      }
+
+      // Rotating radar sweep
+      const sweepA = (st.elapsed * 2.1) % (Math.PI * 2);
+      g.lineStyle(0);
+      g.beginFill(0x10b981, 0.12);
+      g.moveTo(rx, ry);
+      g.arc(rx, ry, rad - 2, sweepA - 0.55, sweepA);
+      g.lineTo(rx, ry);
+      g.endFill();
+      g.lineStyle(1.3, 0x34d399, 0.55);
+      g.moveTo(rx, ry);
+      g.lineTo(rx + Math.cos(sweepA) * (rad - 2), ry + Math.sin(sweepA) * (rad - 2));
+      g.lineStyle(0);
+
+      const maxR2 = (rad - 5) * (rad - 5);
+
+      // Gold & Amber veins
+      if (st.veins) {
+        for (let i = 0; i < st.veins.length; i++) {
+          const v = st.veins[i];
+          if (v.collected) continue;
+          const dx = (v.x - p.x) * scale;
+          const dy = (v.y - p.y) * scale;
+          if (dx * dx + dy * dy > maxR2) continue;
+          g.beginFill(v.type === 'amber' ? 0xf97316 : 0xfacc15, 0.85);
+          g.drawCircle(rx + dx, ry + dy, 1.8);
+          g.endFill();
+        }
+      }
+
+      // Monster burrows
+      if (st.burrows) {
+        for (let i = 0; i < st.burrows.length; i++) {
+          const b = st.burrows[i];
+          if (b.alive === false || b.destroyed) continue;
+          const dx = (b.x - p.x) * scale;
+          const dy = (b.y - p.y) * scale;
+          if (dx * dx + dy * dy > maxR2) continue;
+          g.beginFill(0xa855f7, b.sealed ? 0.65 : 0.95);
+          g.drawCircle(rx + dx, ry + dy, b.sealed ? 2.4 : 3.0);
+          g.endFill();
+        }
+      }
+
+      // Treasure chests
+      if (st.chests) {
+        for (let i = 0; i < st.chests.length; i++) {
+          const ch = st.chests[i];
+          if (ch.opened) continue;
+          const dx = (ch.x - p.x) * scale;
+          const dy = (ch.y - p.y) * scale;
+          if (dx * dx + dy * dy > maxR2) continue;
+          g.beginFill(0xfef08a, 0.95);
+          g.drawRect(rx + dx - 2.2, ry + dy - 2.2, 4.4, 4.4);
+          g.endFill();
+        }
+      }
+
+      // Buried rare relics (pulsing cyan diamonds)
+      if (st.artifactCoords) {
+        const pulse = 0.65 + 0.35 * Math.sin(st.elapsed * 5.5);
+        for (let i = 0; i < st.artifactCoords.length; i++) {
+          const ac = st.artifactCoords[i];
+          if (ac.collected) continue;
+          const ax = ac.c * TILE + TILE * 0.5;
+          const ay = ac.r * TILE + TILE * 0.5;
+          const dx = (ax - p.x) * scale;
+          const dy = (ay - p.y) * scale;
+          if (dx * dx + dy * dy > maxR2) continue;
+          const bx = rx + dx, by = ry + dy;
+          const sz = 3.2 + pulse * 1.1;
+          g.beginFill(0x22d3ee, 0.95);
+          g.drawPolygon([bx, by - sz, bx + sz, by, bx, by + sz, bx - sz, by]);
+          g.endFill();
+        }
+      }
+
+      // Enemies (subtle dots) & Boss (clamped pulsing beacon)
+      if (st.enemies) {
+        for (let i = 0; i < st.enemies.length; i++) {
+          const e = st.enemies[i];
+          const dx = (e.x - p.x) * scale;
+          const dy = (e.y - p.y) * scale;
+          const d2 = dx * dx + dy * dy;
+          if (e.isBoss) {
+            const dist = Math.sqrt(d2) || 1;
+            const clamp = dist > (rad - 4) ? (rad - 4) / dist : 1;
+            const bx = rx + dx * clamp;
+            const by = ry + dy * clamp;
+            const bp = 0.6 + 0.4 * Math.sin(st.elapsed * 8);
+            g.lineStyle(1.4, 0xfef08a, 0.9);
+            g.beginFill(0xef4444, 0.95);
+            g.drawCircle(bx, by, 3.6 + bp * 1.4);
+            g.endFill();
+            g.lineStyle(0);
+          } else if (d2 <= maxR2) {
+            g.beginFill(0xef4444, 0.55);
+            g.drawCircle(rx + dx, ry + dy, 1.4);
+            g.endFill();
+          }
+        }
+      }
+
+      // Extraction Pod (emerald beacon, clamped to rim when far)
+      if (st.extraction) {
+        const dx = (st.extraction.x - p.x) * scale;
+        const dy = (st.extraction.y - p.y) * scale;
+        const dist = Math.hypot(dx, dy) || 1;
+        const clamp = dist > (rad - 4) ? (rad - 4) / dist : 1;
+        const ex = rx + dx * clamp;
+        const ey = ry + dy * clamp;
+        const ep = 0.6 + 0.4 * Math.sin(st.elapsed * 6.5);
+        g.lineStyle(1.4, 0xd1fae5, 0.95);
+        g.beginFill(0x10b981, 0.95);
+        g.drawCircle(ex, ey, 3.2 + ep * 1.2);
+        g.endFill();
+        g.lineStyle(0);
+      }
+
+      // Player heading arrow at center
+      const pa = p.angle || 0;
+      g.beginFill(0xfbbf24, 1);
+      g.lineStyle(1, 0x0c0a09, 0.9);
+      g.drawPolygon([
+        rx + Math.cos(pa) * 5.2, ry + Math.sin(pa) * 5.2,
+        rx + Math.cos(pa + 2.35) * 4.2, ry + Math.sin(pa + 2.35) * 4.2,
+        rx + Math.cos(pa - 2.35) * 4.2, ry + Math.sin(pa - 2.35) * 4.2
+      ]);
+      g.endFill();
+      g.lineStyle(0);
     }
   };
 
