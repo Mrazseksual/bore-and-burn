@@ -118,14 +118,14 @@ window.getBestiaryBonuses = function getBestiaryBonuses(save, enemyType) {
 // Класи машин-бурів (купівля за злитки в Ангарі)
 window.RIG_CLASSES = [
   { id: 'standard',  icon: 'standard',  ingotCost: 0,  drillCount: 1, weapon: 'turret',       hpMult: 1.0,  speedMult: 1.00, fireBonus: 1.00, rarity: 'common', accent: '#f59e0b' },
-  { id: 'twin',      icon: 'twin',      ingotCost: 3,  drillCount: 2, weapon: 'twin_turret',  hpMult: 1.2,  speedMult: 0.92, fireBonus: 1.00, rarity: 'rare',   accent: '#fbbf24' },
-  { id: 'pyro',      icon: 'pyro',      ingotCost: 5,  drillCount: 1, weapon: 'flamethrower', hpMult: 1.1,  speedMult: 1.04, fireBonus: 1.25, rarity: 'rare',   accent: '#f97316' },
-  { id: 'cryo',      icon: 'cryo',      ingotCost: 6,  drillCount: 1, weapon: 'cryo_beam',    hpMult: 1.05, speedMult: 1.02, fireBonus: 1.00, rarity: 'rare',   accent: '#38bdf8' },
-  { id: 'tesla',     icon: 'arc',       ingotCost: 7,  drillCount: 1, weapon: 'tesla_arc',    hpMult: 1.1,  speedMult: 1.05, fireBonus: 1.00, rarity: 'epic',   accent: '#22d3ee' },
-  { id: 'laser',     icon: 'laser',     ingotCost: 8,  drillCount: 1, weapon: 'plasma_laser', hpMult: 0.95, speedMult: 1.08, fireBonus: 1.10, rarity: 'epic',   accent: '#fb7185' },
-  { id: 'seismo',    icon: 'collapse',  ingotCost: 9,  drillCount: 1, weapon: 'mortar',       hpMult: 1.4,  speedMult: 0.88, fireBonus: 1.00, rarity: 'epic',   accent: '#eab308' },
-  { id: 'harvester', icon: 'boomerang', ingotCost: 10, drillCount: 1, weapon: 'saw_launcher', hpMult: 1.1,  speedMult: 1.06, fireBonus: 1.00, rarity: 'epic',   accent: '#34d399' },
-  { id: 'gravity',   icon: 'gravity',   ingotCost: 12, drillCount: 1, weapon: 'grav_cannon',  hpMult: 1.0,  speedMult: 1.10, fireBonus: 1.00, rarity: 'epic',   accent: '#c084fc' }
+  { id: 'twin',      icon: 'twin',      ingotCost: 8,  drillCount: 2, weapon: 'twin_turret',  hpMult: 1.2,  speedMult: 0.92, fireBonus: 1.00, rarity: 'rare',   accent: '#fbbf24' },
+  { id: 'pyro',      icon: 'pyro',      ingotCost: 14, drillCount: 1, weapon: 'flamethrower', hpMult: 1.1,  speedMult: 1.04, fireBonus: 1.25, rarity: 'rare',   accent: '#f97316' },
+  { id: 'cryo',      icon: 'cryo',      ingotCost: 20, drillCount: 1, weapon: 'cryo_beam',    hpMult: 1.05, speedMult: 1.02, fireBonus: 1.00, rarity: 'rare',   accent: '#38bdf8' },
+  { id: 'tesla',     icon: 'arc',       ingotCost: 28, drillCount: 1, weapon: 'tesla_arc',    hpMult: 1.1,  speedMult: 1.05, fireBonus: 1.00, rarity: 'epic',   accent: '#22d3ee' },
+  { id: 'laser',     icon: 'laser',     ingotCost: 36, drillCount: 1, weapon: 'plasma_laser', hpMult: 0.95, speedMult: 1.08, fireBonus: 1.10, rarity: 'epic',   accent: '#fb7185' },
+  { id: 'seismo',    icon: 'collapse',  ingotCost: 44, drillCount: 1, weapon: 'mortar',       hpMult: 1.4,  speedMult: 0.88, fireBonus: 1.00, rarity: 'epic',   accent: '#eab308' },
+  { id: 'harvester', icon: 'boomerang', ingotCost: 55, drillCount: 1, weapon: 'saw_launcher', hpMult: 1.1,  speedMult: 1.06, fireBonus: 1.00, rarity: 'epic',   accent: '#34d399' },
+  { id: 'gravity',   icon: 'gravity',   ingotCost: 70, drillCount: 1, weapon: 'grav_cannon',  hpMult: 1.0,  speedMult: 1.10, fireBonus: 1.00, rarity: 'epic',   accent: '#c084fc' }
 ];
 
 window.getSelectedRigClass = function getSelectedRigClass(save) {
@@ -140,7 +140,7 @@ window.MERCHANT_CONSUMABLES = [
   { id: 'gold_magnet', icon: 'gold_magnet', cost: 190 }
 ];
 
-// Апгрейди Радарної вишки (LV.1..3: підсвітка жил, сундуків, нір і артефактів)
+// Апгрейди Радарної вишки (LV.1..3: підсвітка жил, скринь, нір і артефактів)
 window.RADAR_UPGRADES = [
   { lvl: 1, cost: 120 },
   { lvl: 2, cost: 280 },
@@ -156,61 +156,61 @@ window.AUTOMINE_CONFIG = {
   costMult: 1.75
 };
 
-// Економіка будівництва та прокачки будівель бази (золото для старту -> злитки для апгрейдів і міду/ендгейму)
+// Економіка будівництва та покращення будівель бази (золото для старту -> рідкісні злитки для апгрейдів і ендгейму)
 window.BUILDING_ECONOMY = {
   merchant: {
     maxLvl: 3,
     build: { currency: 'gold', cost: 150 },
     upgrades: [
-      { lvl: 2, currency: 'ingots', cost: 2 },
-      { lvl: 3, currency: 'ingots', cost: 5 }
+      { lvl: 2, currency: 'ingots', cost: 5 },
+      { lvl: 3, currency: 'ingots', cost: 12 }
     ]
   },
   workshop: {
     maxLvl: 5,
     build: { currency: 'gold', cost: 250 },
     upgrades: [
-      { lvl: 2, currency: 'ingots', cost: 2 },
-      { lvl: 3, currency: 'ingots', cost: 3 },
-      { lvl: 4, currency: 'ingots', cost: 5 },
-      { lvl: 5, currency: 'ingots', cost: 7 }
+      { lvl: 2, currency: 'ingots', cost: 4 },
+      { lvl: 3, currency: 'ingots', cost: 8 },
+      { lvl: 4, currency: 'ingots', cost: 15 },
+      { lvl: 5, currency: 'ingots', cost: 25 }
     ]
   },
   smelter: {
     maxLvl: 3,
     build: { currency: 'gold', cost: 600 },
     upgrades: [
-      { lvl: 2, currency: 'ingots', cost: 3 },
-      { lvl: 3, currency: 'ingots', cost: 6 }
+      { lvl: 2, currency: 'ingots', cost: 8 },
+      { lvl: 3, currency: 'ingots', cost: 18 }
     ]
   },
   radar: {
     maxLvl: 3,
-    build: { currency: 'ingots', cost: 2 },
+    build: { currency: 'ingots', cost: 5 },
     upgrades: [
-      { lvl: 2, currency: 'ingots', cost: 4 },
-      { lvl: 3, currency: 'ingots', cost: 6 }
+      { lvl: 2, currency: 'ingots', cost: 10 },
+      { lvl: 3, currency: 'ingots', cost: 18 }
     ]
   },
   lab: {
     maxLvl: 1,
-    build: { currency: 'ingots', cost: 4 },
+    build: { currency: 'ingots', cost: 10 },
     upgrades: []
   },
   hangar: {
     maxLvl: 1,
-    build: { currency: 'ingots', cost: 6 },
+    build: { currency: 'ingots', cost: 12 },
     upgrades: []
   },
   automine: {
     maxLvl: 5,
     reqMineLvl: 15,
-    build: { currency: 'ingots', cost: 10 },
+    build: { currency: 'ingots', cost: 25 },
     upgrades: [
-      { lvl: 2, currency: 'ingots', cost: 4 },
-      { lvl: 3, currency: 'ingots', cost: 7 },
-      { lvl: 4, currency: 'ingots', cost: 10 },
-      { lvl: 5, currency: 'ingots', cost: 15 }
+      { lvl: 2, currency: 'ingots', cost: 15 },
+      { lvl: 3, currency: 'ingots', cost: 25 },
+      { lvl: 4, currency: 'ingots', cost: 35 },
+      { lvl: 5, currency: 'ingots', cost: 50 }
     ]
   }
 };
@@ -260,16 +260,22 @@ window.buildOrUpgradeBuilding = function buildOrUpgradeBuilding(save, id, nowMs 
 
 window.getSmelterConfigForSave = function getSmelterConfigForSave(save) {
   const lvl = Math.max(1, Math.min(3, window.getBuildingLevel(save, 'smelter') || 1));
-  const mins = lvl === 1 ? 5 : (lvl === 2 ? 4 : 3);
   const mineLvl = Math.max(1, (save && save.mineLevel) || 1);
   const mult = window.getMineGoldMult ? window.getMineGoldMult(mineLvl) : 1;
-  // Плавне масштабування ціни переплавки (~1 переможний заїзд за злиток на будь-якому рівні шахти)
-  const scaledGoldCost = Math.round(350 * Math.pow(mult, 0.78) / 10) * 10;
+  // Апгрейд Плавильні відкриває 2-й і 3-й тиглі + дає знижку на переплавку (-10% на LV.2, -20% на LV.3)
+  const discount = lvl === 3 ? 0.80 : (lvl === 2 ? 0.90 : 1.00);
+  // Ціна 1 злитка ~1.5–2 переможні заїзди золота (рідкісна валюта без зайвого гринду)
+  const scaledGoldCost = Math.round((900 * mult * discount) / 50) * 50;
+  // Час плавки: 6 хв за 1-й тигель, 10 хв за 2-й паралельно, 15 хв за 3-й паралельно (без 24-годинних таймерів!)
+  const activeJobs = (save && save.smelter && Array.isArray(save.smelter.jobs)) ? save.smelter.jobs.length : 0;
+  const minsBySlot = [6, 10, 15];
+  const mins = minsBySlot[Math.min(2, activeJobs)];
   return {
-    goldCost: Math.max(350, scaledGoldCost),
+    goldCost: Math.max(850, scaledGoldCost),
     maxSlots: lvl,
     durationMs: mins * 60 * 1000,
     durationMin: mins,
+    discountPct: Math.round((1 - discount) * 100),
     lvl
   };
 };
@@ -792,12 +798,12 @@ window.drawDrillRigLegacy = function drawDrillRigLegacy(ctx, opts) {
 // ===================== КОНТРАКТИ, ДОСЯГНЕННЯ ТА ЕКСПОРТ СЕЙВУ =====================
 
 window.CONTRACT_TYPES = [
-  { id: 'veins',   baseTarget: 10, maxTarget: 18, goldBase: 260, ingots: 0, uk: 'Видобудь золотих жил',  en: 'Mine gold veins' },
-  { id: 'kills',   baseTarget: 35, maxTarget: 75, goldBase: 280, ingots: 0, uk: 'Знищ підземних жуків',  en: 'Eliminate bugs' },
-  { id: 'burrows', baseTarget: 2,  maxTarget: 4,  goldBase: 320, ingots: 1, uk: 'Зруйнуй нір монстрів',  en: 'Destroy monster burrows' },
-  { id: 'chests',  baseTarget: 2,  maxTarget: 4,  goldBase: 300, ingots: 0, uk: 'Відкрий скринь у норах',en: 'Open cave chests' },
-  { id: 'boss',    baseTarget: 1,  maxTarget: 1,  goldBase: 420, ingots: 1, uk: 'Переможи Боса в шахті', en: 'Defeat a Mine Boss' },
-  { id: 'extract', baseTarget: 1,  maxTarget: 2,  goldBase: 360, ingots: 1, uk: 'Успішно евакуюйся',     en: 'Extract safely' }
+  { id: 'veins',   baseTarget: 12, maxTarget: 22, goldBase: 280, ingots: 0, uk: 'Видобудь золотих жил',   en: 'Mine gold veins' },
+  { id: 'kills',   baseTarget: 45, maxTarget: 90, goldBase: 300, ingots: 0, uk: 'Знищ підземних жуків',   en: 'Eliminate bugs' },
+  { id: 'burrows', baseTarget: 3,  maxTarget: 5,  goldBase: 360, ingots: 0, uk: 'Зруйнуй нір монстрів',   en: 'Destroy monster burrows' },
+  { id: 'chests',  baseTarget: 3,  maxTarget: 5,  goldBase: 340, ingots: 0, uk: 'Відкрий скринь у норах', en: 'Open cave chests' },
+  { id: 'boss',    baseTarget: 2,  maxTarget: 2,  goldBase: 420, ingots: 1, uk: 'Переможи Босів у шахті', en: 'Defeat Mine Bosses' },
+  { id: 'extract', baseTarget: 3,  maxTarget: 3,  goldBase: 400, ingots: 1, uk: 'Успішно евакуюйся',      en: 'Extract safely' }
 ];
 
 window.generateContract = function generateContract(save, excludeIds = []) {

@@ -2813,18 +2813,20 @@ window.AppUI = {
       const cCommon = window.ASSET_PATHS.ui.cardCommon;
       const cRare = window.ASSET_PATHS.ui.cardRare;
       const cSynergy = window.ASSET_PATHS.ui.cardSynergy;
-      const cfg = window.SMELTER_CONFIG;
+      const isUk = window.I18N.lang !== 'en';
+      const cfg = window.getSmelterConfigForSave(save);
       const sm = window.getSmelterStatus(save);
       const canStart = sm.freeSlots > 0 && save.gold >= cfg.goldCost;
 
       const slotsHTML = Array.from({ length: sm.maxSlots }, (_, i) => {
         const job = sm.jobs[i];
         if (!job) {
+          const slotMins = [6, 10, 15][Math.min(2, sm.jobs.length)];
           return `
             <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${cCommon}');">
               <div class="min-w-0">
                 <div class="text-xs font-black uppercase tracking-wide text-stone-200 truncate">${t('smelter.slot_title', { n: i + 1 })}</div>
-                <div class="text-[11px] text-stone-400 leading-tight break-words">${t('smelter.slot_empty', { cost: cfg.goldCost })}</div>
+                <div class="text-[11px] text-stone-400 leading-tight break-words">${isUk ? `Вільний · ${cfg.goldCost} G → 1 злиток (${slotMins} хв)` : `Idle · ${cfg.goldCost} G → 1 ingot (${slotMins}m)`}</div>
               </div>
               <button
                 type="button"
@@ -2872,6 +2874,7 @@ window.AppUI = {
 
       const smNext = window.getBuildingNextCost(save, 'smelter');
       const canSmUpg = smNext && (save.ingots || 0) >= smNext.cost;
+      const discLabel = cfg.discountPct > 0 ? (isUk ? ` · знижка −${cfg.discountPct}%` : ` · −${cfg.discountPct}% cost`) : '';
 
       return `
         <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
@@ -2879,7 +2882,7 @@ window.AppUI = {
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-orange-300 drop-shadow truncate">${t('smelter.title')} · LV.${sm.lvl || 1}</h2>
-                <p class="text-[11px] text-stone-300/90 leading-snug break-words">${t('smelter.subtitle', { cost: cfg.goldCost })} (${sm.durationMin || 5}m)</p>
+                <p class="text-[11px] text-stone-300/90 leading-snug break-words">${isUk ? `${cfg.goldCost} G → 1 злиток (6/10/15 хв)${discLabel}` : `${cfg.goldCost} G → 1 ingot (6/10/15m)${discLabel}`}</p>
               </div>
               <div class="flex flex-col items-end gap-1 shrink-0 text-[11px] font-mono font-black">
                 <span class="px-2 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-amber-300">${save.gold} G</span>
