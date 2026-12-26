@@ -1661,7 +1661,7 @@ window.AppUI = {
         sprite: bLvl('hangar') > 0 ? bPaths.hangar : bPaths.ruins,
         title: t('building.hangar.name'),
         unlocked: bLvl('hangar') > 0,
-        highlight: bLvl('hangar') > 0 && (save.ingots || 0) >= 3 && (save.unlockedRigs || ['standard']).length < (window.RIG_CLASSES || []).length
+        highlight: bLvl('hangar') > 0 && (window.RIG_CLASSES || []).some(r => !(save.unlockedRigs || ['standard']).includes(r.id) && (save.ingots || 0) >= (r.ingotCost || 0))
       },
       {
         id: 'mine',
@@ -2946,15 +2946,20 @@ window.AppUI = {
           <div class="${cardCls} space-y-1.5" style="background-image:url('${cardImg}');">
             <div class="flex items-start justify-between gap-2 min-w-0">
               <div class="min-w-0 flex-1">
-                <div class="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'} truncate">${window.getIconSVG(r.icon || r.id, 'w-4 h-4')}<span>${t(`rig.${r.id}.name`)}</span></div>
+                <div class="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'} truncate">
+                  <span class="px-1 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-[9px] font-mono text-amber-300 shrink-0">T${r.tier || 1}</span>
+                  ${window.getIconSVG(r.icon || r.id, 'w-4 h-4')}
+                  <span class="truncate">${t(`rig.${r.id}.name`)}</span>
+                </div>
                 <div class="text-[11px] text-stone-300/90 leading-snug mt-0.5 break-words">${t(`rig.${r.id}.desc`)}</div>
               </div>
               ${rigSpriteUrl ? `<img src="${rigSpriteUrl}" alt="" draggable="false" class="w-12 h-9 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" />` : ''}
             </div>
             <div class="flex items-center justify-between gap-2 pt-0.5">
               <div class="flex flex-wrap gap-1 text-[10px] font-mono text-stone-300">
-                <span class="px-1.5 py-0.5 rounded bg-stone-950/85 border border-stone-700/80">HP ×${r.hpMult.toFixed(1)}</span>
-                <span class="px-1.5 py-0.5 rounded bg-stone-950/85 border border-stone-700/80">SPD ×${r.speedMult.toFixed(2)}</span>
+                <span class="px-1.5 py-0.5 rounded bg-stone-950/85 border border-rose-500/40 text-rose-200">DMG ×${(r.dmgMult || 1).toFixed(2)}</span>
+                <span class="px-1.5 py-0.5 rounded bg-stone-950/85 border border-amber-500/40 text-amber-200">DRILL ×${(r.drillMult || 1).toFixed(2)}</span>
+                <span class="px-1.5 py-0.5 rounded bg-stone-950/85 border border-emerald-500/40 text-emerald-200">HP ×${r.hpMult.toFixed(2)}</span>
               </div>
               <button
                 type="button"

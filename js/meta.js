@@ -117,15 +117,15 @@ window.getBestiaryBonuses = function getBestiaryBonuses(save, enemyType) {
 
 // Класи машин-бурів (купівля за злитки в Ангарі)
 window.RIG_CLASSES = [
-  { id: 'standard',  icon: 'standard',  ingotCost: 0,  drillCount: 1, weapon: 'turret',       hpMult: 1.0,  speedMult: 1.00, fireBonus: 1.00, rarity: 'common', accent: '#f59e0b' },
-  { id: 'twin',      icon: 'twin',      ingotCost: 8,  drillCount: 2, weapon: 'twin_turret',  hpMult: 1.2,  speedMult: 0.92, fireBonus: 1.00, rarity: 'rare',   accent: '#fbbf24' },
-  { id: 'pyro',      icon: 'pyro',      ingotCost: 14, drillCount: 1, weapon: 'flamethrower', hpMult: 1.1,  speedMult: 1.04, fireBonus: 1.25, rarity: 'rare',   accent: '#f97316' },
-  { id: 'cryo',      icon: 'cryo',      ingotCost: 20, drillCount: 1, weapon: 'cryo_beam',    hpMult: 1.05, speedMult: 1.02, fireBonus: 1.00, rarity: 'rare',   accent: '#38bdf8' },
-  { id: 'tesla',     icon: 'arc',       ingotCost: 28, drillCount: 1, weapon: 'tesla_arc',    hpMult: 1.1,  speedMult: 1.05, fireBonus: 1.00, rarity: 'epic',   accent: '#22d3ee' },
-  { id: 'laser',     icon: 'laser',     ingotCost: 36, drillCount: 1, weapon: 'plasma_laser', hpMult: 0.95, speedMult: 1.08, fireBonus: 1.10, rarity: 'epic',   accent: '#fb7185' },
-  { id: 'seismo',    icon: 'collapse',  ingotCost: 44, drillCount: 1, weapon: 'mortar',       hpMult: 1.4,  speedMult: 0.88, fireBonus: 1.00, rarity: 'epic',   accent: '#eab308' },
-  { id: 'harvester', icon: 'boomerang', ingotCost: 55, drillCount: 1, weapon: 'saw_launcher', hpMult: 1.1,  speedMult: 1.06, fireBonus: 1.00, rarity: 'epic',   accent: '#34d399' },
-  { id: 'gravity',   icon: 'gravity',   ingotCost: 70, drillCount: 1, weapon: 'grav_cannon',  hpMult: 1.0,  speedMult: 1.10, fireBonus: 1.00, rarity: 'epic',   accent: '#c084fc' }
+  { id: 'standard',  tier: 1, icon: 'standard',  ingotCost: 0,  drillCount: 1, weapon: 'turret',       hpMult: 1.00, dmgMult: 1.00, drillMult: 1.00, speedMult: 1.00, fireBonus: 1.00, rarity: 'common', accent: '#f59e0b' },
+  { id: 'twin',      tier: 2, icon: 'twin',      ingotCost: 8,  drillCount: 2, weapon: 'twin_turret',  hpMult: 1.15, dmgMult: 1.12, drillMult: 1.12, speedMult: 0.95, fireBonus: 1.00, rarity: 'rare',   accent: '#fbbf24' },
+  { id: 'pyro',      tier: 3, icon: 'pyro',      ingotCost: 14, drillCount: 1, weapon: 'flamethrower', hpMult: 1.20, dmgMult: 1.24, drillMult: 1.18, speedMult: 1.02, fireBonus: 1.25, rarity: 'rare',   accent: '#f97316' },
+  { id: 'cryo',      tier: 4, icon: 'cryo',      ingotCost: 20, drillCount: 1, weapon: 'cryo_beam',    hpMult: 1.25, dmgMult: 1.36, drillMult: 1.26, speedMult: 1.04, fireBonus: 1.00, rarity: 'rare',   accent: '#38bdf8' },
+  { id: 'tesla',     tier: 5, icon: 'arc',       ingotCost: 28, drillCount: 1, weapon: 'tesla_arc',    hpMult: 1.32, dmgMult: 1.50, drillMult: 1.34, speedMult: 1.06, fireBonus: 1.00, rarity: 'epic',   accent: '#22d3ee' },
+  { id: 'laser',     tier: 6, icon: 'laser',     ingotCost: 36, drillCount: 1, weapon: 'plasma_laser', hpMult: 1.35, dmgMult: 1.66, drillMult: 1.44, speedMult: 1.08, fireBonus: 1.10, rarity: 'epic',   accent: '#fb7185' },
+  { id: 'seismo',    tier: 7, icon: 'collapse',  ingotCost: 46, drillCount: 1, weapon: 'mortar',       hpMult: 1.65, dmgMult: 1.82, drillMult: 1.56, speedMult: 0.94, fireBonus: 1.00, rarity: 'epic',   accent: '#eab308' },
+  { id: 'harvester', tier: 8, icon: 'boomerang', ingotCost: 58, drillCount: 1, weapon: 'saw_launcher', hpMult: 1.55, dmgMult: 2.00, drillMult: 1.68, speedMult: 1.10, fireBonus: 1.00, rarity: 'epic',   accent: '#34d399' },
+  { id: 'gravity',   tier: 9, icon: 'gravity',   ingotCost: 75, drillCount: 1, weapon: 'grav_cannon',  hpMult: 1.75, dmgMult: 2.25, drillMult: 1.85, speedMult: 1.14, fireBonus: 1.00, rarity: 'epic',   accent: '#c084fc' }
 ];
 
 window.getSelectedRigClass = function getSelectedRigClass(save) {
