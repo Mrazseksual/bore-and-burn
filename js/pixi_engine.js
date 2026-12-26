@@ -1020,48 +1020,79 @@
         this._addLight(g.x, g.y, g.r * 0.85, 0xa855f7, 0.32);
       }
 
-      // Seismic mines
+      // Seismic mines (uses sprite when uploaded, else detailed steel mine fallback)
+      const mineTex = this.getAssetTexture('props.mineSeismic');
       for (let i = 0; i < st.mines.length; i++) {
         const m = st.mines[i];
         if (m.x < minX || m.x > maxX || m.y < minY || m.y > maxY) continue;
         const blink = Math.sin(st.elapsed * 12 + i) > 0;
-        bg.beginFill(0x292524, 1);
-        bg.lineStyle(2, 0xf97316, 0.9);
-        bg.drawCircle(m.x, m.y, m.r);
-        bg.endFill();
-        bg.lineStyle(0);
-        bg.beginFill(blink ? 0xef4444 : 0xfbbf24, 1);
-        bg.drawCircle(m.x, m.y, 3.5);
-        bg.endFill();
-        if (blink) this._addLight(m.x, m.y, 26, 0xef4444, 0.35);
+        const sh = this.shadowPool.acquire(this.shadowTex);
+        sh.position.set(m.x, m.y + 3);
+        sh.width = m.r * 2.4;
+        sh.height = m.r * 1.8;
+        sh.alpha = 0.45;
+        if (mineTex) {
+          const sp = this.propPool.acquire(mineTex);
+          sp.position.set(m.x, m.y);
+          sp.width = m.r * 2.5;
+          sp.height = m.r * 2.5;
+          sp.tint = blink ? 0xffdddd : 0xffffff;
+        } else {
+          bg.beginFill(0x292524, 1);
+          bg.lineStyle(2, 0xf97316, 0.9);
+          bg.drawCircle(m.x, m.y, m.r);
+          bg.endFill();
+          bg.lineStyle(0);
+          bg.beginFill(blink ? 0xef4444 : 0xfbbf24, 1);
+          bg.drawCircle(m.x, m.y, 3.5);
+          bg.endFill();
+        }
+        if (blink) this._addLight(m.x, m.y, 24, 0xef4444, 0.30);
       }
 
       // Sentries
+      const sentryTex = this.getAssetTexture('props.sentryTurret');
       for (let i = 0; i < st.sentries.length; i++) {
         const s = st.sentries[i];
         if (s.x < minX || s.x > maxX || s.y < minY || s.y > maxY) continue;
-        bg.beginFill(0x44403c, 1);
-        bg.lineStyle(2, 0x38bdf8, 0.9);
-        bg.drawCircle(s.x, s.y, 11);
-        bg.endFill();
         const ang = s.angle || 0;
-        bg.lineStyle(4, 0xe2e8f0, 1);
-        bg.moveTo(s.x, s.y);
-        bg.lineTo(s.x + Math.cos(ang) * 15, s.y + Math.sin(ang) * 15);
-        bg.lineStyle(0);
-        this._addLight(s.x, s.y, 28, 0x38bdf8, 0.25);
+        if (sentryTex) {
+          const sp = this.propPool.acquire(sentryTex);
+          sp.position.set(s.x, s.y);
+          sp.width = 30;
+          sp.height = 30;
+          sp.rotation = ang;
+        } else {
+          bg.beginFill(0x44403c, 1);
+          bg.lineStyle(2, 0x38bdf8, 0.9);
+          bg.drawCircle(s.x, s.y, 11);
+          bg.endFill();
+          bg.lineStyle(4, 0xe2e8f0, 1);
+          bg.moveTo(s.x, s.y);
+          bg.lineTo(s.x + Math.cos(ang) * 15, s.y + Math.sin(ang) * 15);
+          bg.lineStyle(0);
+        }
+        this._addLight(s.x, s.y, 26, 0x38bdf8, 0.22);
       }
 
       // Tesla pylons + electric fence links
+      const pylonTex = this.getAssetTexture('props.teslaPylon');
       for (let i = 0; i < st.pylons.length; i++) {
         const py = st.pylons[i];
         if (py.x < minX || py.x > maxX || py.y < minY || py.y > maxY) continue;
-        bg.beginFill(0x0c4a6e, 1);
-        bg.lineStyle(2, 0x22d3ee, 1);
-        bg.drawCircle(py.x, py.y, 9);
-        bg.endFill();
-        bg.lineStyle(0);
-        this._addLight(py.x, py.y, 38, 0x22d3ee, 0.4);
+        if (pylonTex) {
+          const sp = this.propPool.acquire(pylonTex);
+          sp.position.set(py.x, py.y);
+          sp.width = 28;
+          sp.height = 28;
+        } else {
+          bg.beginFill(0x0c4a6e, 1);
+          bg.lineStyle(2, 0x22d3ee, 1);
+          bg.drawCircle(py.x, py.y, 9);
+          bg.endFill();
+          bg.lineStyle(0);
+        }
+        this._addLight(py.x, py.y, 34, 0x22d3ee, 0.34);
         for (let j = i + 1; j < st.pylons.length; j++) {
           const p2 = st.pylons[j];
           if (Math.hypot(p2.x - py.x, p2.y - py.y) <= 230) {
@@ -1078,7 +1109,7 @@
     },
 
     _drawWorldProps(bg, st, minX, maxX, minY, maxY) {
-      // Gold & Amber veins
+      // Gold & Amber veins — embedded naturally in rock (no unnatural breathing scale, random rotation, subtle glint)
       if (st.veins) {
         const goldTex = this.getAssetTexture('blocks.goldOverlay');
         const amberTex = this.getAssetTexture('blocks.amberVein');
@@ -1087,24 +1118,46 @@
           if (v.collected || v.x < minX || v.x > maxX || v.y < minY || v.y > maxY) continue;
           const isAmber = v.type === 'amber';
           const tex = isAmber ? amberTex : goldTex;
-          const pulse = 1 + Math.sin(st.elapsed * 4.5 + i) * 0.06;
+          // Deterministic per-vein angle so veins don't look like identical stamped clones
+          const rot = ((Math.sin(v.x * 12.9898 + v.y * 78.233) * 43758.5453) % 1) * Math.PI * 2;
+          // Soft dark rock recess under vein so it feels embedded inside terrain
+          bg.beginFill(0x0c0a09, 0.30);
+          bg.drawCircle(v.x, v.y + 1.5, v.r * 0.92);
+          bg.endFill();
           if (tex) {
             const sp = this.propPool.acquire(tex);
             sp.position.set(v.x, v.y);
-            const sz = v.r * 2.5 * pulse;
+            const sz = v.r * 2.25;
             sp.width = sz;
             sp.height = sz;
+            sp.rotation = rot;
+            sp.alpha = 0.93;
             if (v.flash > 0) sp.tint = 0xffffff;
+            else sp.tint = isAmber ? 0xffedd5 : 0xfef3c7;
           } else {
-            bg.beginFill(isAmber ? 0xf97316 : 0xfacc15, 0.95);
-            bg.drawCircle(v.x, v.y, v.r * pulse);
+            bg.beginFill(isAmber ? 0xf97316 : 0xfacc15, 0.92);
+            bg.drawCircle(v.x, v.y, v.r);
             bg.endFill();
           }
-          this._addLight(v.x, v.y, v.r * 2.2, isAmber ? 0xfb923c : 0xfacc15, 0.28 + (v.flash > 0 ? 0.35 : 0));
+          // Brief crisp metallic glint every ~2.6s instead of constant artificial spotlight
+          const glintCycle = (st.elapsed * 0.42 + i * 0.618) % 1;
+          if (glintCycle < 0.16) {
+            const gA = Math.sin((glintCycle / 0.16) * Math.PI) * 0.85;
+            const gx = v.x + Math.cos(rot + 0.7) * (v.r * 0.35);
+            const gy = v.y + Math.sin(rot + 0.7) * (v.r * 0.35);
+            const gLen = 4.5 + gA * 3.5;
+            bg.lineStyle(1.3, 0xfef9c3, gA);
+            bg.moveTo(gx - gLen, gy); bg.lineTo(gx + gLen, gy);
+            bg.moveTo(gx, gy - gLen); bg.lineTo(gx, gy + gLen);
+            bg.lineStyle(0);
+          }
+          if (v.flash > 0 || isAmber) {
+            this._addLight(v.x, v.y, v.r * 1.5, isAmber ? 0xfb923c : 0xfacc15, v.flash > 0 ? 0.32 : 0.12);
+          }
         }
       }
 
-      // Buried rare artifacts (high-res relic sprites + rotating 4-ray starlight gleam + crisp radar ping)
+      // Buried rare artifacts: subtle glowing rock fissure while buried; full grounded relic once excavated!
       if (st.artifactCoords && st.artifactCoords.length) {
         const p = st.player;
         const radarRange = st.radarLvl > 0 ? (260 + st.radarLvl * 140) : 220;
@@ -1117,41 +1170,47 @@
           const dist = Math.hypot(ax - p.x, ay - p.y);
           if (dist > radarRange) continue;
           const col = parseHex(ac.artDef && ac.artDef.color, 0x22d3ee);
-          const pulse = 0.5 + 0.5 * Math.sin(st.elapsed * 4.6 + i);
-          const bob = Math.sin(st.elapsed * 3.4 + i) * 2.4;
-          const artId = ac.artDef && ac.artDef.id;
-          const artTex = (this.artifactTextures && (this.artifactTextures[artId] || this.artifactTextures.core_shard));
+          const pulse = 0.5 + 0.5 * Math.sin(st.elapsed * 3.8 + i);
+          const isBuried = st.grid && st.grid[ac.r] && st.grid[ac.r][ac.c] > 0;
 
-          // Expanding radar bracket arcs (not a flat circle)
-          const pingProg = ((st.elapsed * 0.85 + i * 0.37) % 1);
-          const pingR = 14 + pingProg * 20;
-          const pingA = (1 - pingProg) * 0.65;
-          bg.lineStyle(1.8, col, pingA);
-          for (let q = 0; q < 4; q++) {
-            const qa = q * (Math.PI * 0.5) + st.elapsed * 0.9;
-            bg.arc(ax, ay, pingR, qa - 0.32, qa + 0.32);
+          if (isBuried) {
+            // Embedded in solid rock: subtle glowing fracture lines + soft radar ping (NOT a floating sticker!)
+            bg.lineStyle(1.6, col, 0.35 + pulse * 0.35);
+            for (let k = 0; k < 3; k++) {
+              const fa = k * 2.1 + i * 0.7;
+              bg.moveTo(ax - Math.cos(fa) * 8, ay - Math.sin(fa) * 8);
+              bg.lineTo(ax + Math.cos(fa) * 9, ay + Math.sin(fa) * 9);
+            }
+            const pingProg = ((st.elapsed * 0.65 + i * 0.37) % 1);
+            const pingR = 10 + pingProg * 16;
+            const pingA = (1 - pingProg) * 0.45;
+            bg.lineStyle(1.4, col, pingA);
+            for (let q = 0; q < 4; q++) {
+              const qa = q * (Math.PI * 0.5) + st.elapsed * 0.5;
+              const sa = qa - 0.28;
+              bg.moveTo(ax + Math.cos(sa) * pingR, ay + Math.sin(sa) * pingR);
+              bg.arc(ax, ay, pingR, sa, qa + 0.28);
+            }
+            bg.lineStyle(0);
+            this._addLight(ax, ay, 24 + pulse * 8, col, 0.16 + pulse * 0.10);
+          } else {
+            // Excavated in open tunnel: grounded relic resting in crater with gentle gleam
+            const artId = ac.artDef && ac.artDef.id;
+            const artTex = (this.artifactTextures && (this.artifactTextures[artId] || this.artifactTextures.core_shard));
+            const sh = this.shadowPool.acquire(this.shadowTex);
+            sh.position.set(ax, ay + 4);
+            sh.width = 30;
+            sh.height = 18;
+            sh.alpha = 0.55;
+            if (artTex) {
+              const sp = this.propPool.acquire(artTex);
+              sp.position.set(ax, ay);
+              sp.width = 28;
+              sp.height = 28;
+              sp.rotation = Math.sin(st.elapsed * 1.4 + i) * 0.06;
+            }
+            this._addLight(ax, ay, 34 + pulse * 8, col, 0.26 + pulse * 0.12);
           }
-
-          // Subtle rotating 4-point starlight rays behind the relic
-          const rayA = st.elapsed * 0.7 + i;
-          const rayLen = 19 + pulse * 6;
-          bg.lineStyle(1.4, 0xfefce8, 0.45 + pulse * 0.35);
-          for (let r = 0; r < 4; r++) {
-            const ra = rayA + r * (Math.PI * 0.5);
-            bg.moveTo(ax + Math.cos(ra) * 8, ay + bob + Math.sin(ra) * 8);
-            bg.lineTo(ax + Math.cos(ra) * rayLen, ay + bob + Math.sin(ra) * rayLen);
-          }
-          bg.lineStyle(0);
-
-          if (artTex) {
-            const sp = this.propPool.acquire(artTex);
-            sp.position.set(ax, ay + bob);
-            const sz = 32 + pulse * 3;
-            sp.width = sz;
-            sp.height = sz;
-            sp.rotation = Math.sin(st.elapsed * 2.2 + i) * 0.14;
-          }
-          this._addLight(ax, ay + bob, 38 + pulse * 14, col, 0.34 + pulse * 0.18);
         }
       }
 
@@ -2166,27 +2225,39 @@
         this._addLight(eb.x, eb.y, 20, col, 0.42);
       }
 
-      // Boomerangs (rapidly spinning 4-blade serrated buzzsaw)
+      // Boomerangs (uses sawBoomerang sprite when uploaded, else serrated buzzsaw)
+      const sawTex = this.getAssetTexture('props.sawBoomerang');
       for (let i = 0; i < st.boomerangs.length; i++) {
         const bm = st.boomerangs[i];
         const br = bm.r || 12;
         const spin = st.elapsed * 22 + i * 1.3;
-        const sawPts = [];
-        const blades = 6;
-        for (let k = 0; k < blades * 2; k++) {
-          const ka = spin + (k / (blades * 2)) * Math.PI * 2;
-          const rad = k % 2 === 0 ? br * 1.18 : br * 0.58;
-          sawPts.push(bm.x + Math.cos(ka) * rad, bm.y + Math.sin(ka) * rad);
+        if (sawTex) {
+          const sp = this.propPool.acquire(sawTex);
+          sp.position.set(bm.x, bm.y);
+          sp.width = br * 2.6;
+          sp.height = br * 2.6;
+          sp.rotation = spin;
+          fx.lineStyle(1.4, 0xfbbf24, 0.32);
+          fx.drawCircle(bm.x, bm.y, br * 1.25);
+          fx.lineStyle(0);
+        } else {
+          const sawPts = [];
+          const blades = 6;
+          for (let k = 0; k < blades * 2; k++) {
+            const ka = spin + (k / (blades * 2)) * Math.PI * 2;
+            const rad = k % 2 === 0 ? br * 1.18 : br * 0.58;
+            sawPts.push(bm.x + Math.cos(ka) * rad, bm.y + Math.sin(ka) * rad);
+          }
+          fx.lineStyle(1.8, 0xfbbf24, 0.95);
+          fx.beginFill(0xcbd5e1, 0.92);
+          fx.drawPolygon(sawPts);
+          fx.endFill();
+          fx.lineStyle(0);
+          fx.beginFill(0xf59e0b, 1);
+          fx.drawCircle(bm.x, bm.y, br * 0.28);
+          fx.endFill();
         }
-        fx.lineStyle(1.8, 0xfbbf24, 0.95);
-        fx.beginFill(0xcbd5e1, 0.92);
-        fx.drawPolygon(sawPts);
-        fx.endFill();
-        fx.lineStyle(0);
-        fx.beginFill(0xf59e0b, 1);
-        fx.drawCircle(bm.x, bm.y, br * 0.28);
-        fx.endFill();
-        this._addLight(bm.x, bm.y, 28, 0xf59e0b, 0.3);
+        this._addLight(bm.x, bm.y, 26, 0xf59e0b, 0.25);
       }
 
       // Homing missiles

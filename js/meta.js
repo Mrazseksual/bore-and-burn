@@ -22,7 +22,7 @@ window.getMineGoldMult = function getMineGoldMult(mineLevel) {
 window.WORKSHOP_UPGRADES = [
   {
     id: 'drillDmg',
-    max: 999,
+    max: 25,
     icon: 'drillDmg',
     baseCost: 80,
     costMult: 1.22,
@@ -37,7 +37,7 @@ window.WORKSHOP_UPGRADES = [
   },
   {
     id: 'speed',
-    max: 35,
+    max: 25,
     icon: 'speed',
     baseCost: 75,
     costMult: 1.21,
@@ -63,7 +63,7 @@ window.WORKSHOP_UPGRADES = [
   },
   {
     id: 'turretDmg',
-    max: 999,
+    max: 25,
     icon: 'turretDmg',
     baseCost: 80,
     costMult: 1.22,
@@ -282,7 +282,7 @@ window.getSmelterConfigForSave = function getSmelterConfigForSave(save) {
 
 window.getWorkshopStatCap = function getWorkshopStatCap(save) {
   const lvl = Math.max(1, Math.min(5, window.getBuildingLevel(save, 'workshop') || 1));
-  return [5, 10, 15, 20, 999][lvl - 1];
+  return [5, 10, 15, 20, 25][lvl - 1];
 };
 
 window.getMerchantModifiers = function getMerchantModifiers(save) {
@@ -431,6 +431,14 @@ window.loadSave = function loadSave() {
       hangar: (Array.isArray(parsed.unlockedRigs) && parsed.unlockedRigs.length > 1) ? 1 : 0,
       automine: 0
     };
+    for (const [bId, bEcon] of Object.entries(window.BUILDING_ECONOMY || {})) {
+      buildings[bId] = Math.max(0, Math.min(bEcon.maxLvl, Math.floor(buildings[bId] || 0)));
+    }
+    const wsHardCap = [5, 10, 15, 20, 25][Math.max(1, Math.min(5, buildings.workshop || 1)) - 1];
+    for (const uDef of (window.WORKSHOP_UPGRADES || [])) {
+      const lim = Math.min(uDef.max, wsHardCap);
+      upgs[uDef.id] = Math.max(0, Math.min(lim, Math.floor(upgs[uDef.id] || 0)));
+    }
     const rawTut = parsed.tutorial && typeof parsed.tutorial === 'object' ? parsed.tutorial : null;
     const runsDone = Math.max(0, Math.floor(parsed.runsCompleted || 0));
     const tutorial = rawTut ? { ...def.tutorial, ...rawTut } : {

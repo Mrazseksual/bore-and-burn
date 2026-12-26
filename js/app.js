@@ -761,11 +761,11 @@ window.AppUI = {
     if (!def) return;
     const cur = save.upgrades[upgId] || 0;
     const cap = window.getWorkshopStatCap(save);
+    if (cur >= def.max) return;
     if (cur >= cap) {
       this.showToast(window.I18N.t('build.cap_hint', { cap }));
       return;
     }
-    if (cur >= def.max) return;
     const cost = window.getUpgradeCost(def, cur);
     if (save.gold < cost) return;
 
@@ -2708,11 +2708,12 @@ window.AppUI = {
       const wsLvl = window.getBuildingLevel(save, 'workshop') || 1;
       const wsCap = window.getWorkshopStatCap(save);
       const wsNext = window.getBuildingNextCost(save, 'workshop');
-      const nextCapVal = wsNext ? [5, 10, 15, 20, 999][wsNext.nextLvl - 1] : 999;
+      const nextCapVal = wsNext ? [5, 10, 15, 20, 25][wsNext.nextLvl - 1] : 25;
       const canWsUpg = wsNext && (save.ingots || 0) >= wsNext.cost;
 
       const upgHTML = window.WORKSHOP_UPGRADES.map(u => {
         const cur = save.upgrades[u.id] || 0;
+        const statMax = Math.min(u.max, wsCap);
         const isMax = cur >= u.max;
         const isCapped = !isMax && cur >= wsCap;
         const cost = window.getUpgradeCost(u, cur);
@@ -2724,7 +2725,7 @@ window.AppUI = {
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="text-xs font-black uppercase tracking-wide text-amber-100 leading-tight">${t(`upg.${u.id}.name`)}</span>
-                  <span class="text-[10px] font-mono ${isCapped ? 'text-orange-300 font-bold' : 'text-amber-300/90'}">LV.${cur}${wsCap < 999 ? `/${wsCap}` : ''}</span>
+                  <span class="text-[10px] font-mono ${isCapped ? 'text-orange-300 font-bold' : 'text-amber-300/90'}">LV.${cur}/${statMax}</span>
                 </div>
                 <div class="text-[11px] text-stone-300/85 leading-snug mt-0.5 break-words">${t(`upg.${u.id}.desc`)}</div>
               </div>
@@ -2776,7 +2777,7 @@ window.AppUI = {
                       </button>
                     ` : ''}
                   </div>
-                  <div class="text-[11px] font-mono text-stone-300">${t('workshop.total_level', { tier: skin.tier, lvl: totalLvl })}${wsCap < 999 ? ` · MAX ${wsCap}` : ''}</div>
+                  <div class="text-[11px] font-mono text-stone-300">${t('workshop.total_level', { tier: skin.tier, lvl: totalLvl })} · MAX ${wsCap}</div>
                 </div>
               </div>
 
@@ -2797,9 +2798,7 @@ window.AppUI = {
                 type="button"
                 onclick="AppUI.confirmBuildOrUpgrade('workshop')"
                 class="w-full py-2 px-3 rounded-lg border text-[11px] font-black uppercase tracking-wider ${canWsUpg ? 'bg-gradient-to-b from-orange-400 to-amber-600 border-amber-200/70 text-stone-950 hover:brightness-110 cursor-pointer' : 'bg-stone-950/75 border-orange-500/40 text-orange-200/70 cursor-not-allowed'}">
-                ${nextCapVal >= 999
-                  ? t('workshop.upg_unlim_btn', { lvl: wsNext.nextLvl, cost: wsNext.cost })
-                  : t('workshop.upg_cap_btn', { lvl: wsNext.nextLvl, cap: nextCapVal, cost: wsNext.cost })}
+                ${t('workshop.upg_cap_btn', { lvl: wsNext.nextLvl, cap: nextCapVal, cost: wsNext.cost })}
               </button>
             ` : ''}
 

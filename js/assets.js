@@ -91,6 +91,12 @@ window.ASSET_PATHS = {
     boss_magma: 'assets/enemies/boss_magma.webp',
     boss_volt: 'assets/enemies/boss_volt.webp',
     boss_titan: 'assets/enemies/boss_titan.webp'
+  },
+  props: {
+    sawBoomerang: null, // 'assets/props/saw_boomerang.webp'
+    mineSeismic: null,  // 'assets/props/mine_seismic.webp'
+    sentryTurret: null, // 'assets/props/sentry_turret.webp'
+    teslaPylon: null    // 'assets/props/tesla_pylon.webp'
   }
 };
 
