@@ -70,7 +70,7 @@ window.LOCALES = {
 
     // Модальне вікно Майстерні та Скіни бура (зміна кожні 5 рівнів УСІХ характеристик)
     'workshop.title': 'Майстерня Бура',
-    'workshop.total_level': 'Модифікація Mk.{tier} · Покращень: {lvl}/100',
+    'workshop.total_level': 'Модифікація Mk.{tier} · Покращень: {lvl}',
     'workshop.evo_rule': 'Новий корпус — коли ВСІ 4 пункти досягнуть {target}-го рівня:',
     'workshop.max_skin': 'Максимальна еволюція корпусу (25/25)!',
     'workshop.replay_evo': 'Огляд 360°',
@@ -502,7 +502,7 @@ window.LOCALES = {
 
     // Workshop Modal & Drill Skins (changes every 5 levels across ALL 4 stats)
     'workshop.title': 'Drill Workshop',
-    'workshop.total_level': 'Model Mk.{tier} · Upgrades: {lvl}/100',
+    'workshop.total_level': 'Model Mk.{tier} · Upgrades: {lvl}',
     'workshop.evo_rule': 'New hull unlocks when ALL 4 stats reach level {target}:',
     'workshop.max_skin': 'Maximum hull evolution reached (25/25)!',
     'workshop.replay_evo': '360° View',

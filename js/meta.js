@@ -22,14 +22,19 @@ window.getMineGoldMult = function getMineGoldMult(mineLevel) {
 window.WORKSHOP_UPGRADES = [
   {
     id: 'drillDmg',
-    max: 25,
+    max: 999,
     icon: 'drillDmg',
     baseCost: 80,
     costMult: 1.22,
     getValue(lvl) {
-      const base = 10 + lvl * 4.5 + lvl * lvl * 0.12;
-      const deepBoost = lvl > 10 ? Math.pow(1.19, lvl - 10) * 14 : 0;
-      return Math.round((base + deepBoost) * 10) / 10;
+      const at = (l) => {
+        const base = 10 + l * 4.5 + l * l * 0.12;
+        const deepBoost = l > 10 ? Math.pow(1.19, l - 10) * 14 : 0;
+        return base + deepBoost;
+      };
+      // Після LV.25 зростання м'якше (+4% за рівень), щоб значення не вибухали до нескінченності
+      const v = lvl <= 25 ? at(lvl) : at(25) * Math.pow(1.04, lvl - 25);
+      return Math.round(v * 10) / 10;
     },
     formatStat(lvl) {
       return window.I18N.t('upg.drillDmg.stat', { val: this.getValue(lvl) });
@@ -37,12 +42,14 @@ window.WORKSHOP_UPGRADES = [
   },
   {
     id: 'speed',
-    max: 25,
+    max: 999,
     icon: 'speed',
     baseCost: 75,
     costMult: 1.21,
     getValue(lvl) {
-      return Math.round((3.0 + lvl * 0.15) * 10) / 10;
+      // До LV.25 лінійно (3.0 -> 6.75), далі плавно прямує до стелі ~8.75 бл/сек (інакше бур вилітає з керування)
+      const v = lvl <= 25 ? 3.0 + lvl * 0.15 : 6.75 + 2.0 * (1 - Math.exp(-(lvl - 25) / 80));
+      return Math.round(v * 10) / 10;
     },
     formatStat(lvl) {
       return window.I18N.t('upg.speed.stat', { val: this.getValue(lvl).toFixed(1) });
@@ -50,12 +57,14 @@ window.WORKSHOP_UPGRADES = [
   },
   {
     id: 'drillSize',
-    max: 25,
+    max: 999,
     icon: 'drillSize',
     baseCost: 90,
     costMult: 1.22,
     getValue(lvl) {
-      return Math.round((1.0 + lvl * 0.034) * 100) / 100;
+      // До LV.25 лінійно (1.00 -> 1.85), далі плавно прямує до стелі ~2.35x
+      const v = lvl <= 25 ? 1.0 + lvl * 0.034 : 1.85 + 0.5 * (1 - Math.exp(-(lvl - 25) / 100));
+      return Math.round(v * 100) / 100;
     },
     formatStat(lvl) {
       return window.I18N.t('upg.drillSize.stat', { val: this.getValue(lvl).toFixed(2) });
@@ -63,7 +72,7 @@ window.WORKSHOP_UPGRADES = [
   },
   {
     id: 'turretDmg',
-    max: 25,
+    max: 999,
     icon: 'turretDmg',
     baseCost: 80,
     costMult: 1.22,
@@ -172,8 +181,8 @@ window.BUILDING_ECONOMY = {
     upgrades: [
       { lvl: 2, currency: 'ingots', cost: 4 },
       { lvl: 3, currency: 'ingots', cost: 8 },
-      { lvl: 4, currency: 'ingots', cost: 15 },
-      { lvl: 5, currency: 'ingots', cost: 25 }
+      { lvl: 4, currency: 'ingots', cost: 45 },   // ~2-3 дні збору злитків
+      { lvl: 5, currency: 'ingots', cost: 130 }
     ]
   },
   smelter: {
@@ -282,7 +291,7 @@ window.getSmelterConfigForSave = function getSmelterConfigForSave(save) {
 
 window.getWorkshopStatCap = function getWorkshopStatCap(save) {
   const lvl = Math.max(1, Math.min(5, window.getBuildingLevel(save, 'workshop') || 1));
-  return [5, 10, 15, 20, 25][lvl - 1];
+  return [5, 10, 15, 20, 999][lvl - 1];
 };
 
 window.getMerchantModifiers = function getMerchantModifiers(save) {
@@ -434,7 +443,7 @@ window.loadSave = function loadSave() {
     for (const [bId, bEcon] of Object.entries(window.BUILDING_ECONOMY || {})) {
       buildings[bId] = Math.max(0, Math.min(bEcon.maxLvl, Math.floor(buildings[bId] || 0)));
     }
-    const wsHardCap = [5, 10, 15, 20, 25][Math.max(1, Math.min(5, buildings.workshop || 1)) - 1];
+    const wsHardCap = [5, 10, 15, 20, 999][Math.max(1, Math.min(5, buildings.workshop || 1)) - 1];
     for (const uDef of (window.WORKSHOP_UPGRADES || [])) {
       const lim = Math.min(uDef.max, wsHardCap);
       upgs[uDef.id] = Math.max(0, Math.min(lim, Math.floor(upgs[uDef.id] || 0)));
@@ -596,9 +605,9 @@ window.getUpgradeCost = function getUpgradeCost(upgDef, currentLvl) {
   if (currentLvl <= 25) {
     return Math.round(upgDef.baseCost * Math.pow(upgDef.costMult, currentLvl));
   }
-  // Плавне масштабування ціни після 25 рівня для безкінечної гри
+  // Після LV.25 ціна росте крутіше (x1.15 за рівень) — що далі, то важче; верхня межа лише захищає від переповнення
   const base25 = upgDef.baseCost * Math.pow(upgDef.costMult, 25);
-  return Math.round(base25 * Math.pow(1.12, currentLvl - 25));
+  return Math.min(9e15, Math.round(base25 * Math.pow(1.15, currentLvl - 25)));
 };
 
 window.MINE_MUTATORS = [

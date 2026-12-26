@@ -2708,12 +2708,12 @@ window.AppUI = {
       const wsLvl = window.getBuildingLevel(save, 'workshop') || 1;
       const wsCap = window.getWorkshopStatCap(save);
       const wsNext = window.getBuildingNextCost(save, 'workshop');
-      const nextCapVal = wsNext ? [5, 10, 15, 20, 25][wsNext.nextLvl - 1] : 25;
+      const nextCapVal = wsNext ? [5, 10, 15, 20, 999][wsNext.nextLvl - 1] : 999;
       const canWsUpg = wsNext && (save.ingots || 0) >= wsNext.cost;
 
       const upgHTML = window.WORKSHOP_UPGRADES.map(u => {
         const cur = save.upgrades[u.id] || 0;
-        const statMax = Math.min(u.max, wsCap);
+        const statMax = u.max;
         const isMax = cur >= u.max;
         const isCapped = !isMax && cur >= wsCap;
         const cost = window.getUpgradeCost(u, cur);
@@ -2777,7 +2777,7 @@ window.AppUI = {
                       </button>
                     ` : ''}
                   </div>
-                  <div class="text-[11px] font-mono text-stone-300">${t('workshop.total_level', { tier: skin.tier, lvl: totalLvl })} · MAX ${wsCap}</div>
+                  <div class="text-[11px] font-mono text-stone-300">${t('workshop.total_level', { tier: skin.tier, lvl: totalLvl })} · MAX 999</div>
                 </div>
               </div>
 
