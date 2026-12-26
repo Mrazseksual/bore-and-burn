@@ -1733,7 +1733,6 @@ window.MineGame = {
     st.runArtifacts.push(artDef.id);
     const ax = wx !== undefined ? wx : (marker.c * TILE + TILE * 0.5);
     const ay = wy !== undefined ? wy : (marker.r * TILE + TILE * 0.5);
-    const artName = window.I18N.t(`artifact.${artDef.id}`);
     this.spawnParticles(ax, ay, artDef.color || '#22d3ee', 26, 230, 5.2, 'spark');
     this.spawnParticles(ax, ay, '#ffffff', 10, 160, 4.0, 'spark');
     if (window.GameAudio && window.AppState && window.AppState.save.soundOn) {
@@ -1743,7 +1742,16 @@ window.MineGame = {
     }
     if (window.GameHaptics) window.GameHaptics.artifact();
     this.triggerImpact(7.5, 0.024, 0.55);
-    this.addFloater(ax, ay - 10, window.I18N.t('float.artifact', { name: artName }), '#67e8f9', 15);
+    const prevSaved = (window.AppState && window.AppState.save && Array.isArray(window.AppState.save.artifacts))
+      ? window.AppState.save.artifacts.length
+      : 0;
+    const totalRelics = prevSaved + st.runArtifacts.length;
+    const rem = totalRelics % 3;
+    const isUk = !window.I18N || window.I18N.lang !== 'en';
+    const label = rem === 0
+      ? (isUk ? '+1 ЗЛИТОК (3/3)!' : '+1 INGOT (3/3)!')
+      : (isUk ? `РЕЛІКВІЯ (${rem}/3 → ЗЛИТОК)` : `RELIC (${rem}/3 → INGOT)`);
+    this.addFloater(ax, ay - 10, label, rem === 0 ? '#fb923c' : '#67e8f9', rem === 0 ? 16 : 14);
   },
 
   hasLineOfSight(x1, y1, x2, y2) {

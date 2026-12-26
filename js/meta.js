@@ -426,7 +426,11 @@ window.loadSave = function loadSave() {
       },
       kills: parsed.kills && typeof parsed.kills === 'object' ? parsed.kills : {},
       upgrades: upgs,
-      artifacts: Array.isArray(parsed.artifacts) ? parsed.artifacts : []
+      artifacts: (() => {
+        const rawArts = Array.isArray(parsed.artifacts) ? parsed.artifacts : [];
+        return rawArts.slice(Math.floor(rawArts.length / 3) * 3);
+      })(),
+      ingots: Math.max(0, Math.floor(parsed.ingots || 0)) + Math.floor((Array.isArray(parsed.artifacts) ? parsed.artifacts.length : 0) / 3)
     };
   } catch (e) {
     return window.createDefaultSave();

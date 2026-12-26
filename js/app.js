@@ -183,15 +183,27 @@ window.AppUI = {
         else if (!save.automine.lastClaimAt) save.automine.lastClaimAt = Date.now();
       }
     }
+    let relicIngots = 0;
     if (result.artifactsFound.length > 0) {
       save.artifacts.push(...result.artifactsFound);
+      relicIngots = Math.floor(save.artifacts.length / 3);
+      if (relicIngots > 0) {
+        save.ingots = (save.ingots || 0) + relicIngots;
+        save.artifacts = save.artifacts.slice(relicIngots * 3);
+      }
     }
     if (result.maxDepth > (save.bestDepth || 0)) {
       save.bestDepth = result.maxDepth;
     }
 
     window.writeSave(save);
-    window.AppState.lastResult = { ...result, newlyUnlocked: wasLocked };
+    window.AppState.lastResult = {
+      ...result,
+      ingotsEarned: (result.ingotsEarned || 0) + relicIngots,
+      relicIngots,
+      relicProgress: save.artifacts.length,
+      newlyUnlocked: wasLocked
+    };
     window.AppState.modal = 'result';
     this.render();
   },
@@ -1409,7 +1421,7 @@ window.AppUI = {
         sprite: bLvl('merchant') > 0 ? bPaths.merchant : bPaths.ruins,
         title: t('building.merchant.name'),
         unlocked: bLvl('merchant') > 0,
-        highlight: bLvl('merchant') > 0 && save.artifacts.length > 0
+        highlight: false
       }
     ].sort((a, b) => a.y - b.y);
 
@@ -1436,9 +1448,6 @@ window.AppUI = {
         bubbleText = `<span class="tracking-wider">${t('town.build_badge')}</span><span class="opacity-60">·</span>${pricePart}`;
         bubbleTone = 'bg-gradient-to-b from-emerald-300 via-emerald-400 to-emerald-500 text-stone-950 border-emerald-100 ring-2 ring-emerald-300/70';
         bubbleAnim = 'town-build-pulse';
-      } else if (b.id === 'merchant' && b.unlocked && save.artifacts.length > 0) {
-        bubbleText = `${window.UI_ICONS.relic}<span>+${save.artifacts.length}</span>`;
-        bubbleTone = 'bg-gradient-to-b from-cyan-300 to-sky-500 text-stone-950 border-cyan-100';
       } else if (b.id === 'hangar' && b.highlight) {
         bubbleText = 'NEW';
         bubbleTone = 'bg-gradient-to-b from-orange-300 to-amber-500 text-stone-950 border-amber-100';
@@ -1561,9 +1570,9 @@ window.AppUI = {
               ${window.UI_ICONS.ingot}
               <span class="text-[10px] sm:text-[11px] font-mono font-black text-orange-300 leading-none truncate">${save.ingots || 0}</span>
             </div>
-            <div style="left:85.4%; top:24%; width:10.2%; height:52%;" class="absolute flex items-center justify-center gap-0.5 pointer-events-none">
+            <div style="left:85.4%; top:24%; width:10.2%; height:52%;" class="absolute flex items-center justify-center gap-0.5 pointer-events-none" title="3 = +1">
               ${window.UI_ICONS.relic}
-              <span class="text-[10px] sm:text-[11px] font-mono font-black text-cyan-300 leading-none truncate">${save.artifacts.length}</span>
+              <span class="text-[10px] sm:text-[11px] font-mono font-black text-cyan-300 leading-none truncate">${save.artifacts.length}/3</span>
             </div>
           </div>
         </header>
@@ -1840,35 +1849,10 @@ window.AppUI = {
       const mFrame = window.ASSET_PATHS.ui.modalFrame;
       const cCommon = window.ASSET_PATHS.ui.cardCommon;
       const cRare = window.ASSET_PATHS.ui.cardRare;
-      const activeTab = window.AppState.merchantTab || (save.artifacts.length > 0 ? 'sell' : 'supply');
       const armed = Array.isArray(save.activeConsumables) ? save.activeConsumables : [];
       const mods = window.getMerchantModifiers(save);
       const nextUpg = window.getBuildingNextCost(save, 'merchant');
       const canUpgB = nextUpg && (save.ingots || 0) >= nextUpg.cost;
-      let totalVal = 0;
-
-      const itemsHTML = save.artifacts.map((artId, idx) => {
-        const def = window.ARTIFACTS_CATALOG.find(a => a.id === artId) || window.ARTIFACTS_CATALOG[0];
-        const sellVal = Math.round(def.value * mods.sellMult);
-        totalVal += sellVal;
-        return `
-          <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${cCommon}');">
-            <div class="flex items-center gap-2 min-w-0">
-              <div class="w-8 h-8 rounded bg-stone-950/90 border border-amber-500/40 flex items-center justify-center shrink-0">${window.getIconSVG(def.id, 'w-6 h-6')}</div>
-              <div class="min-w-0">
-                <div class="text-xs font-extrabold text-amber-100 truncate">${t(`artifact.${def.id}`)}</div>
-                <div class="text-[11px] font-mono font-bold text-amber-300">+${sellVal} G</div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onclick="AppUI.sellArtifactAt(${idx})"
-              class="px-2.5 py-1.5 rounded bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/70 text-stone-950 font-black text-[11px] hover:brightness-110 cursor-pointer shrink-0">
-              ${t('merchant.sell_one', { val: sellVal })}
-            </button>
-          </div>
-        `;
-      }).join('');
 
       const suppliesHTML = `
         <div class="flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/20 border border-amber-400/70 text-amber-200 text-[10px] font-black uppercase tracking-wider">
@@ -1910,28 +1894,15 @@ window.AppUI = {
             <div class="flex items-start justify-between gap-2">
               <div>
                 <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${t('merchant.title')} · LV.${mods.lvl}</h2>
-                <p class="text-[11px] text-stone-300/90">${activeTab === 'supply' ? t('merchant.supply_sub') : t('merchant.subtitle')}</p>
+                <p class="text-[11px] text-stone-300/90">${t('merchant.supply_sub')}</p>
               </div>
               <span class="px-2.5 py-1 rounded bg-stone-950/90 border border-amber-500/50 text-xs font-mono font-black text-amber-300 shrink-0">
                 ${save.gold} G
               </span>
             </div>
 
-            <div class="grid grid-cols-2 gap-1.5">
-              <button type="button" onclick="AppUI.setMerchantTab('sell')" class="py-1.5 rounded border text-[11px] font-black uppercase tracking-wider cursor-pointer ${activeTab === 'sell' ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-stone-950/70 border-stone-700 text-stone-400'}">
-                ${t('merchant.tab_sell')} (${save.artifacts.length})
-              </button>
-              <button type="button" onclick="AppUI.setMerchantTab('supply')" class="py-1.5 rounded border text-[11px] font-black uppercase tracking-wider cursor-pointer ${activeTab === 'supply' ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-stone-950/70 border-stone-700 text-stone-400'}">
-                ${t('merchant.tab_supply')} (${armed.length}/3)
-              </button>
-            </div>
-
             <div class="space-y-2 overflow-y-auto flex-1 pr-1">
-              ${activeTab === 'sell'
-                ? (save.artifacts.length === 0
-                  ? `<div class="p-6 text-center text-xs text-stone-300 bg-stone-950/60 rounded-lg border border-stone-700/60">${t('merchant.empty')}</div>`
-                  : itemsHTML)
-                : suppliesHTML}
+              ${suppliesHTML}
             </div>
 
             ${nextUpg ? `
@@ -1941,14 +1912,6 @@ window.AppUI = {
             ` : ''}
 
             <div class="flex items-center gap-2 pt-1">
-              ${activeTab === 'sell' && save.artifacts.length > 1 ? `
-                <button
-                  type="button"
-                  onclick="AppUI.sellAllArtifacts()"
-                  class="flex-1 py-2.5 px-3 rounded-lg bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/70 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 cursor-pointer">
-                  ${t('merchant.sell_all', { val: totalVal })}
-                </button>
-              ` : ''}
               <button
                 type="button"
                 onclick="AppUI.closeModal()"
@@ -2737,7 +2700,7 @@ window.AppUI = {
                 </div>
               ` : ''}
               <div class="flex items-center gap-1.5 text-cyan-300 font-bold">
-                ${window.UI_ICONS.relic}<span>${t('result.artifacts_kept', { n: res.artifactsFound.length })}</span>
+                ${window.UI_ICONS.relic}<span>${t('result.artifacts_kept', { n: res.artifactsFound.length })} <span class="text-stone-400">(${res.relicProgress !== undefined ? res.relicProgress : save.artifacts.length}/3 → +1)</span></span>
               </div>
               <div class="flex items-center gap-1.5 text-stone-300">
                 ${window.UI_ICONS.depth}<span>${t('result.depth_reached', { d: res.maxDepth })}</span>
