@@ -72,8 +72,8 @@ window.ASSET_PATHS = {
     harvester: 'assets/rig/chassis_harvester.webp',
     gravity: 'assets/rig/chassis_gravity.webp',
     sideSaw: null,                      // 'assets/rig/side_saw.png'    — бортова пила
-    sideShield: null,                   // 'assets/rig/side_shield.png' — бортовий щит
-    sideCoil: null                      // 'assets/rig/side_coil.png'   — бортова котушка
+    sideShield: 'assets/rig/side_shield.webp',
+    sideCoil: 'assets/rig/side_coil.webp'
   },
   enemies: {
     rusher: 'assets/enemies/rusher.webp',
@@ -85,6 +85,7 @@ window.ASSET_PATHS = {
     digger: 'assets/enemies/digger.webp',
     kamikaze: 'assets/enemies/kamikaze.webp',
     burrow: 'assets/enemies/burrow.webp',
+    bug_egg: 'assets/enemies/bug_egg.webp',
     boss_alpha: 'assets/enemies/boss_alpha.webp',
     boss_queen: 'assets/enemies/boss_queen.webp',
     boss_cryo: 'assets/enemies/boss_cryo.webp',
@@ -93,10 +94,28 @@ window.ASSET_PATHS = {
     boss_titan: 'assets/enemies/boss_titan.webp'
   },
   props: {
-    sawBoomerang: null, // 'assets/props/saw_boomerang.webp'
-    mineSeismic: null,  // 'assets/props/mine_seismic.webp'
-    sentryTurret: null, // 'assets/props/sentry_turret.webp'
-    teslaPylon: null    // 'assets/props/tesla_pylon.webp'
+    sawBoomerang: 'assets/props/saw_boomerang.webp',
+    mineSeismic: 'assets/props/mine_seismic.webp',
+    sentryTurret: 'assets/props/sentry_turret.webp',
+    teslaPylon: 'assets/props/tesla_pylon.webp',
+    dynamite: 'assets/props/dynamite.webp',
+    missile: 'assets/props/missile.webp',
+    drone: 'assets/props/drone.webp',
+    bullet: 'assets/props/bullet.webp',
+    mortarShell: 'assets/props/mortar_shell.webp',
+    gravOrb: 'assets/props/grav_orb.webp',
+    spitAcid: 'assets/props/spit_acid.webp',
+    lavaBomb: 'assets/props/lava_bomb.webp',
+    hazardAcid: 'assets/props/hazard_acid.webp',
+    hazardLava: 'assets/props/hazard_lava.webp',
+    hazardIceSpike: 'assets/props/hazard_ice_spike.webp'
+  },
+  artifacts: {
+    amber_fossil: 'assets/artifacts/amber_fossil.webp',
+    ancient_gear: 'assets/artifacts/ancient_gear.webp',
+    obsidian_idol: 'assets/artifacts/obsidian_idol.webp',
+    core_shard: 'assets/artifacts/core_shard.webp',
+    star_compass: 'assets/artifacts/star_compass.webp'
   }
 };
 

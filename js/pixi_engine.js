@@ -525,6 +525,10 @@
       this.fxGfx = new PIXI.Graphics();
       this.world.addChild(this.fxGfx);
 
+      this.fxSpritesLayer = new PIXI.Container();
+      this.world.addChild(this.fxSpritesLayer);
+      this.fxSpritePool = createSpritePool(this.fxSpritesLayer, PIXI.Texture.WHITE);
+
       this.debrisLayer = new PIXI.Container();
       this.world.addChild(this.debrisLayer);
       this.debrisPool = createSpritePool(this.debrisLayer, this.shardTex);
@@ -608,6 +612,26 @@
 
       this.rigSideGfx = new PIXI.Graphics();
       this.rigRoot.addChild(this.rigSideGfx);
+
+      this.rigSideSaw1 = new PIXI.Sprite(PIXI.Texture.EMPTY);
+      this.rigSideSaw1.anchor.set(0.5);
+      this.rigSideSaw1.visible = false;
+      this.rigSideSaw2 = new PIXI.Sprite(PIXI.Texture.EMPTY);
+      this.rigSideSaw2.anchor.set(0.5);
+      this.rigSideSaw2.visible = false;
+      this.rigSideCoil1 = new PIXI.Sprite(PIXI.Texture.EMPTY);
+      this.rigSideCoil1.anchor.set(0.5);
+      this.rigSideCoil1.visible = false;
+      this.rigSideCoil2 = new PIXI.Sprite(PIXI.Texture.EMPTY);
+      this.rigSideCoil2.anchor.set(0.5);
+      this.rigSideCoil2.visible = false;
+      this.rigSideShield1 = new PIXI.Sprite(PIXI.Texture.EMPTY);
+      this.rigSideShield1.anchor.set(0.5);
+      this.rigSideShield1.visible = false;
+      this.rigSideShield2 = new PIXI.Sprite(PIXI.Texture.EMPTY);
+      this.rigSideShield2.anchor.set(0.5);
+      this.rigSideShield2.visible = false;
+      this.rigRoot.addChild(this.rigSideSaw1, this.rigSideSaw2, this.rigSideCoil1, this.rigSideCoil2, this.rigSideShield1, this.rigSideShield2);
 
       this.rigDrillGroup = new PIXI.Container();
       this.rigRoot.addChild(this.rigDrillGroup);
@@ -749,6 +773,7 @@
       this.propPool.begin();
       this.shadowPool.begin();
       this.enemyPool.begin();
+      this.fxSpritePool.begin();
       this.debrisPool.begin();
       this.lightPool.begin();
       if (this.lightmapPool) this.lightmapPool.begin();
@@ -820,6 +845,7 @@
       this.propPool.end();
       this.shadowPool.end();
       this.enemyPool.end();
+      this.fxSpritePool.end();
       this.debrisPool.end();
       this.lightPool.end();
       if (this.lightmapPool) this.lightmapPool.end();
@@ -985,39 +1011,50 @@
         this._addLight(z.x, z.y, z.r * 1.55, 0xfb923c, 0.28 * a);
       }
 
-      // Gravity wells (swirling singularity vortex with rotating curved arms)
+      // Gravity wells (reuses gravOrb sprite with outer distortion arcs)
+      const gravWellTex = this.getAssetTexture('props.gravOrb');
       for (let i = 0; i < st.gravWells.length; i++) {
         const g = st.gravWells[i];
         if (g.x < minX || g.x > maxX || g.y < minY || g.y > maxY) continue;
         const spin = st.elapsed * 4.2 + i * 1.7;
-        const pulse = 0.88 + Math.sin(st.elapsed * 8 + i) * 0.12;
+        const pulse = 0.92 + Math.sin(st.elapsed * 8 + i) * 0.08;
         // Outer distortion arcs
-        bg.lineStyle(1.4, 0xc084fc, 0.28);
+        bg.lineStyle(1.4, 0xc084fc, 0.30);
         for (let a = 0; a < 3; a++) {
           const sa = spin * 0.65 + a * (Math.PI * 2 / 3);
           bg.arc(g.x, g.y, g.r * 0.94, sa, sa + 1.15);
         }
-        // 4 swirling inward spiral arms
-        for (let arm = 0; arm < 4; arm++) {
-          const baseA = spin + arm * (Math.PI * 0.5);
-          bg.lineStyle(2.2, arm % 2 === 0 ? 0xa855f7 : 0xe879f9, 0.68);
-          for (let s = 0; s <= 6; s++) {
-            const frac = s / 6;
-            const rr = g.r * (0.85 - frac * 0.68);
-            const aa = baseA + frac * 1.95;
-            const vx = g.x + Math.cos(aa) * rr;
-            const vy = g.y + Math.sin(aa) * rr;
-            if (s === 0) bg.moveTo(vx, vy);
-            else bg.lineTo(vx, vy);
-          }
-        }
-        // Dark singularity event horizon + bright violet rim
-        bg.lineStyle(2, 0xe879f9, 0.9);
-        bg.beginFill(0x0f051d, 0.92);
-        bg.drawCircle(g.x, g.y, Math.max(8, g.r * 0.22 * pulse));
-        bg.endFill();
         bg.lineStyle(0);
-        this._addLight(g.x, g.y, g.r * 0.85, 0xa855f7, 0.32);
+        if (gravWellTex) {
+          const sp = this.propPool.acquire(gravWellTex);
+          sp.position.set(g.x, g.y);
+          sp.width = g.r * 1.95 * pulse;
+          sp.height = g.r * 1.95 * pulse;
+          sp.rotation = spin;
+          sp.alpha = 0.88;
+        } else {
+          // 4 swirling inward spiral arms fallback
+          for (let arm = 0; arm < 4; arm++) {
+            const baseA = spin + arm * (Math.PI * 0.5);
+            bg.lineStyle(2.2, arm % 2 === 0 ? 0xa855f7 : 0xe879f9, 0.68);
+            for (let s = 0; s <= 6; s++) {
+              const frac = s / 6;
+              const rr = g.r * (0.85 - frac * 0.68);
+              const aa = baseA + frac * 1.95;
+              const vx = g.x + Math.cos(aa) * rr;
+              const vy = g.y + Math.sin(aa) * rr;
+              if (s === 0) bg.moveTo(vx, vy);
+              else bg.lineTo(vx, vy);
+            }
+          }
+          // Dark singularity event horizon + bright violet rim
+          bg.lineStyle(2, 0xe879f9, 0.9);
+          bg.beginFill(0x0f051d, 0.92);
+          bg.drawCircle(g.x, g.y, Math.max(8, g.r * 0.22 * pulse));
+          bg.endFill();
+          bg.lineStyle(0);
+        }
+        this._addLight(g.x, g.y, g.r * 0.85, 0xa855f7, 0.34);
       }
 
       // Seismic mines (uses sprite when uploaded, else detailed steel mine fallback)
@@ -1196,20 +1233,22 @@
           } else {
             // Excavated in open tunnel: grounded relic resting in crater with gentle gleam
             const artId = ac.artDef && ac.artDef.id;
-            const artTex = (this.artifactTextures && (this.artifactTextures[artId] || this.artifactTextures.core_shard));
+            const artTex = this.getAssetTexture(`artifacts.${artId}`) || (this.artifactTextures && (this.artifactTextures[artId] || this.artifactTextures.core_shard));
             const sh = this.shadowPool.acquire(this.shadowTex);
             sh.position.set(ax, ay + 4);
-            sh.width = 30;
+            sh.width = 32;
             sh.height = 18;
-            sh.alpha = 0.55;
+            sh.alpha = 0.58;
             if (artTex) {
               const sp = this.propPool.acquire(artTex);
+              const asp = (artTex.height > 0 && artTex.width > 0) ? (artTex.height / artTex.width) : 1;
+              const base = 32;
               sp.position.set(ax, ay);
-              sp.width = 28;
-              sp.height = 28;
+              sp.width = asp > 1 ? base / asp : base;
+              sp.height = asp > 1 ? base : base * asp;
               sp.rotation = Math.sin(st.elapsed * 1.4 + i) * 0.06;
             }
-            this._addLight(ax, ay, 34 + pulse * 8, col, 0.26 + pulse * 0.12);
+            this._addLight(ax, ay, 36 + pulse * 8, col, 0.28 + pulse * 0.12);
           }
         }
       }
@@ -1292,45 +1331,79 @@
 
       // Enemy ground hazards: acid puddles, lava pools, cryo ice-spike telegraphs
       if (st.enemyHazards && st.enemyHazards.length > 0) {
+        const acidTex = this.getAssetTexture('props.hazardAcid');
+        const lavaTex = this.getAssetTexture('props.hazardLava');
+        const iceTex = this.getAssetTexture('props.hazardIceSpike');
         for (let i = 0; i < st.enemyHazards.length; i++) {
           const hz = st.enemyHazards[i];
           if (hz.x < minX - 80 || hz.x > maxX + 80 || hz.y < minY - 80 || hz.y > maxY + 80) continue;
           const fade = Math.min(1, hz.life / Math.max(0.2, Math.min(0.8, hz.maxLife || 1)));
           if (hz.kind === 'acid') {
             const pulse = 0.94 + Math.sin(st.elapsed * 7 + i) * 0.06;
-            bg.beginFill(0x4d7c0f, 0.42 * fade);
-            bg.drawCircle(hz.x, hz.y, hz.r * pulse);
-            bg.endFill();
-            bg.lineStyle(1.8, 0xa3e635, 0.78 * fade);
-            bg.drawCircle(hz.x, hz.y, hz.r * pulse);
-            bg.lineStyle(0);
-            // Bubbling acid dots
-            const bx = hz.x + Math.cos(st.elapsed * 4 + i * 2.1) * hz.r * 0.42;
-            const by = hz.y + Math.sin(st.elapsed * 5 + i * 1.7) * hz.r * 0.42;
-            bg.beginFill(0xd9f99d, 0.72 * fade);
-            bg.drawCircle(bx, by, 3.2);
-            bg.endFill();
+            if (acidTex) {
+              const sp = this.propPool.acquire(acidTex);
+              const asp = (acidTex.height > 0 && acidTex.width > 0) ? (acidTex.height / acidTex.width) : 0.9;
+              const d = hz.r * 2.25 * pulse;
+              sp.position.set(hz.x, hz.y);
+              sp.width = d;
+              sp.height = d * asp;
+              sp.rotation = (i * 1.37) % (Math.PI * 2);
+              sp.alpha = 0.92 * fade;
+            } else {
+              bg.beginFill(0x4d7c0f, 0.42 * fade);
+              bg.drawCircle(hz.x, hz.y, hz.r * pulse);
+              bg.endFill();
+              bg.lineStyle(1.8, 0xa3e635, 0.78 * fade);
+              bg.drawCircle(hz.x, hz.y, hz.r * pulse);
+              bg.lineStyle(0);
+              const bx = hz.x + Math.cos(st.elapsed * 4 + i * 2.1) * hz.r * 0.42;
+              const by = hz.y + Math.sin(st.elapsed * 5 + i * 1.7) * hz.r * 0.42;
+              bg.beginFill(0xd9f99d, 0.72 * fade);
+              bg.drawCircle(bx, by, 3.2);
+              bg.endFill();
+            }
             this._addLight(hz.x, hz.y, hz.r * 1.4, 0x84cc16, 0.22 * fade);
           } else if (hz.kind === 'lava') {
-            const pulse = 0.92 + Math.sin(st.elapsed * 10 + i) * 0.08;
-            bg.beginFill(0x9a3412, 0.52 * fade);
-            bg.drawCircle(hz.x, hz.y, hz.r * pulse);
-            bg.endFill();
-            bg.beginFill(0xf97316, 0.45 * fade);
-            bg.drawCircle(hz.x, hz.y, hz.r * 0.65 * pulse);
-            bg.endFill();
-            bg.lineStyle(1.8, 0xfdba74, 0.72 * fade);
-            bg.drawCircle(hz.x, hz.y, hz.r * pulse);
-            bg.lineStyle(0);
+            const pulse = 0.93 + Math.sin(st.elapsed * 10 + i) * 0.07;
+            if (lavaTex) {
+              const sp = this.propPool.acquire(lavaTex);
+              const asp = (lavaTex.height > 0 && lavaTex.width > 0) ? (lavaTex.height / lavaTex.width) : 0.85;
+              const d = hz.r * 2.25 * pulse;
+              sp.position.set(hz.x, hz.y);
+              sp.width = d;
+              sp.height = d * asp;
+              sp.rotation = (i * 2.13) % (Math.PI * 2);
+              sp.alpha = 0.95 * fade;
+            } else {
+              bg.beginFill(0x9a3412, 0.52 * fade);
+              bg.drawCircle(hz.x, hz.y, hz.r * pulse);
+              bg.endFill();
+              bg.beginFill(0xf97316, 0.45 * fade);
+              bg.drawCircle(hz.x, hz.y, hz.r * 0.65 * pulse);
+              bg.endFill();
+              bg.lineStyle(1.8, 0xfdba74, 0.72 * fade);
+              bg.drawCircle(hz.x, hz.y, hz.r * pulse);
+              bg.lineStyle(0);
+            }
             this._addLight(hz.x, hz.y, hz.r * 1.7, 0xf97316, 0.30 * fade);
           } else if (hz.kind === 'ice_spike') {
             const prog = 1 - Math.max(0, hz.life / Math.max(0.1, hz.maxLife || 0.95));
-            bg.lineStyle(2.4, 0x7dd3fc, 0.92);
+            bg.lineStyle(2.2, 0x7dd3fc, 0.88);
             bg.drawCircle(hz.x, hz.y, hz.r);
             bg.lineStyle(0);
-            bg.beginFill(0x38bdf8, 0.18 + prog * 0.36);
-            bg.drawCircle(hz.x, hz.y, Math.max(6, hz.r * prog));
-            bg.endFill();
+            if (iceTex) {
+              const sp = this.propPool.acquire(iceTex);
+              const d = Math.max(18, hz.r * (0.65 + prog * 1.45));
+              sp.position.set(hz.x, hz.y);
+              sp.width = d;
+              sp.height = d;
+              sp.rotation = (i * 0.95) % (Math.PI * 2);
+              sp.alpha = 0.42 + prog * 0.56;
+            } else {
+              bg.beginFill(0x38bdf8, 0.18 + prog * 0.36);
+              bg.drawCircle(hz.x, hz.y, Math.max(6, hz.r * prog));
+              bg.endFill();
+            }
             this._addLight(hz.x, hz.y, hz.r * 1.3, 0x38bdf8, 0.28);
           }
         }
@@ -1338,18 +1411,29 @@
 
       // Brood Mother eggs (pulsing purple cocoons — crush or shoot before hatch!)
       if (st.enemyEggs && st.enemyEggs.length > 0) {
+        const eggTex = this.getAssetTexture('enemies.bug_egg');
         for (let i = 0; i < st.enemyEggs.length; i++) {
           const egg = st.enemyEggs[i];
           if (egg.x < minX || egg.x > maxX || egg.y < minY || egg.y > maxY) continue;
           const prog = 1 - Math.max(0, egg.life / Math.max(0.1, egg.maxLife || 3.2));
           const pulse = 1 + Math.sin(st.elapsed * (10 + prog * 18) + i) * (0.08 + prog * 0.12);
-          bg.beginFill(0x581c87, 0.92);
-          bg.lineStyle(2, prog > 0.7 ? 0xf472b6 : 0xc084fc, 0.95);
-          bg.drawEllipse(egg.x, egg.y, egg.r * 0.88 * pulse, egg.r * 1.12 * pulse);
-          bg.endFill();
-          bg.beginFill(0xf0abfc, 0.55 + prog * 0.35);
-          bg.drawCircle(egg.x, egg.y - 2, egg.r * 0.38 * pulse);
-          bg.endFill();
+          if (eggTex) {
+            const asp = (eggTex.height > 0 && eggTex.width > 0) ? (eggTex.height / eggTex.width) : 1.17;
+            const w = egg.r * 2.15 * pulse;
+            const sp = this.propPool.acquire(eggTex);
+            sp.position.set(egg.x, egg.y);
+            sp.width = w;
+            sp.height = w * asp;
+            if (prog > 0.72) sp.tint = 0xffd0e8;
+          } else {
+            bg.beginFill(0x581c87, 0.92);
+            bg.lineStyle(2, prog > 0.7 ? 0xf472b6 : 0xc084fc, 0.95);
+            bg.drawEllipse(egg.x, egg.y, egg.r * 0.88 * pulse, egg.r * 1.12 * pulse);
+            bg.endFill();
+            bg.beginFill(0xf0abfc, 0.55 + prog * 0.35);
+            bg.drawCircle(egg.x, egg.y - 2, egg.r * 0.38 * pulse);
+            bg.endFill();
+          }
           // Hatch progress arc
           const eggArcR = egg.r + 5;
           bg.lineStyle(2.4, 0xf43f5e, 0.9);
@@ -1360,19 +1444,19 @@
         }
       }
 
-      // Volt-Centipede electric pylons + laser-fence beams between them
+      // Volt-Centipede electric pylons + laser-fence beams between them (hostile crimson highlight vs friendly cyan!)
       if (st.bossPylons && st.bossPylons.length > 0) {
         if (st.bossPylons.length >= 2) {
           for (let i = 0; i < st.bossPylons.length; i++) {
             const a = st.bossPylons[i];
             const b = st.bossPylons[(i + 1) % st.bossPylons.length];
             const fade = Math.min(1, a.life / 0.6);
-            // Outer glow beam
-            bg.lineStyle(7, 0x06b6d4, 0.32 * fade);
+            // Outer hostile crimson glow beam
+            bg.lineStyle(8, 0xf43f5e, 0.36 * fade);
             bg.moveTo(a.x, a.y);
             bg.lineTo(b.x, b.y);
-            // Jagged crackling electric core
-            bg.lineStyle(2.2, 0xe0f2fe, 0.92 * fade);
+            // Jagged crackling red-pink electric core
+            bg.lineStyle(2.4, 0xfecdd3, 0.94 * fade);
             const segs = 6;
             bg.moveTo(a.x, a.y);
             for (let s = 1; s < segs; s++) {
@@ -1385,18 +1469,34 @@
             bg.lineStyle(0);
           }
         }
+        const bossPylonTex = this.getAssetTexture('props.teslaPylon');
         for (let i = 0; i < st.bossPylons.length; i++) {
           const bp = st.bossPylons[i];
-          const pulse = 1 + Math.sin(st.elapsed * 16 + i) * 0.12;
-          bg.beginFill(0x0f172a, 0.95);
-          bg.lineStyle(2.4, 0x22d3ee, 0.95);
-          bg.drawCircle(bp.x, bp.y, 10 * pulse);
-          bg.endFill();
-          bg.beginFill(0xa5f3fc, 0.9);
-          bg.drawCircle(bp.x, bp.y, 4.5);
+          const pulse = 1 + Math.sin(st.elapsed * 16 + i) * 0.10;
+          const warnA = 0.55 + Math.abs(Math.sin(st.elapsed * 10 + i)) * 0.4;
+          // Pulsing hostile red danger ring around boss pylon base
+          bg.lineStyle(2.2, 0xf43f5e, warnA);
+          bg.beginFill(0x881337, 0.24);
+          bg.drawCircle(bp.x, bp.y, 19 * pulse);
           bg.endFill();
           bg.lineStyle(0);
-          this._addLight(bp.x, bp.y, 58, 0x22d3ee, 0.42);
+          if (bossPylonTex) {
+            const sp = this.propPool.acquire(bossPylonTex);
+            sp.position.set(bp.x, bp.y);
+            sp.width = 30 * pulse;
+            sp.height = 30 * pulse;
+            sp.tint = 0xff6b81;
+          } else {
+            bg.beginFill(0x4c0519, 0.95);
+            bg.lineStyle(2.4, 0xf43f5e, 0.95);
+            bg.drawCircle(bp.x, bp.y, 10 * pulse);
+            bg.endFill();
+            bg.beginFill(0xfda4af, 0.9);
+            bg.drawCircle(bp.x, bp.y, 4.5);
+            bg.endFill();
+            bg.lineStyle(0);
+          }
+          this._addLight(bp.x, bp.y, 64, 0xf43f5e, 0.50);
         }
       }
 
@@ -1786,28 +1886,94 @@
         sg.endFill();
         sg.lineStyle(0);
       }
+      this.rigSideSaw1.visible = false;
+      this.rigSideSaw2.visible = false;
+      this.rigSideCoil1.visible = false;
+      this.rigSideCoil2.visible = false;
+      this.rigSideShield1.visible = false;
+      this.rigSideShield2.visible = false;
       if (p.perks) {
         if (p.perks.aegis > 0 || p.perks.gold_armor > 0) {
-          sg.beginFill(0x38bdf8, 0.85);
-          sg.lineStyle(1.5, 0xe0f2fe, 0.9);
-          sg.drawRoundedRect(-52 * k, -68 * k, 104 * k, 14 * k, 4 * k);
-          sg.drawRoundedRect(-52 * k, 54 * k, 104 * k, 14 * k, 4 * k);
-          sg.endFill();
-          sg.lineStyle(0);
+          const shTex = this.getAssetTexture('rig.sideShield');
+          if (shTex) {
+            const asp = (shTex.height > 0 && shTex.width > 0) ? (shTex.height / shTex.width) : 1.6;
+            const shH = 92 * k;
+            const shW = shH / asp;
+            // side_shield points right (bracket left, cyan bar right): rotate -PI/2 on top side, +PI/2 on bottom side
+            this.rigSideShield1.texture = shTex;
+            this.rigSideShield1.position.set(0, -64 * k);
+            this.rigSideShield1.width = shW;
+            this.rigSideShield1.height = shH;
+            this.rigSideShield1.rotation = -Math.PI * 0.5;
+            this.rigSideShield1.visible = true;
+
+            this.rigSideShield2.texture = shTex;
+            this.rigSideShield2.position.set(0, 64 * k);
+            this.rigSideShield2.width = shW;
+            this.rigSideShield2.height = shH;
+            this.rigSideShield2.rotation = Math.PI * 0.5;
+            this.rigSideShield2.visible = true;
+          } else {
+            sg.beginFill(0x38bdf8, 0.85);
+            sg.lineStyle(1.5, 0xe0f2fe, 0.9);
+            sg.drawRoundedRect(-52 * k, -68 * k, 104 * k, 14 * k, 4 * k);
+            sg.drawRoundedRect(-52 * k, 54 * k, 104 * k, 14 * k, 4 * k);
+            sg.endFill();
+            sg.lineStyle(0);
+          }
         }
         if (p.perks.arc > 0 || p.perks.tesla_pylon > 0) {
-          sg.beginFill(0x22d3ee, 0.9);
-          sg.drawCircle(-18 * k, -64 * k, 10 * k);
-          sg.drawCircle(-18 * k, 64 * k, 10 * k);
-          sg.endFill();
+          const customCoilTex = this.getAssetTexture('rig.sideCoil');
+          const coilTex = customCoilTex || this.getAssetTexture('props.teslaPylon');
+          if (coilTex) {
+            const asp = (coilTex.height > 0 && coilTex.width > 0) ? (coilTex.height / coilTex.width) : 1;
+            const cW = customCoilTex ? 40 * k : 26 * k;
+            const cH = cW * asp;
+            this.rigSideCoil1.texture = coilTex;
+            this.rigSideCoil1.position.set(-18 * k, -64 * k);
+            this.rigSideCoil1.width = cW;
+            this.rigSideCoil1.height = cH;
+            this.rigSideCoil1.rotation = customCoilTex ? -Math.PI * 0.5 : st.elapsed * 2.2;
+            this.rigSideCoil1.visible = true;
+
+            this.rigSideCoil2.texture = coilTex;
+            this.rigSideCoil2.position.set(-18 * k, 64 * k);
+            this.rigSideCoil2.width = cW;
+            this.rigSideCoil2.height = cH;
+            this.rigSideCoil2.rotation = customCoilTex ? Math.PI * 0.5 : -st.elapsed * 2.2;
+            this.rigSideCoil2.visible = true;
+          } else {
+            sg.beginFill(0x22d3ee, 0.9);
+            sg.drawCircle(-18 * k, -64 * k, 10 * k);
+            sg.drawCircle(-18 * k, 64 * k, 10 * k);
+            sg.endFill();
+          }
         }
         if (p.perks.boomerang > 0 || p.perks.shrapnel > 0) {
-          sg.lineStyle(2, 0xfbbf24, 0.95);
-          sg.beginFill(0x94a3b8, 0.95);
-          sg.drawCircle(26 * k, -66 * k, 14 * k);
-          sg.drawCircle(26 * k, 66 * k, 14 * k);
-          sg.endFill();
-          sg.lineStyle(0);
+          const sawSideTex = this.getAssetTexture('rig.sideSaw') || this.getAssetTexture('props.sawBoomerang');
+          if (sawSideTex) {
+            const sSz = 36 * k;
+            this.rigSideSaw1.texture = sawSideTex;
+            this.rigSideSaw1.position.set(26 * k, -66 * k);
+            this.rigSideSaw1.width = sSz;
+            this.rigSideSaw1.height = sSz;
+            this.rigSideSaw1.rotation = st.elapsed * 14;
+            this.rigSideSaw1.visible = true;
+
+            this.rigSideSaw2.texture = sawSideTex;
+            this.rigSideSaw2.position.set(26 * k, 66 * k);
+            this.rigSideSaw2.width = sSz;
+            this.rigSideSaw2.height = sSz;
+            this.rigSideSaw2.rotation = -st.elapsed * 14;
+            this.rigSideSaw2.visible = true;
+          } else {
+            sg.lineStyle(2, 0xfbbf24, 0.95);
+            sg.beginFill(0x94a3b8, 0.95);
+            sg.drawCircle(26 * k, -66 * k, 14 * k);
+            sg.drawCircle(26 * k, 66 * k, 14 * k);
+            sg.endFill();
+            sg.lineStyle(0);
+          }
         }
       }
 
@@ -2141,6 +2307,7 @@
 
       // Orbiting winged micro-drones (also active as built-in saw drone for Mag-Harvester!)
       if (p.perks.drone > 0 || p.rigId === 'harvester') {
+        const droneTex = this.getAssetTexture('props.drone');
         const baseCnt = p.perks.drone > 0 ? Math.min(3, Math.max(1, 1 + Math.floor(p.perks.drone / 2))) : 0;
         const count = Math.min(4, baseCnt + (p.rigId === 'harvester' ? 1 : 0));
         const orbitR = 54 + (p.sizeScale - 1) * 14;
@@ -2154,75 +2321,134 @@
           // Thruster trail arc behind drone
           fx.lineStyle(2.2, isHarv ? 0x34d399 : 0x38bdf8, 0.45);
           fx.arc(p.x, p.y, orbitR, a - 0.36, a - 0.05);
-          // Swept-wing micro-drone hull
-          fx.lineStyle(1.4, isHarv ? 0xfef08a : 0xe0f2fe, 0.95);
-          fx.beginFill(isHarv ? 0x059669 : 0x0284c7, 0.95);
-          fx.drawPolygon([
-            dx + ct * 10, dy + stt * 10,
-            dx - ct * 5 - stt * 8, dy - stt * 5 + ct * 8,
-            dx - ct * 2, dy - stt * 2,
-            dx - ct * 5 + stt * 8, dy - stt * 5 - ct * 8
-          ]);
-          fx.endFill();
           fx.lineStyle(0);
-          fx.beginFill(0xffffff, 1);
-          fx.drawCircle(dx + ct * 2, dy + stt * 2, 2.4);
-          fx.endFill();
+          if (droneTex) {
+            const sp = this.fxSpritePool.acquire(droneTex);
+            sp.position.set(dx, dy);
+            sp.width = 24;
+            sp.height = 24;
+            sp.rotation = tang;
+            sp.tint = isHarv ? 0xa7f3d0 : 0xffffff;
+          } else {
+            // Swept-wing micro-drone hull
+            fx.lineStyle(1.4, isHarv ? 0xfef08a : 0xe0f2fe, 0.95);
+            fx.beginFill(isHarv ? 0x059669 : 0x0284c7, 0.95);
+            fx.drawPolygon([
+              dx + ct * 10, dy + stt * 10,
+              dx - ct * 5 - stt * 8, dy - stt * 5 + ct * 8,
+              dx - ct * 2, dy - stt * 2,
+              dx - ct * 5 + stt * 8, dy - stt * 5 - ct * 8
+            ]);
+            fx.endFill();
+            fx.lineStyle(0);
+            fx.beginFill(0xffffff, 1);
+            fx.drawCircle(dx + ct * 2, dy + stt * 2, 2.4);
+            fx.endFill();
+          }
           this._addLight(dx, dy, 24, isHarv ? 0x34d399 : 0x38bdf8, 0.34);
         }
       }
 
       // Player bullets (standard tracer, Seismo mortar shell, Grav-Collapser singularity orb)
+      const bulletTex = this.getAssetTexture('props.bullet');
+      const mortarTex = this.getAssetTexture('props.mortarShell');
+      const gravOrbTex = this.getAssetTexture('props.gravOrb');
       for (let i = 0; i < st.bullets.length; i++) {
         const b = st.bullets[i];
         if (b.x < minX || b.x > maxX || b.y < minY || b.y > maxY) continue;
         if (b.isMortar) {
-          fx.beginFill(0xf97316, 0.35);
-          fx.drawCircle(b.x, b.y, 12);
-          fx.beginFill(0xfacc15, 0.95);
-          fx.drawCircle(b.x, b.y, 6.8);
-          fx.beginFill(0xffffff, 1);
-          fx.drawCircle(b.x, b.y, 3.2);
-          fx.endFill();
+          if (mortarTex) {
+            const ang = Math.atan2(b.vy || 0, b.vx || 1);
+            const sp = this.fxSpritePool.acquire(mortarTex);
+            const w = 34;
+            const asp = (mortarTex.height > 0 && mortarTex.width > 0) ? (mortarTex.height / mortarTex.width) : 0.36;
+            sp.position.set(b.x, b.y);
+            sp.width = w;
+            sp.height = w * asp;
+            sp.rotation = ang;
+          } else {
+            fx.beginFill(0xf97316, 0.35);
+            fx.drawCircle(b.x, b.y, 12);
+            fx.beginFill(0xfacc15, 0.95);
+            fx.drawCircle(b.x, b.y, 6.8);
+            fx.beginFill(0xffffff, 1);
+            fx.drawCircle(b.x, b.y, 3.2);
+            fx.endFill();
+          }
           this._addLight(b.x, b.y, 38, 0xf97316, 0.55);
           continue;
         }
         if (b.isGravOrb) {
           const gp = 0.8 + 0.2 * Math.sin(st.elapsed * 18 + i);
-          fx.lineStyle(2, 0xe879f9, 0.85);
-          fx.beginFill(0x581c87, 0.85);
-          fx.drawCircle(b.x, b.y, 9.5 * gp);
-          fx.endFill();
-          fx.lineStyle(0);
-          fx.beginFill(0xf5d0fe, 1);
-          fx.drawCircle(b.x, b.y, 4 * gp);
-          fx.endFill();
+          if (gravOrbTex) {
+            const sp = this.fxSpritePool.acquire(gravOrbTex);
+            sp.position.set(b.x, b.y);
+            sp.width = 24 * gp;
+            sp.height = 24 * gp;
+            sp.rotation = st.elapsed * 8 + i * 1.1;
+          } else {
+            fx.lineStyle(2, 0xe879f9, 0.85);
+            fx.beginFill(0x581c87, 0.85);
+            fx.drawCircle(b.x, b.y, 9.5 * gp);
+            fx.endFill();
+            fx.lineStyle(0);
+            fx.beginFill(0xf5d0fe, 1);
+            fx.drawCircle(b.x, b.y, 4 * gp);
+            fx.endFill();
+          }
           this._addLight(b.x, b.y, 40, 0xc084fc, 0.52);
           continue;
         }
         const col = parseHex(b.color, b.isCryo ? 0x38bdf8 : 0xfde047);
         const spd = Math.hypot(b.vx || 0, b.vy || 0) || 1;
-        const tx = b.x - (b.vx / spd) * 16;
-        const ty = b.y - (b.vy / spd) * 16;
-        fx.lineStyle(Math.max(2.5, (b.r || 3.5) * 1.15), col, 0.65);
-        fx.moveTo(tx, ty);
-        fx.lineTo(b.x, b.y);
-        fx.lineStyle(0);
-        fx.beginFill(0xffffff, 1);
-        fx.drawCircle(b.x, b.y, b.r || 3.5);
-        fx.endFill();
+        if (bulletTex) {
+          const ang = Math.atan2(b.vy || 0, b.vx || 1);
+          const sz = Math.max(22, (b.r || 3.5) * 6.5);
+          const asp = (bulletTex.height > 0 && bulletTex.width > 0) ? (bulletTex.height / bulletTex.width) : 0.24;
+          const sp = this.fxSpritePool.acquire(bulletTex);
+          sp.position.set(b.x, b.y);
+          sp.width = sz;
+          sp.height = sz * asp;
+          sp.rotation = ang;
+          sp.tint = b.isCryo ? 0x7dd3fc : 0xffffff;
+        } else {
+          const tx = b.x - (b.vx / spd) * 16;
+          const ty = b.y - (b.vy / spd) * 16;
+          fx.lineStyle(Math.max(2.5, (b.r || 3.5) * 1.15), col, 0.65);
+          fx.moveTo(tx, ty);
+          fx.lineTo(b.x, b.y);
+          fx.lineStyle(0);
+          fx.beginFill(0xffffff, 1);
+          fx.drawCircle(b.x, b.y, b.r || 3.5);
+          fx.endFill();
+        }
         this._addLight(b.x, b.y, 18, col, 0.36);
       }
 
-      // Enemy spit projectiles
+      // Enemy spit & lava bomb projectiles
+      const spitTex = this.getAssetTexture('props.spitAcid');
+      const lavaBombTex = this.getAssetTexture('props.lavaBomb');
       for (let i = 0; i < st.enemyBullets.length; i++) {
         const eb = st.enemyBullets[i];
         if (eb.x < minX || eb.x > maxX || eb.y < minY || eb.y > maxY) continue;
         const col = parseHex(eb.color, 0x84cc16);
-        fx.beginFill(col, 0.95);
-        fx.drawCircle(eb.x, eb.y, eb.r || 4.5);
-        fx.endFill();
-        this._addLight(eb.x, eb.y, 20, col, 0.42);
+        const tex = (eb.isLavaBomb && lavaBombTex) ? lavaBombTex : spitTex;
+        if (tex) {
+          const ang = Math.atan2(eb.vy || 0, eb.vx || 1);
+          const sz = eb.isLavaBomb ? Math.max(30, (eb.r || 9) * 3.8) : Math.max(20, (eb.r || 4.5) * 4.2);
+          const asp = (tex.height > 0 && tex.width > 0) ? (tex.height / tex.width) : 0.45;
+          const sp = this.fxSpritePool.acquire(tex);
+          sp.position.set(eb.x, eb.y);
+          sp.width = sz;
+          sp.height = sz * asp;
+          sp.rotation = ang;
+          sp.tint = eb.isLavaBomb ? 0xffffff : (eb.color === '#d946ef' ? 0xf0abfc : 0xffffff);
+        } else {
+          fx.beginFill(col, 0.95);
+          fx.drawCircle(eb.x, eb.y, eb.r || 4.5);
+          fx.endFill();
+        }
+        this._addLight(eb.x, eb.y, eb.isLavaBomb ? 32 : 20, col, 0.42);
       }
 
       // Boomerangs (uses sawBoomerang sprite when uploaded, else serrated buzzsaw)
@@ -2261,22 +2487,42 @@
       }
 
       // Homing missiles
+      const missileTex = this.getAssetTexture('props.missile');
       for (let i = 0; i < st.missiles.length; i++) {
         const ms = st.missiles[i];
         const ang = Math.atan2(ms.vy || 0, ms.vx || 1);
-        fx.lineStyle(3.5, 0xf97316, 0.9);
-        fx.moveTo(ms.x - Math.cos(ang) * 12, ms.y - Math.sin(ang) * 12);
-        fx.lineTo(ms.x + Math.cos(ang) * 6, ms.y + Math.sin(ang) * 6);
-        fx.lineStyle(0);
+        if (missileTex) {
+          const sp = this.fxSpritePool.acquire(missileTex);
+          const w = 34;
+          const asp = (missileTex.height > 0 && missileTex.width > 0) ? (missileTex.height / missileTex.width) : 0.34;
+          sp.position.set(ms.x, ms.y);
+          sp.width = w;
+          sp.height = w * asp;
+          sp.rotation = ang;
+        } else {
+          fx.lineStyle(3.5, 0xf97316, 0.9);
+          fx.moveTo(ms.x - Math.cos(ang) * 12, ms.y - Math.sin(ang) * 12);
+          fx.lineTo(ms.x + Math.cos(ang) * 6, ms.y + Math.sin(ang) * 6);
+          fx.lineStyle(0);
+        }
         this._addLight(ms.x, ms.y, 24, 0xf97316, 0.45);
       }
 
       // Dynamites
+      const dynamiteTex = this.getAssetTexture('props.dynamite');
       for (let i = 0; i < st.dynamites.length; i++) {
         const dy = st.dynamites[i];
-        fx.beginFill(0xef4444, 1);
-        fx.drawRoundedRect(dy.x - 5, dy.y - 8, 10, 16, 2);
-        fx.endFill();
+        if (dynamiteTex) {
+          const sp = this.fxSpritePool.acquire(dynamiteTex);
+          sp.position.set(dy.x, dy.y);
+          sp.width = 22;
+          sp.height = 22;
+          sp.rotation = Math.sin(st.elapsed * 10 + i) * 0.14;
+        } else {
+          fx.beginFill(0xef4444, 1);
+          fx.drawRoundedRect(dy.x - 5, dy.y - 8, 10, 16, 2);
+          fx.endFill();
+        }
         this._addLight(dy.x, dy.y - 8, 22, 0xfacc15, 0.55);
       }
 

@@ -1,20 +1,20 @@
 // Offline-first Service Worker for BORE & BURN (caches entire game for instant offline load)
-const CACHE_NAME = 'bore-and-burn-v20261226l';
+const CACHE_NAME = 'bore-and-burn-v20261226u';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './js/vendor/pixi.min.js?v=20261226l',
-  './js/i18n.js?v=20261226l',
-  './js/assets.js?v=20261226l',
-  './js/rig.js?v=20261226l',
-  './js/meta.js?v=20261226l',
-  './js/perks.js?v=20261226l',
-  './js/audio_haptics.js?v=20261226l',
-  './js/pixi_engine.js?v=20261226l',
-  './js/mine.js?v=20261226l',
-  './js/app.js?v=20261226l',
+  './js/vendor/pixi.min.js?v=20261226u',
+  './js/i18n.js?v=20261226u',
+  './js/assets.js?v=20261226u',
+  './js/rig.js?v=20261226u',
+  './js/meta.js?v=20261226u',
+  './js/perks.js?v=20261226u',
+  './js/audio_haptics.js?v=20261226u',
+  './js/pixi_engine.js?v=20261226u',
+  './js/mine.js?v=20261226u',
+  './js/app.js?v=20261226u',
   './assets/sfx/shot_turret.wav',
   './assets/sfx/shot_minigun.wav',
   './assets/sfx/shot_flame.wav',
@@ -92,7 +92,30 @@ const CORE_ASSETS = [
   './assets/blocks/shaft_wall.webp',
   './assets/blocks/launch_bay.webp',
   './assets/blocks/chest.webp',
-  './assets/blocks/extraction_pod.webp'
+  './assets/blocks/extraction_pod.webp',
+  './assets/props/mine_seismic.webp',
+  './assets/props/sentry_turret.webp',
+  './assets/props/saw_boomerang.webp',
+  './assets/props/tesla_pylon.webp',
+  './assets/props/dynamite.webp',
+  './assets/props/missile.webp',
+  './assets/props/drone.webp',
+  './assets/props/bullet.webp',
+  './assets/props/mortar_shell.webp',
+  './assets/props/grav_orb.webp',
+  './assets/props/spit_acid.webp',
+  './assets/props/lava_bomb.webp',
+  './assets/enemies/bug_egg.webp',
+  './assets/artifacts/amber_fossil.webp',
+  './assets/artifacts/ancient_gear.webp',
+  './assets/artifacts/obsidian_idol.webp',
+  './assets/artifacts/core_shard.webp',
+  './assets/artifacts/star_compass.webp',
+  './assets/rig/side_shield.webp',
+  './assets/rig/side_coil.webp',
+  './assets/props/hazard_acid.webp',
+  './assets/props/hazard_lava.webp',
+  './assets/props/hazard_ice_spike.webp'
 ];
 
 self.addEventListener('install', event => {
