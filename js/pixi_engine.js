@@ -1537,87 +1537,88 @@
         }
       }
 
-      // Rig-class specific chassis attachments (pyro tanks, cryo cylinders, tesla coils, seismo ram, harvester prongs, gravity core, laser lens)
+      // Rig-class specific chassis lookup (uses uploaded custom sprite when available!)
       const rigId = p.rigId || 'standard';
-      if (rigId === 'pyro') {
-        sg.lineStyle(1.4, 0xfdba74, 0.9);
-        sg.beginFill(0xc2410c, 0.95);
-        sg.drawRoundedRect(-54 * k, -66 * k, 72 * k, 18 * k, 7 * k);
-        sg.drawRoundedRect(-54 * k, 48 * k, 72 * k, 18 * k, 7 * k);
-        sg.endFill();
-        sg.lineStyle(0);
-      } else if (rigId === 'cryo') {
-        sg.lineStyle(1.5, 0xe0f2fe, 0.95);
-        sg.beginFill(0x0284c7, 0.92);
-        sg.drawRoundedRect(-52 * k, -66 * k, 74 * k, 17 * k, 8 * k);
-        sg.drawRoundedRect(-52 * k, 49 * k, 74 * k, 17 * k, 8 * k);
-        sg.endFill();
-        sg.lineStyle(0);
-      } else if (rigId === 'tesla') {
-        const sparkA = 0.55 + 0.45 * Math.sin(st.elapsed * 16);
-        sg.lineStyle(2, 0x22d3ee, sparkA);
-        sg.beginFill(0x1e3a8a, 0.95);
-        sg.drawCircle(-26 * k, -64 * k, 15 * k);
-        sg.drawCircle(-26 * k, 64 * k, 15 * k);
-        sg.drawCircle(24 * k, -60 * k, 12 * k);
-        sg.drawCircle(24 * k, 60 * k, 12 * k);
-        sg.endFill();
-        sg.lineStyle(0);
-      } else if (rigId === 'seismo') {
-        // Heavy spiked bulldozer ram-blade in front
-        sg.lineStyle(2, 0xfacc15, 0.95);
-        sg.beginFill(0x44403c, 0.98);
-        sg.drawPolygon([84 * k, -72 * k, 118 * k, -54 * k, 124 * k, 0, 118 * k, 54 * k, 84 * k, 72 * k, 74 * k, 0]);
-        sg.endFill();
-        sg.lineStyle(0);
-      } else if (rigId === 'harvester') {
-        // Curved brass electromagnetic collector prongs
-        sg.lineStyle(2.4, 0xfacc15, 0.92);
-        sg.moveTo(64 * k, -52 * k);
-        sg.lineTo(118 * k, -64 * k);
-        sg.lineTo(136 * k, -38 * k);
-        sg.moveTo(64 * k, 52 * k);
-        sg.lineTo(118 * k, 64 * k);
-        sg.lineTo(136 * k, 38 * k);
-        sg.lineStyle(0);
-      } else if (rigId === 'gravity') {
-        // Twin front fork + pulsing purple singularity orb
-        const gp = 0.75 + 0.25 * Math.sin(st.elapsed * 9);
-        sg.lineStyle(2.2, 0xc084fc, 0.95);
-        sg.moveTo(68 * k, -42 * k);
-        sg.lineTo(126 * k, -28 * k);
-        sg.moveTo(68 * k, 42 * k);
-        sg.lineTo(126 * k, 28 * k);
-        sg.lineStyle(0);
-        sg.beginFill(0xa855f7, 0.45 * gp);
-        sg.drawCircle(118 * k, 0, 26 * k);
-        sg.beginFill(0xf5d0fe, 0.95);
-        sg.drawCircle(118 * k, 0, 12 * k * gp);
-        sg.endFill();
-      } else if (rigId === 'laser') {
-        // Thermal laser emitter nose + active cutting beam
-        sg.lineStyle(2, 0xfb7185, 0.95);
-        sg.beginFill(0x334155, 0.98);
-        sg.drawPolygon([76 * k, -30 * k, 116 * k, -18 * k, 116 * k, 18 * k, 76 * k, 30 * k]);
-        sg.endFill();
-        sg.lineStyle(0);
-        sg.beginFill(0xfb7185, 0.95);
-        sg.drawCircle(116 * k, 0, 11 * k);
-        sg.endFill();
-        if (p.laserCutActive) {
-          sg.lineStyle(10 * k, 0xfb7185, 0.35);
-          sg.moveTo(118 * k, 0);
-          sg.lineTo(220 * k, 0);
-          sg.lineStyle(4 * k, 0xfff1f2, 0.95);
-          sg.moveTo(118 * k, 0);
-          sg.lineTo(220 * k, 0);
+      const customRigTex = rigId !== 'standard' ? this.getAssetTexture(`rig.${rigId}`) : null;
+
+      // Only draw procedural hull attachments as fallback if custom sprite isn't loaded yet
+      if (!customRigTex) {
+        if (rigId === 'pyro') {
+          sg.lineStyle(1.4, 0xfdba74, 0.9);
+          sg.beginFill(0xc2410c, 0.95);
+          sg.drawRoundedRect(-54 * k, -66 * k, 72 * k, 18 * k, 7 * k);
+          sg.drawRoundedRect(-54 * k, 48 * k, 72 * k, 18 * k, 7 * k);
+          sg.endFill();
           sg.lineStyle(0);
-          this._addLight(p.x + Math.cos(p.angle) * 44, p.y + Math.sin(p.angle) * 44, 65, 0xfb7185, 0.55);
+        } else if (rigId === 'cryo') {
+          sg.lineStyle(1.5, 0xe0f2fe, 0.95);
+          sg.beginFill(0x0284c7, 0.92);
+          sg.drawRoundedRect(-52 * k, -66 * k, 74 * k, 17 * k, 8 * k);
+          sg.drawRoundedRect(-52 * k, 49 * k, 74 * k, 17 * k, 8 * k);
+          sg.endFill();
+          sg.lineStyle(0);
+        } else if (rigId === 'tesla') {
+          const sparkA = 0.55 + 0.45 * Math.sin(st.elapsed * 16);
+          sg.lineStyle(2, 0x22d3ee, sparkA);
+          sg.beginFill(0x1e3a8a, 0.95);
+          sg.drawCircle(-26 * k, -64 * k, 15 * k);
+          sg.drawCircle(-26 * k, 64 * k, 15 * k);
+          sg.drawCircle(24 * k, -60 * k, 12 * k);
+          sg.drawCircle(24 * k, 60 * k, 12 * k);
+          sg.endFill();
+          sg.lineStyle(0);
+        } else if (rigId === 'seismo') {
+          sg.lineStyle(2, 0xfacc15, 0.95);
+          sg.beginFill(0x44403c, 0.98);
+          sg.drawPolygon([84 * k, -72 * k, 118 * k, -54 * k, 124 * k, 0, 118 * k, 54 * k, 84 * k, 72 * k, 74 * k, 0]);
+          sg.endFill();
+          sg.lineStyle(0);
+        } else if (rigId === 'harvester') {
+          sg.lineStyle(2.4, 0xfacc15, 0.92);
+          sg.moveTo(64 * k, -52 * k);
+          sg.lineTo(118 * k, -64 * k);
+          sg.lineTo(136 * k, -38 * k);
+          sg.moveTo(64 * k, 52 * k);
+          sg.lineTo(118 * k, 64 * k);
+          sg.lineTo(136 * k, 38 * k);
+          sg.lineStyle(0);
+        } else if (rigId === 'gravity') {
+          const gp = 0.75 + 0.25 * Math.sin(st.elapsed * 9);
+          sg.lineStyle(2.2, 0xc084fc, 0.95);
+          sg.moveTo(68 * k, -42 * k);
+          sg.lineTo(126 * k, -28 * k);
+          sg.moveTo(68 * k, 42 * k);
+          sg.lineTo(126 * k, 28 * k);
+          sg.lineStyle(0);
+          sg.beginFill(0xa855f7, 0.45 * gp);
+          sg.drawCircle(118 * k, 0, 26 * k);
+          sg.beginFill(0xf5d0fe, 0.95);
+          sg.drawCircle(118 * k, 0, 12 * k * gp);
+          sg.endFill();
+        } else if (rigId === 'laser') {
+          sg.lineStyle(2, 0xfb7185, 0.95);
+          sg.beginFill(0x334155, 0.98);
+          sg.drawPolygon([76 * k, -30 * k, 116 * k, -18 * k, 116 * k, 18 * k, 76 * k, 30 * k]);
+          sg.endFill();
+          sg.lineStyle(0);
+          sg.beginFill(0xfb7185, 0.95);
+          sg.drawCircle(116 * k, 0, 11 * k);
+          sg.endFill();
         }
       }
+      // Live thermal laser cutting beam (always shown when laser rig is drilling!)
+      if (rigId === 'laser' && p.laserCutActive) {
+        sg.lineStyle(10 * k, 0xfb7185, 0.35);
+        sg.moveTo(118 * k, 0);
+        sg.lineTo(220 * k, 0);
+        sg.lineStyle(4 * k, 0xfff1f2, 0.95);
+        sg.moveTo(118 * k, 0);
+        sg.lineTo(220 * k, 0);
+        sg.lineStyle(0);
+        this._addLight(p.x + Math.cos(p.angle) * 44, p.y + Math.sin(p.angle) * 44, 65, 0xfb7185, 0.55);
+      }
 
-      // Chassis, Drill, Turret textures (auto-uses custom rig.<rigId> sprite if uploaded!)
-      const customRigTex = rigId !== 'standard' ? this.getAssetTexture(`rig.${rigId}`) : null;
+      // Chassis, Drill, Turret textures
       const chTex = customRigTex || this.getAssetTexture('rig.chassis');
       const drTex = this.getAssetTexture('rig.drill');
       const tuTex = this.getAssetTexture('rig.turret');
