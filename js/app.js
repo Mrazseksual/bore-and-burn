@@ -1117,22 +1117,28 @@ window.AppUI = {
       const boss = st.enemies.find(e => e.boss && e.hp > 0);
       if (boss) {
         const isUk = window.I18N.lang !== 'en';
-        const isQueen = boss.bossKind === 'queen';
+        const bk = boss.bossKind || 'alpha';
+        const tierSuffix = (boss.bossTier || 1) > 1 ? ` Mk.${['I', 'II', 'III', 'IV', 'V'][Math.min(4, (boss.bossTier || 1) - 1)]}` : '';
+        const BOSS_HUD = {
+          alpha: { uk: 'АЛЬФА-КОПАЧ', en: 'ALPHA DIGGER', text: 'text-orange-300', bar: 'from-red-600 via-orange-500 to-amber-400' },
+          queen: { uk: 'КОРОЛЕВА ВУЛИКА', en: 'HIVE QUEEN', text: 'text-purple-300', bar: 'from-purple-700 via-fuchsia-500 to-pink-400' },
+          cryo:  { uk: 'КРІО-ЛЕВІАФАН', en: 'CRYO-LEVIATHAN', text: 'text-cyan-200', bar: 'from-blue-600 via-sky-400 to-cyan-200' },
+          magma: { uk: 'МАГМА-ЧЕРВ', en: 'MAGMA WORM', text: 'text-amber-300', bar: 'from-red-700 via-orange-600 to-yellow-400' },
+          volt:  { uk: 'ВОЛЬТ-СКОЛОПЕНДРА', en: 'VOLT-CENTIPEDE', text: 'text-sky-300', bar: 'from-indigo-600 via-cyan-400 to-teal-200' },
+          titan: { uk: 'ТИТАН-СКАРАБЕЙ', en: 'TITAN SCARAB', text: 'text-yellow-300', bar: 'from-amber-700 via-yellow-500 to-amber-200' }
+        };
+        const meta = BOSS_HUD[bk] || BOSS_HUD.alpha;
         const nameEl = document.getElementById('hudBossName');
         const hpTxt = document.getElementById('hudBossHpText');
         const hpFill = document.getElementById('hudBossHpFill');
         if (nameEl) {
-          nameEl.textContent = isQueen
-            ? (isUk ? 'КОРОЛЕВА ВУЛИКА' : 'HIVE QUEEN')
-            : (isUk ? 'АЛЬФА-КОПАЧ' : 'ALPHA DIGGER');
-          nameEl.className = isQueen ? 'text-purple-300 truncate' : 'text-orange-300 truncate';
+          nameEl.textContent = (isUk ? meta.uk : meta.en) + tierSuffix;
+          nameEl.className = `${meta.text} truncate`;
         }
         if (hpTxt) hpTxt.textContent = `${Math.ceil(boss.hp)}/${Math.ceil(boss.maxHp)}`;
         if (hpFill) {
           hpFill.style.width = `${Math.max(0, Math.min(100, (boss.hp / Math.max(1, boss.maxHp)) * 100))}%`;
-          hpFill.className = isQueen
-            ? 'h-full bg-gradient-to-r from-purple-700 via-fuchsia-500 to-pink-400 transition-all duration-75'
-            : 'h-full bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 transition-all duration-75';
+          hpFill.className = `h-full bg-gradient-to-r ${meta.bar} transition-all duration-75`;
         }
         bossBar.classList.remove('hidden');
       } else {

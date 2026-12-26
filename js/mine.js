@@ -51,14 +51,14 @@ const BLOCK_DEFS = {
 
 // 8 типів підземних жуків + адаптивні контр-типи + Копач і Камікадзе
 const ENEMY_TYPES = {
-  rusher:   { hp: 28,  speed: 108, dmg: 10, r: 10.5, fill: '#dc2626', stroke: '#450a0a', xp: 2, heavy: false },
-  spitter:  { hp: 36,  speed: 82,  dmg: 11, r: 11.5, fill: '#65a30d', stroke: '#1a2e05', xp: 3, heavy: false, ranged: true },
-  armored:  { hp: 82,  speed: 74,  dmg: 16, r: 15.5, fill: '#57534e', stroke: '#fbbf24', xp: 5, heavy: true,  bulletResist: 0.55, kbResist: 0.6 },
-  pyro:     { hp: 56,  speed: 98,  dmg: 14, r: 13.0, fill: '#ea580c', stroke: '#fef08a', xp: 4, heavy: true,  fireResist: 0.70, cryoWeak: 1.5 },
-  frost:    { hp: 52,  speed: 114, dmg: 13, r: 12.5, fill: '#0284c7', stroke: '#e0f2fe', xp: 4, heavy: false, cryoImmune: true, fireWeak: 1.5, stunResist: 0.5 },
-  brood:    { hp: 118, speed: 68,  dmg: 19, r: 17.5, fill: '#7e22ce', stroke: '#f0abfc', xp: 7, heavy: true,  kbResist: 0.75, splits: true },
-  digger:   { hp: 68,  speed: 86,  dmg: 15, r: 14.0, fill: '#a16207', stroke: '#fde047', xp: 5, heavy: true,  canDig: true, kbResist: 0.5 },
-  kamikaze: { hp: 24,  speed: 132, dmg: 22, r: 10.5, fill: '#f97316', stroke: '#fef08a', xp: 3, heavy: false, explodes: true }
+  rusher:   { hp: 26,  speed: 112, dmg: 10, r: 9.5,  fill: '#dc2626', stroke: '#450a0a', xp: 2, heavy: false },
+  spitter:  { hp: 36,  speed: 86,  dmg: 11, r: 12.0, fill: '#65a30d', stroke: '#1a2e05', xp: 3, heavy: false, ranged: true },
+  armored:  { hp: 86,  speed: 70,  dmg: 16, r: 19.5, fill: '#57534e', stroke: '#fbbf24', xp: 5, heavy: true,  bulletResist: 0.45, frontShield: true, kbResist: 0.65 },
+  pyro:     { hp: 56,  speed: 98,  dmg: 14, r: 13.5, fill: '#ea580c', stroke: '#fef08a', xp: 4, heavy: true,  fireResist: 0.70, cryoWeak: 1.5 },
+  frost:    { hp: 54,  speed: 110, dmg: 13, r: 13.0, fill: '#0284c7', stroke: '#e0f2fe', xp: 4, heavy: false, cryoImmune: true, fireWeak: 1.5, stunResist: 0.5 },
+  brood:    { hp: 126, speed: 64,  dmg: 19, r: 21.0, fill: '#7e22ce', stroke: '#f0abfc', xp: 7, heavy: true,  kbResist: 0.75, splits: true },
+  digger:   { hp: 68,  speed: 86,  dmg: 15, r: 14.5, fill: '#a16207', stroke: '#fde047', xp: 5, heavy: true,  canDig: true, kbResist: 0.5 },
+  kamikaze: { hp: 24,  speed: 128, dmg: 22, r: 10.5, fill: '#f97316', stroke: '#fef08a', xp: 3, heavy: false, explodes: true }
 };
 
 window.MineGame = {
@@ -722,7 +722,8 @@ window.MineGame = {
         droneHitCd: 0,
         // Модульний рендер (js/rig.js)
         muzzleFlash: 0, // 0..1 спалах дула після пострілу
-        heat: 0         // 0..1 перегрів бура від безперервного буріння
+        heat: 0,        // 0..1 перегрів бура від безперервного буріння
+        chillTimer: 0   // сповільнення бура від Кріожука / Кріо-Левіафана
         };
       })(),
 
@@ -746,6 +747,9 @@ window.MineGame = {
       enemies: [],
       bullets: [],
       enemyBullets: [],
+      enemyHazards: [], // калюжі кислоти, сліди лави, крижані шипи
+      enemyEggs: [],    // кокони Матки рою (розчави або розстріляй за 3.2с!)
+      bossPylons: [],   // електро-пілони Вольт-Сколопендри
       particles: [],
       trackDecals: [], // шар 1: сліди гусениць на ґрунті
       magmaZones: [],  // розпечені колії від перку magma
@@ -1495,6 +1499,18 @@ window.MineGame = {
       dmg *= this.hasSynergy('frost_shatter') ? 1.4 : 1.3;
     }
 
+    // Передній бронещит (Бронежук −72%, Титан-Броненосець −80% по лобових кулях — заходь з флангу або бий вибухом!)
+    if ((e.frontShield || e.bossKind === 'titan') && opts.isBullet && !opts.isExplosion) {
+      const incomingAng = Math.atan2(p.y - e.y, p.x - e.x);
+      let diff = incomingAng - (e.faceAngle || 0);
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Math.abs(diff) < 1.05) {
+        dmg *= e.bossKind === 'titan' ? 0.20 : 0.28;
+        this.spawnParticles(e.x + Math.cos(e.faceAngle || 0) * e.r, e.y + Math.sin(e.faceAngle || 0) * e.r, '#fde047', 3, 140, 2.5, 'spark');
+      }
+    }
+
     // Бестіарій Лабораторії: Етап 1 (25 вбивств) -> +10% урону по цьому виду
     if (st.bestiarySave && window.getBestiaryBonuses) {
       dmg *= window.getBestiaryBonuses(st.bestiarySave, e.type).dmgMult;
@@ -2023,6 +2039,11 @@ window.MineGame = {
     const baseSpd = (def.speed + progress * 24 + (aggressiveSurge ? 28 : 0)) * (opts.mini ? 1.15 : (opts.boss ? 0.92 : 1.0)) * greedSpdMult * earlySpdMult;
     const baseDmg = def.dmg * (1 + progress * 0.45 + this.getTotalPerkPower() * 0.04) * (opts.mini ? 0.65 : (opts.boss ? 1.35 : 1.0)) * (1 + ((st.mineLevel || 1) - 1) * 0.12) * earlyDmgMult;
 
+    const BOSS_ROTATION = ['alpha', 'queen', 'cryo', 'magma', 'volt', 'titan'];
+    const mineLvl = Math.max(1, st.mineLevel || 1);
+    const resolvedBossKind = opts.boss ? (opts.bossKind || BOSS_ROTATION[(mineLvl - 1) % BOSS_ROTATION.length]) : null;
+    const resolvedBossTier = opts.boss ? (Math.floor((mineLvl - 1) / BOSS_ROTATION.length) + 1) : 1;
+
     st.enemies.push({
       type: typeId,
       x: spawnX,
@@ -2035,7 +2056,7 @@ window.MineGame = {
       cryoTimer: 0,
       burnTimer: 0,
       burnDps: 0,
-      r: def.r * (opts.mini ? 0.72 : (opts.boss ? 1.65 : 1.0)),
+      r: opts.boss ? 28 : def.r * (opts.mini ? 0.72 : 1.0),
       hp: baseHp,
       maxHp: baseHp,
       speed: baseSpd,
@@ -2043,19 +2064,21 @@ window.MineGame = {
       xp: opts.boss ? 18 : def.xp,
       heavy: !!def.heavy || !!opts.boss,
       boss: !!opts.boss,
-      bossKind: opts.boss ? (opts.bossKind || (typeId === 'brood' ? 'queen' : 'alpha')) : null,
+      bossKind: resolvedBossKind,
+      bossTier: resolvedBossTier,
       bossState: 'idle',
       bossTimer: 0,
-      bossCd: 3.0,
+      bossCd: Math.max(1.8, 3.0 - (resolvedBossTier - 1) * 0.35),
       bossAng: 0,
       ranged: !!def.ranged,
-      canDig: !!def.canDig,
+      canDig: !!def.canDig || resolvedBossKind === 'alpha',
       explodes: !!def.explodes,
+      frontShield: !!def.frontShield || resolvedBossKind === 'titan',
       bulletResist: def.bulletResist || 0,
       fireResist: def.fireResist || 0,
       cryoWeak: def.cryoWeak || 0,
       fireWeak: def.fireWeak || 0,
-      cryoImmune: !!def.cryoImmune,
+      cryoImmune: !!def.cryoImmune || resolvedBossKind === 'cryo',
       stunResist: opts.boss ? 0.8 : (def.stunResist || 0),
       kbResist: opts.boss ? 0.85 : (def.kbResist || 0),
       splits: !!def.splits && !opts.mini,
@@ -2069,6 +2092,15 @@ window.MineGame = {
       patrolAng: Math.random() * Math.PI * 2,
       patrolCd: 1 + Math.random() * 2,
       spitCd: 1.2 + Math.random() * 1.2,
+      spitTelegraph: 0,
+      lungeCd: 1.6 + Math.random() * 1.4,
+      lungeTimer: 0,
+      hazardCd: 0.4 + Math.random() * 0.4,
+      eggCd: 3.5 + Math.random() * 2.0,
+      ramState: 'idle',
+      ramTimer: 0,
+      ramCd: 3.2 + Math.random() * 1.5,
+      ramAng: 0,
       digCd: 0,
       flash: 0,
       atkCd: 0
@@ -2465,13 +2497,15 @@ window.MineGame = {
     if (p.boostCd > 0) p.boostCd = Math.max(0, p.boostCd - dt);
     if (p.boostTimer > 0) p.boostTimer = Math.max(0, p.boostTimer - dt);
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+    if (p.chillTimer > 0) p.chillTimer = Math.max(0, p.chillTimer - dt);
     if (p.recoilOffset > 0) p.recoilOffset = Math.max(0, p.recoilOffset - dt * 26);
     if (p.turretRecoil > 0) p.turretRecoil = Math.max(0, p.turretRecoil - dt * 10);
 
     const isBoosting = p.boostTimer > 0;
+    const chillMult = (p.chillTimer > 0 && !isBoosting) ? 0.65 : 1.0;
     const targetSpeed = isBoosting
       ? p.moveSpeedPx * 2.35
-      : (hasInput ? p.moveSpeedPx * throttle : 0);
+      : (hasInput ? p.moveSpeedPx * throttle * chillMult : 0);
     const targetVx = Math.cos(p.angle) * targetSpeed;
     const targetVy = Math.sin(p.angle) * targetSpeed;
     const accelRate = isBoosting ? 18 : (hasInput ? 13.5 : 12.0);
@@ -3721,26 +3755,54 @@ window.MineGame = {
       eb.x += eb.vx * dt;
       eb.y += eb.vy * dt;
       eb.life -= dt;
-      if (eb.life <= 0) { st.enemyBullets.splice(i, 1); continue; }
+      if (eb.life <= 0) {
+        if (eb.isLavaBomb && st.enemyHazards.length < 32) {
+          st.enemyHazards.push({ kind: 'lava', x: eb.x, y: eb.y, r: 44, life: 4.8, maxLife: 4.8, dmg: eb.dmg * 0.45, tickCd: 0 });
+        }
+        st.enemyBullets.splice(i, 1);
+        continue;
+      }
       const ebSr = Math.floor(eb.y / SUB_CELL);
       const ebSc = Math.floor(eb.x / SUB_CELL);
       const ebHitRock = st.subHp
         ? (ebSr < 0 || ebSr >= st.subRows || ebSc < 0 || ebSc >= st.subCols || st.subHp[ebSr * st.subCols + ebSc] > 0)
         : (st.grid[Math.floor(eb.y / TILE)] && st.grid[Math.floor(eb.y / TILE)][Math.floor(eb.x / TILE)] && st.grid[Math.floor(eb.y / TILE)][Math.floor(eb.x / TILE)].type !== B_EMPTY);
       if (ebHitRock) {
-        this.spawnParticles(eb.x, eb.y, '#a3e635', 4, 80, 2.5);
+        this.spawnParticles(eb.x, eb.y, eb.isLavaBomb ? '#fb923c' : '#a3e635', 5, 95, 2.8);
+        if ((eb.isAcid || eb.isLavaBomb) && st.enemyHazards.length < 32) {
+          st.enemyHazards.push({
+            kind: eb.isLavaBomb ? 'lava' : 'acid',
+            x: eb.x, y: eb.y,
+            r: eb.isLavaBomb ? 44 : 28,
+            life: eb.isLavaBomb ? 4.8 : 3.2,
+            maxLife: eb.isLavaBomb ? 4.8 : 3.2,
+            dmg: eb.dmg * 0.42,
+            tickCd: 0
+          });
+        }
         st.enemyBullets.splice(i, 1);
         continue;
       }
       if (Math.hypot(eb.x - p.x, eb.y - p.y) <= bodyRadius + eb.r) {
+        if ((eb.isAcid || eb.isLavaBomb) && st.enemyHazards.length < 32) {
+          st.enemyHazards.push({
+            kind: eb.isLavaBomb ? 'lava' : 'acid',
+            x: eb.x, y: eb.y,
+            r: eb.isLavaBomb ? 44 : 28,
+            life: eb.isLavaBomb ? 4.8 : 3.2,
+            maxLife: eb.isLavaBomb ? 4.8 : 3.2,
+            dmg: eb.dmg * 0.42,
+            tickCd: 0.35
+          });
+        }
         if (p.invuln <= 0) {
           if (this.absorbAegisHit()) { st.enemyBullets.splice(i, 1); continue; }
           p.hp -= eb.dmg;
           p.invuln = 0.45;
           st.shake = Math.max(st.shake, 5);
           this.beep(115, 0.09, 'sawtooth', 0.05, -40);
-          this.spawnParticles(p.x, p.y, '#a3e635', 8, 130, 3.2);
-          this.addFloater(p.x, p.y - 20, `-${Math.round(eb.dmg)}`, '#bef264', 13);
+          this.spawnParticles(p.x, p.y, eb.isLavaBomb ? '#fb923c' : '#a3e635', 8, 130, 3.2);
+          this.addFloater(p.x, p.y - 20, `-${Math.round(eb.dmg)}`, eb.isLavaBomb ? '#fdba74' : '#bef264', 13);
           if (p.hp <= 0) {
             p.hp = 0;
             this.finishRun(false);
@@ -3748,6 +3810,106 @@ window.MineGame = {
           }
         }
         st.enemyBullets.splice(i, 1);
+      }
+    }
+
+    // Оновлення небезпечних зон ворогів (калюжі кислоти, сліди лави, крижані шипи Кріо-Левіафана)
+    if (st.enemyHazards && st.enemyHazards.length > 0) {
+      for (let i = st.enemyHazards.length - 1; i >= 0; i--) {
+        const hz = st.enemyHazards[i];
+        hz.life -= dt;
+        if (hz.kind === 'ice_spike') {
+          if (hz.life <= 0) {
+            st.rings.push({ x: hz.x, y: hz.y, r: 8, maxR: hz.r, life: 0.3, maxLife: 0.3, color: '#38bdf8', width: 5 });
+            this.spawnParticles(hz.x, hz.y, '#bae6fd', 14, 180, 3.8, 'spark');
+            if (Math.hypot(p.x - hz.x, p.y - hz.y) <= hz.r + bodyRadius * 0.7 && p.invuln <= 0) {
+              if (!this.absorbAegisHit()) {
+                p.hp -= hz.dmg;
+                p.invuln = 0.55;
+                p.chillTimer = Math.max(p.chillTimer || 0, 2.2);
+                this.addFloater(p.x, p.y - 22, `-${Math.round(hz.dmg)}`, '#7dd3fc', 14);
+                if (p.hp <= 0) { p.hp = 0; this.finishRun(false); return; }
+              }
+            }
+            st.enemyHazards.splice(i, 1);
+          }
+          continue;
+        }
+        if (hz.life <= 0) { st.enemyHazards.splice(i, 1); continue; }
+        if (hz.tickCd > 0) hz.tickCd -= dt;
+        if (hz.tickCd <= 0 && Math.hypot(p.x - hz.x, p.y - hz.y) <= hz.r + bodyRadius * 0.65) {
+          hz.tickCd = 0.52;
+          if (p.invuln <= 0 && !this.absorbAegisHit()) {
+            p.hp -= hz.dmg;
+            p.invuln = 0.25;
+            this.addFloater(p.x, p.y - 20, `-${Math.round(hz.dmg)}`, hz.kind === 'lava' ? '#fb923c' : '#a3e635', 12);
+            if (p.hp <= 0) { p.hp = 0; this.finishRun(false); return; }
+          }
+        }
+      }
+    }
+
+    // Яйця Матки рою: розчави буром або розстріляй за 3.2с, інакше вилупляться 2 швидкі ройовики!
+    if (st.enemyEggs && st.enemyEggs.length > 0) {
+      for (let i = st.enemyEggs.length - 1; i >= 0; i--) {
+        const egg = st.enemyEggs[i];
+        egg.life -= dt;
+        // Роздавити буром
+        if (Math.hypot(p.x - egg.x, p.y - egg.y) <= bodyRadius + egg.r + 8) {
+          this.spawnParticles(egg.x, egg.y, '#c084fc', 12, 150, 3.6);
+          this.gainRunXp(3);
+          st.enemyEggs.splice(i, 1);
+          continue;
+        }
+        // Попадання куль гравця в яйце
+        let crushed = false;
+        for (let bi = st.bullets.length - 1; bi >= 0; bi--) {
+          const b = st.bullets[bi];
+          if (Math.hypot(b.x - egg.x, b.y - egg.y) <= egg.r + b.r + 4) {
+            egg.hp -= b.dmg;
+            st.bullets.splice(bi, 1);
+            if (egg.hp <= 0) {
+              this.spawnParticles(egg.x, egg.y, '#c084fc', 12, 150, 3.6);
+              this.gainRunXp(3);
+              crushed = true;
+              break;
+            }
+          }
+        }
+        if (crushed) { st.enemyEggs.splice(i, 1); continue; }
+        if (egg.life <= 0) {
+          for (let s = 0; s < 2 && st.enemies.length < 48; s++) {
+            const a = Math.random() * Math.PI * 2;
+            this.spawnMonster(false, { x: egg.x + Math.cos(a) * 12, y: egg.y + Math.sin(a) * 12, type: 'rusher', mini: true });
+          }
+          this.spawnParticles(egg.x, egg.y, '#e879f9', 14, 160, 3.8, 'spark');
+          st.enemyEggs.splice(i, 1);
+        }
+      }
+    }
+
+    // Електро-пілони Вольт-Сколопендри: лучи-пастки між сусідніми пілонами!
+    if (st.bossPylons && st.bossPylons.length > 0) {
+      for (let i = st.bossPylons.length - 1; i >= 0; i--) {
+        const bp = st.bossPylons[i];
+        bp.life -= dt;
+        if (bp.life <= 0) { st.bossPylons.splice(i, 1); continue; }
+      }
+      if (st.bossPylons.length >= 2 && p.invuln <= 0) {
+        for (let i = 0; i < st.bossPylons.length; i++) {
+          const a = st.bossPylons[i];
+          const b = st.bossPylons[(i + 1) % st.bossPylons.length];
+          if (this.pointToSegmentDist(p.x, p.y, a.x, a.y, b.x, b.y) <= bodyRadius * 0.72) {
+            if (!this.absorbAegisHit()) {
+              p.hp -= a.dmg;
+              p.invuln = 0.55;
+              this.spawnParticles(p.x, p.y, '#22d3ee', 10, 160, 3.4, 'spark');
+              this.addFloater(p.x, p.y - 22, `-${Math.round(a.dmg)}`, '#67e8f9', 14);
+              if (p.hp <= 0) { p.hp = 0; this.finishRun(false); return; }
+            }
+            break;
+          }
+        }
       }
     }
 
@@ -4009,18 +4171,91 @@ window.MineGame = {
         targetY = ft.y;
       }
 
-      // Кислотник (spitter): телеграф заряду + стріляє кислотою на середній дистанції
+      // Унікальні поведінки всіх 8 звичайних жуків (щоб кожен тип миттєво читався на маленькому екрані!)
       let pauseForSpit = false;
+      let kiteBack = false;
+      let ramDash = false;
+      let ramFreeze = false;
       e.spitCharge = 0;
+      e.armed = false;
+
+      if (!e.boss && !e.patrol && !e.sealed && e.stunTimer <= 0) {
+        if (e.type === 'rusher') {
+          // Ройовик: короткі рвані стрибки-ривки в натовпі
+          if (e.lungeTimer > 0) {
+            e.lungeTimer -= dt;
+          } else {
+            e.lungeCd = (e.lungeCd || 2.0) - dt;
+            if (e.lungeCd <= 0 && distToPlayer < 240) {
+              e.lungeTimer = 0.28;
+              e.lungeCd = 2.1 + Math.random() * 1.1;
+            }
+          }
+        } else if (e.type === 'kamikaze') {
+          // Камікадзе: при наближенні <145px загоряється червоним колом вибуху та прискорюється!
+          if (distToPlayer < 145) {
+            e.armed = true;
+            if (Math.random() < 0.35) this.spawnParticles(e.x, e.y, '#ef4444', 1, 90, 2.4, 'spark');
+          }
+        } else if (e.type === 'pyro') {
+          // Пірожук: лишає вогняний слід лави в тунелі, відрізаючи шлях відступу!
+          e.hazardCd = (e.hazardCd || 0.6) - dt;
+          if (e.hazardCd <= 0 && distToPlayer < 340 && st.enemyHazards.length < 30) {
+            e.hazardCd = 0.72;
+            st.enemyHazards.push({ kind: 'lava', x: e.x, y: e.y, r: 20, life: 2.3, maxLife: 2.3, dmg: e.dmg * 0.35, tickCd: 0.2 });
+          }
+        } else if (e.type === 'frost') {
+          // Кріожук: крижана аура навколо нього сповільнює бур на 35%!
+          if (distToPlayer <= 60 + bodyRadius) {
+            p.chillTimer = Math.max(p.chillTimer || 0, 1.8);
+          }
+        } else if (e.type === 'brood') {
+          // Матка рою: тримається трохи позаду й раз на 5.5с відкладає пульсуюче яйце-кокон!
+          if (distToPlayer < 135) kiteBack = true;
+          e.eggCd = (e.eggCd || 4.5) - dt;
+          if (e.eggCd <= 0 && distToPlayer < 340 && st.enemyEggs.length < 8) {
+            e.eggCd = 5.6;
+            st.enemyEggs.push({ x: e.x, y: e.y, r: 13, hp: Math.max(15, e.maxHp * 0.22), life: 3.2, maxLife: 3.2 });
+            this.spawnParticles(e.x, e.y, '#c084fc', 8, 110, 3.0);
+          }
+        } else if (e.type === 'armored') {
+          // Бронежук: має передній щит (-72% лобових куль) + раз на 4.5с короткий таран із телеграфом!
+          if (e.ramState === 'windup') {
+            ramFreeze = true;
+            e.ramTimer -= dt;
+            if (e.ramTimer <= 0) {
+              e.ramState = 'dash';
+              e.ramTimer = 0.42;
+            }
+          } else if (e.ramState === 'dash') {
+            ramDash = true;
+            e.ramTimer -= dt;
+            if (e.ramTimer <= 0) {
+              e.ramState = 'idle';
+              e.ramCd = 4.4;
+            }
+          } else {
+            e.ramCd = (e.ramCd || 3.5) - dt;
+            if (e.ramCd <= 0 && distToPlayer > 75 && distToPlayer < 210 && this.hasLineOfSight(e.x, e.y, p.x, p.y)) {
+              e.ramState = 'windup';
+              e.ramTimer = 0.62;
+              e.ramAng = Math.atan2(p.y - e.y, p.x - e.x);
+            }
+          }
+        }
+      }
+
+      // Кислотник (spitter): тримає дистанцію (відступає, якщо під'їхати!), телеграф заряду + калюжа кислоти!
       if (e.ranged && !e.patrol && e.stunTimer <= 0) {
+        if (distToPlayer < 125) kiteBack = true;
         e.spitCd -= dt;
-        if (distToPlayer > 85 && distToPlayer < 255 && this.hasLineOfSight(e.x, e.y, p.x, p.y)) {
-          pauseForSpit = true;
-          if (e.spitCd < 0.65 && e.spitCd > 0) {
-            e.spitCharge = 1 - e.spitCd / 0.65;
+        if (distToPlayer > 75 && distToPlayer < 275 && this.hasLineOfSight(e.x, e.y, p.x, p.y)) {
+          if (!kiteBack) pauseForSpit = true;
+          if (e.spitCd < 0.60 && e.spitCd > 0) {
+            e.spitCharge = 1 - e.spitCd / 0.60;
           }
           if (e.spitCd <= 0) {
-            e.spitCd = Math.max(1.5, 2.35 - progress * 0.65);
+            e.spitCd = Math.max(1.6, 2.4 - progress * 0.65);
             e.spitRecoil = 1.0;
             const ang = Math.atan2(p.y - e.y, p.x - e.x);
             st.enemyBullets.push({
@@ -4028,9 +4263,11 @@ window.MineGame = {
               y: e.y + Math.sin(ang) * (e.r + 3),
               vx: Math.cos(ang) * 235,
               vy: Math.sin(ang) * 235,
-              dmg: e.dmg * 0.9,
+              dmg: e.dmg * 0.85,
               r: 5.5,
-              life: 1.6
+              color: '#84cc16',
+              isAcid: true,
+              life: 1.65
             });
             this.spawnParticles(e.x + Math.cos(ang) * (e.r + 2), e.y + Math.sin(ang) * (e.r + 2), '#a3e635', 5, 110, 2.8);
             this.beep(260, 0.06, 'sine', 0.03, -90);
@@ -4038,33 +4275,52 @@ window.MineGame = {
         }
       }
 
-      // Бойовий ШІ Босів із телеграфами атак (Альфа-Копач: ривок + сейсмоудар; Королева Улья: кислотний віяло-залп + призов рою)
+      // Бойовий ШІ всіх 6 Босів (LV.1 Альфа-Копач, LV.2 Королева Вулика, LV.3 Кріо-Левіафан, LV.4 Магма-Голем, LV.5 Вольт-Сколопендра, LV.6 Титан-Броненосец + Mk.II/III)
       let bossFreeze = false;
       let bossDash = false;
       if (e.boss && !e.patrol && !e.sealed && e.stunTimer <= 0) {
+        const tierCdScale = Math.max(0.55, 1 - ((e.bossTier || 1) - 1) * 0.16);
         if (e.bossState === 'idle') {
           e.bossCd = (e.bossCd || 0) - dt;
-          if (e.bossCd <= 0 && distToPlayer < 380) {
+          if (e.bossCd <= 0 && distToPlayer < 400) {
             e.bossAng = Math.atan2(p.y - e.y, p.x - e.x);
-            if (e.bossKind === 'queen') {
+            const bk = e.bossKind || 'alpha';
+            if (bk === 'queen') {
               if (Math.random() < 0.55 || st.enemies.length >= maxEnemiesGlobal - 3) {
-                e.bossState = 'windup_volley';
-                e.bossTimer = 0.78;
-                e.bossMaxTimer = 0.78;
+                e.bossState = 'windup_volley'; e.bossTimer = 0.78; e.bossMaxTimer = 0.78;
               } else {
-                e.bossState = 'windup_summon';
-                e.bossTimer = 0.88;
-                e.bossMaxTimer = 0.88;
+                e.bossState = 'windup_summon'; e.bossTimer = 0.88; e.bossMaxTimer = 0.88;
+              }
+            } else if (bk === 'cryo') {
+              if (Math.random() < 0.55) {
+                e.bossState = 'windup_cryo_sweep'; e.bossTimer = 0.75; e.bossMaxTimer = 0.75;
+                e.bossAng = Math.atan2(p.y - e.y, p.x - e.x) - 0.75;
+              } else {
+                e.bossState = 'windup_ice_spikes'; e.bossTimer = 0.65; e.bossMaxTimer = 0.65;
+              }
+            } else if (bk === 'magma') {
+              if (distToPlayer < 165 && Math.random() < 0.55) {
+                e.bossState = 'windup_fire_nova'; e.bossTimer = 0.90; e.bossMaxTimer = 0.90;
+              } else {
+                e.bossState = 'windup_magma_lob'; e.bossTimer = 0.75; e.bossMaxTimer = 0.75;
+              }
+            } else if (bk === 'volt') {
+              if (Math.random() < 0.55 && st.bossPylons.length < 3) {
+                e.bossState = 'windup_pylons'; e.bossTimer = 0.75; e.bossMaxTimer = 0.75;
+              } else {
+                e.bossState = 'windup_blink'; e.bossTimer = 0.65; e.bossMaxTimer = 0.65;
+              }
+            } else if (bk === 'titan') {
+              if (Math.random() < 0.50 && st.enemies.length < maxEnemiesGlobal - 3) {
+                e.bossState = 'windup_mines'; e.bossTimer = 0.82; e.bossMaxTimer = 0.82;
+              } else {
+                e.bossState = 'windup_dash'; e.bossTimer = 0.90; e.bossMaxTimer = 0.90;
               }
             } else {
               if (distToPlayer < 145 && Math.random() < 0.55) {
-                e.bossState = 'windup_slam';
-                e.bossTimer = 0.92;
-                e.bossMaxTimer = 0.92;
+                e.bossState = 'windup_slam'; e.bossTimer = 0.92; e.bossMaxTimer = 0.92;
               } else {
-                e.bossState = 'windup_dash';
-                e.bossTimer = 0.85;
-                e.bossMaxTimer = 0.85;
+                e.bossState = 'windup_dash'; e.bossTimer = 0.85; e.bossMaxTimer = 0.85;
               }
             }
             this.beep(150, 0.14, 'sawtooth', 0.05, -40);
@@ -4073,46 +4329,33 @@ window.MineGame = {
           e.bossTimer -= dt;
           if (e.bossState === 'windup_dash') {
             bossFreeze = true;
-            // Плавно доводимо кут лише в перші 55% телеграфу, щоб гравець міг ухилитися вбік!
-            if (e.bossTimer > e.bossMaxTimer * 0.45) {
-              e.bossAng = Math.atan2(p.y - e.y, p.x - e.x);
-            }
+            if (e.bossTimer > e.bossMaxTimer * 0.45) e.bossAng = Math.atan2(p.y - e.y, p.x - e.x);
             if (e.bossTimer <= 0) {
-              e.bossState = 'dashing';
-              e.bossTimer = 0.62;
-              e.bossMaxTimer = 0.62;
+              e.bossState = 'dashing'; e.bossTimer = 0.62; e.bossMaxTimer = 0.62;
               st.shake = Math.max(st.shake, 7);
               if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.boost();
             }
           } else if (e.bossState === 'dashing') {
             bossDash = true;
             this.carveSubCircle(e.x + Math.cos(e.bossAng) * (e.r + 10), e.y + Math.sin(e.bossAng) * (e.r + 10), e.r + 6);
-            if (Math.random() < 0.7) {
-              this.spawnParticles(e.x, e.y, '#fb923c', 2, 130, 3.2, 'spark');
-            }
-            if (e.bossTimer <= 0) {
-              e.bossState = 'idle';
-              e.bossCd = 4.6;
-            }
-          } else if (e.bossState === 'windup_slam') {
+            if (Math.random() < 0.7) this.spawnParticles(e.x, e.y, '#fb923c', 2, 130, 3.2, 'spark');
+            if (e.bossTimer <= 0) { e.bossState = 'idle'; e.bossCd = 4.4 * tierCdScale; }
+          } else if (e.bossState === 'windup_slam' || e.bossState === 'windup_fire_nova') {
             bossFreeze = true;
             if (e.bossTimer <= 0) {
-              const slamR = 128;
-              st.rings.push({ x: e.x, y: e.y, r: e.r, maxR: slamR, life: 0.38, maxLife: 0.38, color: '#f97316', width: 6 });
+              const isFireNova = e.bossState === 'windup_fire_nova';
+              const slamR = isFireNova ? 155 : 128;
+              st.rings.push({ x: e.x, y: e.y, r: e.r, maxR: slamR, life: 0.4, maxLife: 0.4, color: isFireNova ? '#ef4444' : '#f97316', width: 6.5 });
               this.triggerImpact(9, 0.028, 0.7);
               if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.explosion();
-              this.spawnParticles(e.x, e.y, '#fb923c', 20, 210, 4.2, 'spark');
-              if (distToPlayer <= slamR + bodyRadius && p.invuln <= 0) {
-                if (!this.absorbAegisHit()) {
-                  const slamDmg = e.dmg * 1.15;
-                  p.hp -= slamDmg;
-                  p.invuln = 0.7;
-                  this.addFloater(p.x, p.y - 22, `-${Math.round(slamDmg)}`, '#f87171', 15);
-                  if (p.hp <= 0) { p.hp = 0; this.finishRun(false); return; }
-                }
+              this.spawnParticles(e.x, e.y, '#fb923c', 22, 220, 4.4, 'spark');
+              if (distToPlayer <= slamR + bodyRadius && p.invuln <= 0 && !this.absorbAegisHit()) {
+                const slamDmg = e.dmg * 1.15;
+                p.hp -= slamDmg; p.invuln = 0.7;
+                this.addFloater(p.x, p.y - 22, `-${Math.round(slamDmg)}`, '#f87171', 15);
+                if (p.hp <= 0) { p.hp = 0; this.finishRun(false); return; }
               }
-              e.bossState = 'idle';
-              e.bossCd = 4.8;
+              e.bossState = 'idle'; e.bossCd = 4.6 * tierCdScale;
             }
           } else if (e.bossState === 'windup_volley') {
             bossFreeze = true;
@@ -4120,51 +4363,101 @@ window.MineGame = {
             if (e.bossTimer <= 0) {
               for (let k = -2; k <= 2; k++) {
                 const a = e.bossAng + k * 0.22;
-                st.enemyBullets.push({
-                  x: e.x + Math.cos(a) * (e.r + 4),
-                  y: e.y + Math.sin(a) * (e.r + 4),
-                  vx: Math.cos(a) * 245,
-                  vy: Math.sin(a) * 245,
-                  dmg: e.dmg * 0.8,
-                  r: 6.2,
-                  color: '#d946ef',
-                  life: 1.85
-                });
+                st.enemyBullets.push({ x: e.x + Math.cos(a) * (e.r + 4), y: e.y + Math.sin(a) * (e.r + 4), vx: Math.cos(a) * 245, vy: Math.sin(a) * 245, dmg: e.dmg * 0.8, r: 6.2, color: '#d946ef', isAcid: true, life: 1.85 });
               }
               this.spawnParticles(e.x, e.y, '#e879f9', 14, 150, 3.6, 'spark');
-              this.beep(220, 0.12, 'sawtooth', 0.05, -80);
-              e.bossState = 'idle';
-              e.bossCd = 4.4;
+              e.bossState = 'idle'; e.bossCd = 4.3 * tierCdScale;
             }
-          } else if (e.bossState === 'windup_summon') {
+          } else if (e.bossState === 'windup_summon' || e.bossState === 'windup_mines') {
             bossFreeze = true;
             if (e.bossTimer <= 0) {
-              st.rings.push({ x: e.x, y: e.y, r: e.r, maxR: 110, life: 0.4, maxLife: 0.4, color: '#c084fc', width: 5 });
+              const isMines = e.bossState === 'windup_mines';
+              st.rings.push({ x: e.x, y: e.y, r: e.r, maxR: 110, life: 0.4, maxLife: 0.4, color: isMines ? '#f59e0b' : '#c084fc', width: 5 });
               for (let s = 0; s < 3 && st.enemies.length < maxEnemiesGlobal; s++) {
                 const sa = (s / 3) * Math.PI * 2 + Math.random() * 0.4;
-                this.spawnMonster(false, {
-                  x: e.x + Math.cos(sa) * (e.r + 22),
-                  y: e.y + Math.sin(sa) * (e.r + 22),
-                  type: 'rusher',
-                  mini: true
-                });
+                this.spawnMonster(false, { x: e.x + Math.cos(sa) * (e.r + 24), y: e.y + Math.sin(sa) * (e.r + 24), type: isMines ? 'kamikaze' : 'rusher', mini: !isMines });
               }
-              this.spawnParticles(e.x, e.y, '#c084fc', 18, 170, 4.0, 'spark');
-              e.bossState = 'idle';
-              e.bossCd = 6.2;
+              this.spawnParticles(e.x, e.y, isMines ? '#f59e0b' : '#c084fc', 18, 170, 4.0, 'spark');
+              e.bossState = 'idle'; e.bossCd = 5.8 * tierCdScale;
+            }
+          } else if (e.bossState === 'windup_cryo_sweep') {
+            bossFreeze = true;
+            if (e.bossTimer <= 0) { e.bossState = 'cryo_sweep'; e.bossTimer = 1.35; e.bossMaxTimer = 1.35; }
+          } else if (e.bossState === 'cryo_sweep') {
+            bossFreeze = true;
+            e.bossAng += dt * 1.15;
+            const bx2 = e.x + Math.cos(e.bossAng) * 230;
+            const by2 = e.y + Math.sin(e.bossAng) * 230;
+            if (this.pointToSegmentDist(p.x, p.y, e.x, e.y, bx2, by2) <= bodyRadius + 10) {
+              p.chillTimer = Math.max(p.chillTimer || 0, 2.2);
+              if (p.invuln <= 0 && !this.absorbAegisHit()) {
+                const dC = e.dmg * 0.65;
+                p.hp -= dC; p.invuln = 0.45;
+                this.addFloater(p.x, p.y - 22, `-${Math.round(dC)}`, '#7dd3fc', 14);
+                if (p.hp <= 0) { p.hp = 0; this.finishRun(false); return; }
+              }
+            }
+            if (e.bossTimer <= 0) { e.bossState = 'idle'; e.bossCd = 4.2 * tierCdScale; }
+          } else if (e.bossState === 'windup_ice_spikes') {
+            bossFreeze = true;
+            if (e.bossTimer <= 0) {
+              for (let k = 0; k < 3; k++) {
+                const ang = (k / 3) * Math.PI * 2 + Math.random();
+                const dist = k === 0 ? 15 : 65 + Math.random() * 45;
+                st.enemyHazards.push({ kind: 'ice_spike', x: p.x + Math.cos(ang) * dist, y: p.y + Math.sin(ang) * dist, r: 44, life: 0.95, maxLife: 0.95, dmg: e.dmg * 1.05, tickCd: 0 });
+              }
+              e.bossState = 'idle'; e.bossCd = 4.4 * tierCdScale;
+            }
+          } else if (e.bossState === 'windup_magma_lob') {
+            bossFreeze = true;
+            e.bossAng = Math.atan2(p.y - e.y, p.x - e.x);
+            if (e.bossTimer <= 0) {
+              for (let k = -1; k <= 1; k++) {
+                const a = e.bossAng + k * 0.34;
+                st.enemyBullets.push({ x: e.x + Math.cos(a) * (e.r + 6), y: e.y + Math.sin(a) * (e.r + 6), vx: Math.cos(a) * 210, vy: Math.sin(a) * 210, dmg: e.dmg * 0.95, r: 9.0, color: '#f97316', isLavaBomb: true, life: 1.4 });
+              }
+              this.spawnParticles(e.x, e.y, '#fb923c', 16, 170, 4.0, 'spark');
+              e.bossState = 'idle'; e.bossCd = 4.2 * tierCdScale;
+            }
+          } else if (e.bossState === 'windup_pylons') {
+            bossFreeze = true;
+            if (e.bossTimer <= 0) {
+              st.bossPylons = [];
+              for (let k = 0; k < 3; k++) {
+                const a = (k / 3) * Math.PI * 2 + st.elapsed;
+                st.bossPylons.push({ x: p.x + Math.cos(a) * 115, y: p.y + Math.sin(a) * 115, life: 5.0, maxLife: 5.0, dmg: e.dmg * 0.7 });
+              }
+              this.spawnParticles(e.x, e.y, '#22d3ee', 16, 180, 3.8, 'spark');
+              e.bossState = 'idle'; e.bossCd = 5.4 * tierCdScale;
+            }
+          } else if (e.bossState === 'windup_blink') {
+            bossFreeze = true;
+            if (e.bossTimer <= 0) {
+              const ba = p.angle + Math.PI + (Math.random() - 0.5) * 0.8;
+              const nx = Math.max(TILE * 1.8, Math.min((st.totalCols - 1.8) * TILE, p.x + Math.cos(ba) * 118));
+              const ny = Math.max((st.surfaceOffset + 1.2) * TILE, Math.min((st.totalRows - 1.8) * TILE, p.y + Math.sin(ba) * 118));
+              st.arcs.push({ x1: e.x, y1: e.y, x2: nx, y2: ny, life: 0.28, maxLife: 0.28 });
+              e.x = nx; e.y = ny;
+              this.carveSubCircle(e.x, e.y, e.r + 8);
+              st.rings.push({ x: e.x, y: e.y, r: 10, maxR: 92, life: 0.32, maxLife: 0.32, color: '#22d3ee', width: 5 });
+              e.bossState = 'idle'; e.bossCd = 4.0 * tierCdScale;
             }
           }
         }
       }
 
-      const dx = bossDash ? Math.cos(e.bossAng) : (targetX - e.x);
-      const dy = bossDash ? Math.sin(e.bossAng) : (targetY - e.y);
+      const dx = bossDash ? Math.cos(e.bossAng) : (ramDash ? Math.cos(e.ramAng) : (kiteBack ? (e.x - p.x) : (targetX - e.x)));
+      const dy = bossDash ? Math.sin(e.bossAng) : (ramDash ? Math.sin(e.ramAng) : (kiteBack ? (e.y - p.y) : (targetY - e.y)));
       const d = Math.hypot(dx, dy) || 1;
       let spdMult = e.stunTimer > 0 ? 0.15 : (e.patrol ? 0.52 : (isStalling ? 1.32 : 1.0));
       if (e.cryoTimer > 0 && !e.cryoImmune) spdMult *= 0.60; // Кріо сповільнення -40%
       if (e.inMagma && e.fireResist) spdMult *= 1.25;        // Вогнежук прискорюється в магмі!
+      if (e.lungeTimer > 0) spdMult *= 1.85;
+      if (e.armed) spdMult *= 1.38;
+      if (kiteBack) spdMult *= 0.72;
       if (pauseForSpit) spdMult *= 0.25;
-      if (bossFreeze) spdMult = 0.05;
+      if (bossFreeze || ramFreeze) spdMult = 0.05;
+      if (ramDash) spdMult = 2.55;
       if (bossDash) spdMult = 3.15;
 
       let vx = (dx / d) * e.speed * spdMult + (e.knockVx || 0);

@@ -86,7 +86,11 @@ window.ASSET_PATHS = {
     kamikaze: 'assets/enemies/kamikaze.webp',
     burrow: 'assets/enemies/burrow.webp',
     boss_alpha: 'assets/enemies/boss_alpha.webp',
-    boss_queen: 'assets/enemies/boss_queen.webp'
+    boss_queen: 'assets/enemies/boss_queen.webp',
+    boss_cryo: null,   // 'assets/enemies/boss_cryo.webp'
+    boss_magma: null,  // 'assets/enemies/boss_magma.webp'
+    boss_volt: null,   // 'assets/enemies/boss_volt.webp'
+    boss_titan: null   // 'assets/enemies/boss_titan.webp'
   }
 };
 

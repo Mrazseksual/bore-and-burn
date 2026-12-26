@@ -1230,6 +1230,125 @@
         }
         this._addLight(ext.x, ext.y, ext.radius * 1.6, 0x34d399, 0.45);
       }
+
+      // Enemy ground hazards: acid puddles, lava pools, cryo ice-spike telegraphs
+      if (st.enemyHazards && st.enemyHazards.length > 0) {
+        for (let i = 0; i < st.enemyHazards.length; i++) {
+          const hz = st.enemyHazards[i];
+          if (hz.x < minX - 80 || hz.x > maxX + 80 || hz.y < minY - 80 || hz.y > maxY + 80) continue;
+          const fade = Math.min(1, hz.life / Math.max(0.2, Math.min(0.8, hz.maxLife || 1)));
+          if (hz.kind === 'acid') {
+            const pulse = 0.94 + Math.sin(st.elapsed * 7 + i) * 0.06;
+            bg.beginFill(0x4d7c0f, 0.42 * fade);
+            bg.drawCircle(hz.x, hz.y, hz.r * pulse);
+            bg.endFill();
+            bg.lineStyle(1.8, 0xa3e635, 0.78 * fade);
+            bg.drawCircle(hz.x, hz.y, hz.r * pulse);
+            bg.lineStyle(0);
+            // Bubbling acid dots
+            const bx = hz.x + Math.cos(st.elapsed * 4 + i * 2.1) * hz.r * 0.42;
+            const by = hz.y + Math.sin(st.elapsed * 5 + i * 1.7) * hz.r * 0.42;
+            bg.beginFill(0xd9f99d, 0.72 * fade);
+            bg.drawCircle(bx, by, 3.2);
+            bg.endFill();
+            this._addLight(hz.x, hz.y, hz.r * 1.4, 0x84cc16, 0.22 * fade);
+          } else if (hz.kind === 'lava') {
+            const pulse = 0.92 + Math.sin(st.elapsed * 10 + i) * 0.08;
+            bg.beginFill(0x9a3412, 0.52 * fade);
+            bg.drawCircle(hz.x, hz.y, hz.r * pulse);
+            bg.endFill();
+            bg.beginFill(0xf97316, 0.45 * fade);
+            bg.drawCircle(hz.x, hz.y, hz.r * 0.65 * pulse);
+            bg.endFill();
+            bg.lineStyle(1.8, 0xfdba74, 0.72 * fade);
+            bg.drawCircle(hz.x, hz.y, hz.r * pulse);
+            bg.lineStyle(0);
+            this._addLight(hz.x, hz.y, hz.r * 1.7, 0xf97316, 0.30 * fade);
+          } else if (hz.kind === 'ice_spike') {
+            const prog = 1 - Math.max(0, hz.life / Math.max(0.1, hz.maxLife || 0.95));
+            bg.lineStyle(2.4, 0x7dd3fc, 0.92);
+            bg.drawCircle(hz.x, hz.y, hz.r);
+            bg.lineStyle(0);
+            bg.beginFill(0x38bdf8, 0.18 + prog * 0.36);
+            bg.drawCircle(hz.x, hz.y, Math.max(6, hz.r * prog));
+            bg.endFill();
+            this._addLight(hz.x, hz.y, hz.r * 1.3, 0x38bdf8, 0.28);
+          }
+        }
+      }
+
+      // Brood Mother eggs (pulsing purple cocoons — crush or shoot before hatch!)
+      if (st.enemyEggs && st.enemyEggs.length > 0) {
+        for (let i = 0; i < st.enemyEggs.length; i++) {
+          const egg = st.enemyEggs[i];
+          if (egg.x < minX || egg.x > maxX || egg.y < minY || egg.y > maxY) continue;
+          const prog = 1 - Math.max(0, egg.life / Math.max(0.1, egg.maxLife || 3.2));
+          const pulse = 1 + Math.sin(st.elapsed * (10 + prog * 18) + i) * (0.08 + prog * 0.12);
+          bg.beginFill(0x581c87, 0.92);
+          bg.lineStyle(2, prog > 0.7 ? 0xf472b6 : 0xc084fc, 0.95);
+          bg.drawEllipse(egg.x, egg.y, egg.r * 0.88 * pulse, egg.r * 1.12 * pulse);
+          bg.endFill();
+          bg.beginFill(0xf0abfc, 0.55 + prog * 0.35);
+          bg.drawCircle(egg.x, egg.y - 2, egg.r * 0.38 * pulse);
+          bg.endFill();
+          // Hatch progress arc
+          const eggArcR = egg.r + 5;
+          bg.lineStyle(2.4, 0xf43f5e, 0.9);
+          bg.moveTo(egg.x, egg.y - eggArcR);
+          bg.arc(egg.x, egg.y, eggArcR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+          bg.lineStyle(0);
+          this._addLight(egg.x, egg.y, 42, 0xc084fc, 0.26);
+        }
+      }
+
+      // Volt-Centipede electric pylons + laser-fence beams between them
+      if (st.bossPylons && st.bossPylons.length > 0) {
+        if (st.bossPylons.length >= 2) {
+          for (let i = 0; i < st.bossPylons.length; i++) {
+            const a = st.bossPylons[i];
+            const b = st.bossPylons[(i + 1) % st.bossPylons.length];
+            const fade = Math.min(1, a.life / 0.6);
+            // Outer glow beam
+            bg.lineStyle(7, 0x06b6d4, 0.32 * fade);
+            bg.moveTo(a.x, a.y);
+            bg.lineTo(b.x, b.y);
+            // Jagged crackling electric core
+            bg.lineStyle(2.2, 0xe0f2fe, 0.92 * fade);
+            const segs = 6;
+            bg.moveTo(a.x, a.y);
+            for (let s = 1; s < segs; s++) {
+              const t = s / segs;
+              const jx = (Math.sin(st.elapsed * 38 + i * 7 + s * 13) * 6);
+              const jy = (Math.cos(st.elapsed * 41 + i * 5 + s * 11) * 6);
+              bg.lineTo(a.x + (b.x - a.x) * t + jx, a.y + (b.y - a.y) * t + jy);
+            }
+            bg.lineTo(b.x, b.y);
+            bg.lineStyle(0);
+          }
+        }
+        for (let i = 0; i < st.bossPylons.length; i++) {
+          const bp = st.bossPylons[i];
+          const pulse = 1 + Math.sin(st.elapsed * 16 + i) * 0.12;
+          bg.beginFill(0x0f172a, 0.95);
+          bg.lineStyle(2.4, 0x22d3ee, 0.95);
+          bg.drawCircle(bp.x, bp.y, 10 * pulse);
+          bg.endFill();
+          bg.beginFill(0xa5f3fc, 0.9);
+          bg.drawCircle(bp.x, bp.y, 4.5);
+          bg.endFill();
+          bg.lineStyle(0);
+          this._addLight(bp.x, bp.y, 58, 0x22d3ee, 0.42);
+        }
+      }
+
+      // Subtle cyan chill ring on player when slowed by Frost bug / Cryo-Leviathan
+      if (st.player && st.player.chillTimer > 0) {
+        const p = st.player;
+        const a = Math.min(0.75, st.player.chillTimer * 0.5);
+        bg.lineStyle(2.5, 0x7dd3fc, a);
+        bg.drawCircle(p.x, p.y, 28 + Math.sin(st.elapsed * 10) * 2.5);
+        bg.lineStyle(0);
+      }
     },
 
     _drawEnemies(eh, st, minX, maxX, minY, maxY) {
@@ -1245,21 +1364,73 @@
         sh.height = e.r * 1.45;
         sh.alpha = 0.55;
 
-        // Kamikaze pulsing danger ring telegraph
+        const faceAng = typeof e.facing === 'number'
+          ? e.facing
+          : (e.faceAngle !== undefined ? e.faceAngle : Math.atan2(p.y - e.y, p.x - e.x));
+
+        // 1) Kamikaze pulsing red blast-radius warning circle (76px) when armed or closing in
         if (e.type === 'kamikaze') {
           const distP = Math.hypot(p.x - e.x, p.y - e.y);
-          const danger = Math.max(0, 1 - distP / 145);
+          const danger = e.armed ? 1.0 : Math.max(0, 1 - distP / 160);
           if (danger > 0.05) {
-            const pulseA = (0.28 + Math.abs(Math.sin(st.elapsed * 20)) * 0.52) * danger;
-            eh.lineStyle(2.2, 0xf97316, pulseA);
-            eh.drawCircle(e.x, e.y, e.r * 3.3 * (0.88 + danger * 0.16));
+            const flash = 0.45 + Math.abs(Math.sin(st.elapsed * (e.armed ? 28 : 16))) * 0.55;
+            const blastR = 76;
+            if (e.armed) {
+              eh.beginFill(0xef4444, 0.14 * flash);
+              eh.drawCircle(e.x, e.y, blastR);
+              eh.endFill();
+            }
+            eh.lineStyle(e.armed ? 2.6 : 1.8, e.armed ? 0xef4444 : 0xf97316, (e.armed ? 0.88 : 0.65) * flash * danger);
+            eh.drawCircle(e.x, e.y, e.armed ? blastR : (e.r * 3.2));
             eh.lineStyle(0);
           }
         }
-        // Boss golden aura ring
+        // 2) Frost bug permanent cyan chill-aura ring (60px) so player instantly reads freeze zone
+        if (e.type === 'frost' && !e.boss) {
+          const a = 0.28 + Math.sin(st.elapsed * 5 + i) * 0.10;
+          eh.lineStyle(1.6, 0x38bdf8, a);
+          eh.drawCircle(e.x, e.y, 60);
+          eh.lineStyle(0);
+        }
+        // 3) Armored beetle ram windup telegraph lane
+        if (e.type === 'armored' && !e.boss && e.ramState === 'windup') {
+          const len = 175;
+          const hw = e.r * 0.68;
+          const ra = e.ramAng !== undefined ? e.ramAng : faceAng;
+          const ca = Math.cos(ra), sa = Math.sin(ra);
+          const nx = -sa * hw, ny = ca * hw;
+          eh.lineStyle(2, 0xfef08a, 0.85);
+          eh.beginFill(0xef4444, 0.24);
+          eh.drawPolygon([
+            e.x + nx, e.y + ny,
+            e.x + ca * len + nx, e.y + sa * len + ny,
+            e.x + ca * len - nx, e.y + sa * len - ny,
+            e.x - nx, e.y - ny
+          ]);
+          eh.endFill();
+          eh.lineStyle(0);
+        }
+        // 4) Spitter toxic green charge orb in front of jaws before firing
+        if (e.type === 'spitter' && !e.boss && e.spitCharge > 0.05) {
+          const mx = e.x + Math.cos(faceAng) * (e.r + 5);
+          const my = e.y + Math.sin(faceAng) * (e.r + 5);
+          const cr = 3 + e.spitCharge * 5.5;
+          eh.beginFill(0xa3e635, 0.85);
+          eh.drawCircle(mx, my, cr);
+          eh.endFill();
+          eh.beginFill(0xecfccb, 0.95);
+          eh.drawCircle(mx, my, cr * 0.45);
+          eh.endFill();
+        }
+
+        // Boss themed aura ring
         if (e.boss) {
-          eh.lineStyle(2.5, 0xfacc15, 0.8);
-          eh.drawCircle(e.x, e.y, e.r * 1.55);
+          const bossAuraColors = {
+            alpha: 0xfacc15, queen: 0xe879f9, cryo: 0x38bdf8,
+            magma: 0xf97316, volt: 0x22d3ee, titan: 0xfbbf24
+          };
+          eh.lineStyle(2.6, bossAuraColors[e.bossKind] || 0xfacc15, 0.82);
+          eh.drawCircle(e.x, e.y, e.r * 1.52);
           eh.lineStyle(0);
         }
 
@@ -1269,11 +1440,8 @@
         const stretchX = 1 + Math.sin(phase) * 0.065 + hitSquash;
         const stretchY = 1 - Math.sin(phase) * 0.065 - hitSquash * 0.6;
         const wiggle = Math.sin(phase * 1.1) * (e.heavy ? 0.07 : 0.11);
-        const faceAng = typeof e.facing === 'number'
-          ? e.facing
-          : (e.faceAngle !== undefined ? e.faceAngle : Math.atan2(p.y - e.y, p.x - e.x));
 
-        // Boss attack telegraphs (drawn clearly so player can dodge!)
+        // Boss attack telegraphs & active beams (drawn clearly so player can dodge!)
         if (e.boss && e.bossState && e.bossState !== 'idle') {
           const prog = e.bossMaxTimer > 0 ? Math.max(0, Math.min(1, 1 - e.bossTimer / e.bossMaxTimer)) : 0.5;
           const pulse = 0.55 + Math.abs(Math.sin(st.elapsed * 22)) * 0.45;
@@ -1292,33 +1460,61 @@
             ]);
             eh.endFill();
             eh.lineStyle(0);
-          } else if (e.bossState === 'windup_slam') {
-            const slamR = 128;
-            eh.lineStyle(2.5, 0xf97316, 0.9 * pulse);
+          } else if (e.bossState === 'windup_slam' || e.bossState === 'windup_fire_nova') {
+            const slamR = e.bossState === 'windup_fire_nova' ? 155 : 128;
+            eh.lineStyle(2.6, e.bossState === 'windup_fire_nova' ? 0xef4444 : 0xf97316, 0.92 * pulse);
             eh.drawCircle(e.x, e.y, slamR);
             eh.lineStyle(0);
-            eh.beginFill(0xef4444, 0.16 + prog * 0.26);
+            eh.beginFill(0xef4444, 0.16 + prog * 0.28);
             eh.drawCircle(e.x, e.y, Math.max(12, slamR * prog));
             eh.endFill();
-          } else if (e.bossState === 'windup_volley') {
-            eh.lineStyle(2, 0xe879f9, 0.75 * pulse);
-            for (let k = -2; k <= 2; k++) {
-              const a = e.bossAng + k * 0.22;
+          } else if (e.bossState === 'windup_volley' || e.bossState === 'windup_magma_lob') {
+            const isMagma = e.bossState === 'windup_magma_lob';
+            eh.lineStyle(2.2, isMagma ? 0xf97316 : 0xe879f9, 0.8 * pulse);
+            const kMin = isMagma ? -1 : -2;
+            const kMax = isMagma ? 1 : 2;
+            const step = isMagma ? 0.34 : 0.22;
+            for (let k = kMin; k <= kMax; k++) {
+              const a = e.bossAng + k * step;
               eh.moveTo(e.x + Math.cos(a) * e.r, e.y + Math.sin(a) * e.r);
-              eh.lineTo(e.x + Math.cos(a) * 210, e.y + Math.sin(a) * 210);
+              eh.lineTo(e.x + Math.cos(a) * 220, e.y + Math.sin(a) * 220);
             }
             eh.lineStyle(0);
-          } else if (e.bossState === 'windup_summon') {
-            eh.lineStyle(3, 0xc084fc, 0.85 * pulse);
-            eh.drawCircle(e.x, e.y, e.r * (1.2 + prog * 1.1));
+          } else if (e.bossState === 'windup_summon' || e.bossState === 'windup_mines' || e.bossState === 'windup_pylons' || e.bossState === 'windup_blink' || e.bossState === 'windup_ice_spikes') {
+            const ringCol = e.bossState === 'windup_mines' ? 0xf59e0b
+              : (e.bossState === 'windup_pylons' || e.bossState === 'windup_blink') ? 0x22d3ee
+              : e.bossState === 'windup_ice_spikes' ? 0x7dd3fc : 0xc084fc;
+            eh.lineStyle(3, ringCol, 0.88 * pulse);
+            eh.drawCircle(e.x, e.y, e.r * (1.2 + prog * 1.15));
             eh.lineStyle(0);
+          } else if (e.bossState === 'windup_cryo_sweep') {
+            const bx2 = e.x + Math.cos(e.bossAng) * 230;
+            const by2 = e.y + Math.sin(e.bossAng) * 230;
+            eh.lineStyle(4, 0x7dd3fc, 0.45 + prog * 0.45);
+            eh.moveTo(e.x, e.y);
+            eh.lineTo(bx2, by2);
+            eh.lineStyle(0);
+          } else if (e.bossState === 'cryo_sweep') {
+            const bx2 = e.x + Math.cos(e.bossAng) * 230;
+            const by2 = e.y + Math.sin(e.bossAng) * 230;
+            eh.lineStyle(18, 0x0284c7, 0.38);
+            eh.moveTo(e.x, e.y);
+            eh.lineTo(bx2, by2);
+            eh.lineStyle(9, 0x38bdf8, 0.78);
+            eh.moveTo(e.x, e.y);
+            eh.lineTo(bx2, by2);
+            eh.lineStyle(3.5, 0xf0f9ff, 0.96);
+            eh.moveTo(e.x, e.y);
+            eh.lineTo(bx2, by2);
+            eh.lineStyle(0);
+            this._addLight((e.x + bx2) * 0.5, (e.y + by2) * 0.5, 110, 0x38bdf8, 0.42);
           }
         }
 
-        const texKey = e.boss
-          ? (e.bossKind === 'queen' ? 'enemies.boss_queen' : 'enemies.boss_alpha')
-          : `enemies.${e.type}`;
-        const tex = this.getAssetTexture(texKey) || this.getAssetTexture(`enemies.${e.type}`);
+        const bossTexKey = e.boss ? `enemies.boss_${e.bossKind || 'alpha'}` : `enemies.${e.type}`;
+        const bossFallbackKey = (e.bossKind === 'cryo' || e.bossKind === 'volt') ? 'enemies.boss_queen' : 'enemies.boss_alpha';
+        const customBossTex = e.boss ? this.getAssetTexture(bossTexKey) : null;
+        const tex = customBossTex || (e.boss ? this.getAssetTexture(bossFallbackKey) : this.getAssetTexture(`enemies.${e.type}`));
         if (tex) {
           const sp = this.enemyPool.acquire(tex);
           sp.position.set(e.x, e.y);
@@ -1326,18 +1522,37 @@
           const aspect = (e.boss && tex.width > 0 && tex.height > 0) ? (tex.width / tex.height) : 1;
           sp.width = sz * aspect * stretchX;
           sp.height = sz * stretchY;
-          sp.rotation = (e.boss && (e.bossState === 'windup_dash' || e.bossState === 'dashing' || e.bossState === 'windup_volley'))
+          sp.rotation = (e.boss && (e.bossState === 'windup_dash' || e.bossState === 'dashing' || e.bossState === 'windup_volley' || e.bossState === 'windup_cryo_sweep' || e.bossState === 'cryo_sweep'))
             ? e.bossAng
             : (faceAng + wiggle);
           if (e.flash > 0) sp.tint = 0xffffff;
           else if (e.cryoTimer > 0) sp.tint = 0x7dd3fc;
           else if (e.burnTimer > 0) sp.tint = 0xfdba74;
-          else sp.tint = 0xffffff;
+          else if (e.boss && !customBossTex) {
+            const fallbackTints = { cryo: 0x7dd3fc, magma: 0xfb923c, volt: 0x22d3ee, titan: 0xfde047 };
+            sp.tint = fallbackTints[e.bossKind] || 0xffffff;
+          } else sp.tint = 0xffffff;
         } else {
           eh.beginFill(e.flash > 0 ? 0xffffff : parseHex(e.fill, 0xdc2626), 1);
           eh.lineStyle(2, parseHex(e.stroke, 0x0c0a09), 1);
           eh.drawCircle(e.x, e.y, e.r);
           eh.endFill();
+          eh.lineStyle(0);
+        }
+
+        // 5) Gleaming gold frontal shield arc on Armored Beetle & Titan Scarab (visual cue: flank from behind!)
+        if (e.frontShield || e.bossKind === 'titan') {
+          const shR = e.r * 1.18;
+          const shieldAng = (e.boss && (e.bossState === 'windup_dash' || e.bossState === 'dashing')) ? e.bossAng : faceAng;
+          const s1 = shieldAng - 1.02;
+          eh.lineStyle(e.boss ? 5.2 : 3.8, 0xfbbf24, 0.92);
+          eh.moveTo(e.x + Math.cos(s1) * shR, e.y + Math.sin(s1) * shR);
+          eh.arc(e.x, e.y, shR, s1, shieldAng + 1.02);
+          const s2 = shieldAng - 0.85;
+          const shR2 = shR + 1.5;
+          eh.lineStyle(1.6, 0xfef9c3, 0.95);
+          eh.moveTo(e.x + Math.cos(s2) * shR2, e.y + Math.sin(s2) * shR2);
+          eh.arc(e.x, e.y, shR2, s2, shieldAng + 0.85);
           eh.lineStyle(0);
         }
 
