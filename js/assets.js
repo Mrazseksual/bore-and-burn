@@ -121,6 +121,8 @@ window.ASSET_PATHS = {
 
 window.IMAGES = {};
 
+window.ASSET_VER = '20261226v';
+
 window.loadConfiguredAssets = function loadConfiguredAssets() {
   function walk(group, prefix) {
     for (const [k, val] of Object.entries(group)) {
@@ -129,7 +131,8 @@ window.loadConfiguredAssets = function loadConfiguredAssets() {
         walk(val, id);
       } else if (typeof val === 'string' && val.trim().length > 0) {
         const img = new Image();
-        img.src = val;
+        const sep = val.includes('?') ? '&' : '?';
+        img.src = `${val}${sep}v=${window.ASSET_VER}`;
         window.IMAGES[id] = img;
       }
     }

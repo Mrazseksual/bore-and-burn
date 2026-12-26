@@ -1157,20 +1157,16 @@
           const tex = isAmber ? amberTex : goldTex;
           // Deterministic per-vein angle so veins don't look like identical stamped clones
           const rot = ((Math.sin(v.x * 12.9898 + v.y * 78.233) * 43758.5453) % 1) * Math.PI * 2;
-          // Soft dark rock recess under vein so it feels embedded inside terrain
-          bg.beginFill(0x0c0a09, 0.30);
-          bg.drawCircle(v.x, v.y + 1.5, v.r * 0.92);
-          bg.endFill();
           if (tex) {
             const sp = this.propPool.acquire(tex);
             sp.position.set(v.x, v.y);
-            const sz = v.r * 2.25;
+            const sz = v.r * 2.55;
             sp.width = sz;
             sp.height = sz;
             sp.rotation = rot;
-            sp.alpha = 0.93;
+            sp.alpha = 0.98;
             if (v.flash > 0) sp.tint = 0xffffff;
-            else sp.tint = isAmber ? 0xffedd5 : 0xfef3c7;
+            else sp.tint = 0xffffff;
           } else {
             bg.beginFill(isAmber ? 0xf97316 : 0xfacc15, 0.92);
             bg.drawCircle(v.x, v.y, v.r);
@@ -1393,12 +1389,13 @@
             bg.lineStyle(0);
             if (iceTex) {
               const sp = this.propPool.acquire(iceTex);
-              const d = Math.max(18, hz.r * (0.65 + prog * 1.45));
+              const d = Math.max(18, hz.r * (0.65 + prog * 1.4));
               sp.position.set(hz.x, hz.y);
               sp.width = d;
               sp.height = d;
               sp.rotation = (i * 0.95) % (Math.PI * 2);
-              sp.alpha = 0.42 + prog * 0.56;
+              sp.tint = 0xa7d3eb;
+              sp.alpha = 0.36 + prog * 0.50;
             } else {
               bg.beginFill(0x38bdf8, 0.18 + prog * 0.36);
               bg.drawCircle(hz.x, hz.y, Math.max(6, hz.r * prog));
@@ -2383,9 +2380,11 @@
           if (gravOrbTex) {
             const sp = this.fxSpritePool.acquire(gravOrbTex);
             sp.position.set(b.x, b.y);
-            sp.width = 24 * gp;
-            sp.height = 24 * gp;
+            sp.width = 19 * gp;
+            sp.height = 19 * gp;
             sp.rotation = st.elapsed * 8 + i * 1.1;
+            sp.tint = 0xbfa0ff;
+            sp.alpha = 0.85;
           } else {
             fx.lineStyle(2, 0xe879f9, 0.85);
             fx.beginFill(0x581c87, 0.85);

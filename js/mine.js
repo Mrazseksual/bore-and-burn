@@ -701,6 +701,9 @@ window.MineGame = {
         activeSynergies: new Set(),
         evolvedSynergies: new Set(),
         leechKills: 0,
+        leechBlocks: 0,
+        leechKillCd: 0,
+        leechBlockCd: 0,
         blocksBrokenCount: 0,
         lastNovaHpRatio: 1.0,
         collapseCd: 0,
@@ -1790,11 +1793,18 @@ window.MineGame = {
       });
     }
     // Звичайна порода дає лише досвід (XP) та імпульс; золото добувається ТІЛЬКИ із золотих/янтарних жил, сундуків, порталів і босів!
-    // Бур-вампір: тверді породи (гравій і глибше) відновлюють міцність
+    // Бур-вампір: кожен 4-й розбитий твердий блок (гравій і глибше) відновлює трохи міцності з кулдауном 2.2с
     if (p.perks.leech > 0 && cell.type >= B_GRAVEL) {
-      const heal = 4 + Math.round(this.getPerkPower('leech') * 2.5);
-      p.hp = Math.min(p.maxHp, p.hp + heal);
-      this.addFloater(p.x, p.y - 24, `+${heal} HP`, '#4ade80', 12);
+      p.leechBlocks = (p.leechBlocks || 0) + 1;
+      if (p.leechBlocks >= 4 && (st.elapsed - (p.leechBlockCd || -99)) >= 2.2) {
+        p.leechBlocks = 0;
+        p.leechBlockCd = st.elapsed;
+        const heal = 2 + Math.min(3, Math.floor(this.getPerkPower('leech') * 0.8));
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        this.addFloater(p.x, p.y - 24, `+${heal} HP`, '#4ade80', 12);
+      } else if (p.leechBlocks >= 4) {
+        p.leechBlocks = 4;
+      }
     }
 
     // Видача рідкісного артефакту!
