@@ -86,25 +86,34 @@
   const GameAudio = {
     ctx: null,
     master: null,
+    musicGain: null,
     buffers: {},
     _loading: false,
     _loaded: false,
     muted: false,
+    musicEnabled: true,
+    _bgmMode: 'off',
+    _bgmTimer: null,
+    _bgmStep: 0,
+    _bgmNoiseBuf: null,
     _drillLoop: null,
     _lastShotMs: 0,
     _lastRockMs: 0,
     _lastBugHitMs: 0,
 
     ensure() {
-      if (this.muted) return null;
+      if (this.muted && !this.musicEnabled) return null;
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return null;
         try {
           this.ctx = new AC();
           this.master = this.ctx.createGain();
-          this.master.gain.value = 0.68;
+          this.master.gain.value = this.muted ? 0 : 0.68;
           this.master.connect(this.ctx.destination);
+          this.musicGain = this.ctx.createGain();
+          this.musicGain.gain.value = this.musicEnabled ? 0.28 : 0;
+          this.musicGain.connect(this.ctx.destination);
         } catch (e) {
           return null;
         }
@@ -114,6 +123,9 @@
       }
       if (!this._loading && !this._loaded) {
         this.preloadAll();
+      }
+      if (this.musicEnabled && this._bgmMode !== 'off' && !this._bgmTimer) {
+        this._startBgmLoop();
       }
       return this.ctx;
     },
@@ -140,6 +152,182 @@
         this.master.gain.setTargetAtTime(this.muted ? 0 : 0.68, this.ctx.currentTime, 0.03);
       }
       if (this.muted) this.stopDrillLoop();
+    },
+
+    setMusicEnabled(enabled) {
+      this.musicEnabled = !!enabled;
+      if (this.musicGain && this.ctx) {
+        this.musicGain.gain.setTargetAtTime(this.musicEnabled ? 0.28 : 0, this.ctx.currentTime, 0.08);
+      }
+      if (!this.musicEnabled) {
+        this._stopBgmLoop();
+      } else if (this._bgmMode !== 'off') {
+        this.ensure();
+        this._startBgmLoop();
+      }
+    },
+
+    setBgmMode(mode) {
+      const next = mode || 'off';
+      if (this._bgmMode === next) {
+        if (this.musicEnabled && next !== 'off' && !this._bgmTimer && this.ctx && this.ctx.state === 'running') {
+          this._startBgmLoop();
+        }
+        return;
+      }
+      this._bgmMode = next;
+      if (next === 'off' || !this.musicEnabled) {
+        this._stopBgmLoop();
+        return;
+      }
+      this._bgmStep = 0;
+      this._stopBgmLoop();
+      this._startBgmLoop();
+    },
+
+    _ensureNoiseBuffer() {
+      if (this._bgmNoiseBuf || !this.ctx) return this._bgmNoiseBuf;
+      const sr = this.ctx.sampleRate;
+      const buf = this.ctx.createBuffer(1, Math.floor(sr * 0.25), sr);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      this._bgmNoiseBuf = buf;
+      return buf;
+    },
+
+    _startBgmLoop() {
+      if (this._bgmTimer || !this.musicEnabled || this._bgmMode === 'off') return;
+      const stepMsByMode = {
+        town: 325,         // ~92 BPM eighth notes
+        mine_calm: 134,    // ~112 BPM 16th notes
+        mine_intense: 117, // ~128 BPM 16th notes
+        mine_boss: 108     // ~138 BPM 16th notes
+      };
+      const ms = stepMsByMode[this._bgmMode] || 150;
+      this._bgmTimer = setInterval(() => this._tickBgm(), ms);
+    },
+
+    _stopBgmLoop() {
+      if (this._bgmTimer) {
+        clearInterval(this._bgmTimer);
+        this._bgmTimer = null;
+      }
+    },
+
+    _bgmNote(freq, dur, type, vol, cutoff, delay = 0) {
+      const ctx = this.ctx;
+      if (!ctx || !this.musicGain || ctx.state !== 'running') return;
+      const t = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const filt = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t);
+      filt.type = 'lowpass';
+      filt.frequency.setValueAtTime(cutoff, t);
+      filt.Q.value = 2.2;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(filt);
+      filt.connect(g);
+      g.connect(this.musicGain);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    },
+
+    _bgmKick(vol = 0.45, punch = 115) {
+      const ctx = this.ctx;
+      if (!ctx || !this.musicGain || ctx.state !== 'running') return;
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(punch, t);
+      osc.frequency.exponentialRampToValueAtTime(36, t + 0.11);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      osc.connect(g);
+      g.connect(this.musicGain);
+      osc.start(t);
+      osc.stop(t + 0.18);
+    },
+
+    _bgmPerc(vol = 0.14, hpFreq = 2600, dur = 0.05) {
+      const ctx = this.ctx;
+      if (!ctx || !this.musicGain || ctx.state !== 'running') return;
+      const buf = this._ensureNoiseBuffer();
+      if (!buf) return;
+      const t = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.value = hpFreq;
+      filt.Q.value = 1.6;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(filt);
+      filt.connect(g);
+      g.connect(this.musicGain);
+      src.start(t);
+      src.stop(t + dur + 0.02);
+    },
+
+    _tickBgm() {
+      if (!this.musicEnabled || this._bgmMode === 'off') {
+        this._stopBgmLoop();
+        return;
+      }
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      const s = this._bgmStep++;
+      const m = this._bgmMode;
+
+      // D-minor / Phrygian industrial scale frequencies
+      if (m === 'town') {
+        // Slow atmospheric dieselpunk base ambient
+        const bassSeq = [73.42, 0, 0, 0, 55.00, 0, 0, 0, 58.27, 0, 0, 0, 65.41, 0, 55.00, 0];
+        const padSeq  = [146.83, 0, 0, 0, 174.61, 0, 0, 0, 130.81, 0, 0, 0, 164.81, 0, 0, 0];
+        const b = bassSeq[s % 16];
+        const p = padSeq[s % 16];
+        if (b) this._bgmNote(b, 0.95, 'triangle', 0.24, 210);
+        if (p) this._bgmNote(p, 1.15, 'sine', 0.11, 420);
+        if (s % 8 === 0) this._bgmKick(0.22, 85);
+        if (s % 8 === 4) this._bgmPerc(0.06, 1400, 0.08);
+      } else if (m === 'mine_calm') {
+        // Steady underground drilling pulse
+        const bassSeq = [73.42, 0, 73.42, 0, 73.42, 0, 87.31, 0, 65.41, 0, 65.41, 0, 58.27, 0, 65.41, 0];
+        const arpSeq  = [293.66, 0, 0, 349.23, 0, 0, 261.63, 0, 293.66, 0, 0, 220.00, 0, 0, 233.08, 0];
+        const b = bassSeq[s % 16];
+        const a = arpSeq[s % 16];
+        if (b) this._bgmNote(b, 0.20, 'sawtooth', 0.22, 260);
+        if (a && (s % 32 < 16)) this._bgmNote(a, 0.16, 'triangle', 0.08, 620);
+        if (s % 4 === 0) this._bgmKick(0.36, 105);
+        if (s % 4 === 2) this._bgmPerc(0.08, 3600, 0.04);
+      } else if (m === 'mine_intense') {
+        // Horde / Extraction adrenaline layer
+        const bassSeq = [73.42, 73.42, 0, 73.42, 87.31, 0, 82.41, 0, 73.42, 73.42, 0, 65.41, 58.27, 0, 65.41, 69.30];
+        const leadSeq = [293.66, 0, 349.23, 0, 329.63, 0, 293.66, 261.63, 293.66, 0, 349.23, 0, 440.00, 0, 392.00, 0];
+        const b = bassSeq[s % 16];
+        const l = leadSeq[s % 16];
+        if (b) this._bgmNote(b, 0.16, 'sawtooth', 0.26, 380);
+        if (l) this._bgmNote(l, 0.14, 'sawtooth', 0.10, 920);
+        if (s % 4 === 0) this._bgmKick(0.46, 120);
+        if (s % 8 === 4) this._bgmPerc(0.18, 1200, 0.09);
+        if (s % 2 === 1) this._bgmPerc(0.07, 4600, 0.03);
+      } else if (m === 'mine_boss') {
+        // Heavy boss fight industrial theme (Phrygian D1 / Eb1 / F1 / A1)
+        const bassSeq = [73.42, 73.42, 77.78, 0, 73.42, 0, 87.31, 77.78, 73.42, 73.42, 110.0, 0, 87.31, 77.78, 73.42, 0];
+        const leadSeq = [293.66, 0, 311.13, 0, 349.23, 0, 311.13, 293.66, 440.00, 0, 349.23, 0, 311.13, 0, 293.66, 0];
+        const b = bassSeq[s % 16];
+        const l = leadSeq[s % 16];
+        if (b) this._bgmNote(b, 0.15, 'sawtooth', 0.30, 460);
+        if (l) this._bgmNote(l, 0.14, 'square', 0.09, 1050);
+        if (s % 4 === 0 || s % 16 === 10) this._bgmKick(0.52, 130);
+        if (s % 8 === 4) this._bgmPerc(0.22, 950, 0.11);
+        if (s % 2 === 0) this._bgmPerc(0.09, 4200, 0.035);
+      }
     },
 
     playSample(key, vol = 0.5, rate = 1.0, jitter = 0.07) {
@@ -306,10 +494,19 @@
 
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) GameAudio.stopDrillLoop();
+      if (document.hidden) {
+        GameAudio.stopDrillLoop();
+        GameAudio._stopBgmLoop();
+      } else if (GameAudio.musicEnabled && GameAudio._bgmMode !== 'off') {
+        GameAudio.ensure();
+        GameAudio._startBgmLoop();
+      }
     });
   }
   if (typeof window !== 'undefined') {
-    window.addEventListener('pagehide', () => GameAudio.stopDrillLoop());
+    window.addEventListener('pagehide', () => {
+      GameAudio.stopDrillLoop();
+      GameAudio._stopBgmLoop();
+    });
   }
 })();

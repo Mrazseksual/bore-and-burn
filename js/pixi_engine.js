@@ -2124,7 +2124,7 @@
           const dx = (e.x - p.x) * scale;
           const dy = (e.y - p.y) * scale;
           const d2 = dx * dx + dy * dy;
-          if (e.isBoss) {
+          if (e.boss || e.isBoss) {
             const dist = Math.sqrt(d2) || 1;
             const clamp = dist > (rad - 4) ? (rad - 4) / dist : 1;
             const bx = rx + dx * clamp;

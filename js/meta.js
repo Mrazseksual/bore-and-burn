@@ -350,6 +350,9 @@ window.createDefaultSave = function createDefaultSave() {
     townUnlocked: false,
     justUnlockedTown: false,
     soundOn: true,
+    musicOn: true,
+    hapticsOn: true,
+    tutorialDone: false,
     gold: 0,
     ingots: 0,
     buildings: {
@@ -368,6 +371,17 @@ window.createDefaultSave = function createDefaultSave() {
     automine: { lvl: 1, lastClaimAt: 0 },
     kills: {},
     artifacts: [],
+    contracts: [],
+    achievements: {},
+    stats: {
+      totalKills: 0,
+      totalBosses: 0,
+      totalVeins: 0,
+      totalBurrows: 0,
+      totalChests: 0,
+      totalRelics: 0,
+      totalWins: 0
+    },
     upgrades: {
       drillDmg: 0,
       speed: 0,
@@ -412,13 +426,24 @@ window.loadSave = function loadSave() {
       postRun: runsDone >= 2 && buildings.smelter >= 1,
       smelter: runsDone >= 2 && buildings.smelter >= 1
     };
-    return {
+    const rawKills = parsed.kills && typeof parsed.kills === 'object' ? parsed.kills : {};
+    const sumKills = Object.values(rawKills).reduce((a, b) => a + (Number(b) || 0), 0);
+    const rawStats = parsed.stats && typeof parsed.stats === 'object' ? parsed.stats : {};
+    const stats = {
+      ...def.stats,
+      ...rawStats,
+      totalKills: Math.max(sumKills, Number(rawStats.totalKills) || 0)
+    };
+    const loaded = {
       ...def,
       ...parsed,
+      soundOn: parsed.soundOn !== false,
+      musicOn: parsed.musicOn !== false,
+      hapticsOn: parsed.hapticsOn !== false,
+      tutorialDone: Boolean(parsed.tutorialDone || runsDone >= 1),
       mineLevel,
       selectedRig: parsed.selectedRig || 'standard',
       unlockedRigs: Array.isArray(parsed.unlockedRigs) && parsed.unlockedRigs.length ? parsed.unlockedRigs : ['standard'],
-      ingots: Math.max(0, Math.floor(parsed.ingots || 0)),
       buildings,
       tutorial,
       smelter: { jobs: rawJobs.filter(j => j && typeof j.startedAt === 'number') },
@@ -436,7 +461,10 @@ window.loadSave = function loadSave() {
           ? rawAm.lastClaimAt
           : (buildings.automine >= 1 ? Date.now() : 0)
       },
-      kills: parsed.kills && typeof parsed.kills === 'object' ? parsed.kills : {},
+      kills: rawKills,
+      stats,
+      contracts: Array.isArray(parsed.contracts) ? parsed.contracts : [],
+      achievements: parsed.achievements && typeof parsed.achievements === 'object' ? parsed.achievements : {},
       upgrades: upgs,
       artifacts: (() => {
         const rawArts = Array.isArray(parsed.artifacts) ? parsed.artifacts : [];
@@ -444,6 +472,8 @@ window.loadSave = function loadSave() {
       })(),
       ingots: Math.max(0, Math.floor(parsed.ingots || 0)) + Math.floor((Array.isArray(parsed.artifacts) ? parsed.artifacts.length : 0) / 3)
     };
+    if (typeof window.ensureContracts === 'function') window.ensureContracts(loaded);
+    return loaded;
   } catch (e) {
     return window.createDefaultSave();
   }
@@ -752,3 +782,177 @@ window.drawDrillRigLegacy = function drawDrillRigLegacy(ctx, opts) {
   }
   ctx.restore();
 };
+
+// ===================== КОНТРАКТИ, ДОСЯГНЕННЯ ТА ЕКСПОРТ СЕЙВУ =====================
+
+window.CONTRACT_TYPES = [
+  { id: 'veins',   baseTarget: 10, maxTarget: 18, goldBase: 260, ingots: 0, uk: 'Видобудь золотих жил',  en: 'Mine gold veins' },
+  { id: 'kills',   baseTarget: 35, maxTarget: 75, goldBase: 280, ingots: 0, uk: 'Знищ підземних жуків',  en: 'Eliminate bugs' },
+  { id: 'burrows', baseTarget: 2,  maxTarget: 4,  goldBase: 320, ingots: 1, uk: 'Зруйнуй нір монстрів',  en: 'Destroy monster burrows' },
+  { id: 'chests',  baseTarget: 2,  maxTarget: 4,  goldBase: 300, ingots: 0, uk: 'Відкрий скринь у норах',en: 'Open cave chests' },
+  { id: 'boss',    baseTarget: 1,  maxTarget: 1,  goldBase: 420, ingots: 1, uk: 'Переможи Боса в шахті', en: 'Defeat a Mine Boss' },
+  { id: 'extract', baseTarget: 1,  maxTarget: 2,  goldBase: 360, ingots: 1, uk: 'Успішно евакуюйся',     en: 'Extract safely' }
+];
+
+window.generateContract = function generateContract(save, excludeIds = []) {
+  const pool = window.CONTRACT_TYPES.filter(c => !excludeIds.includes(c.id));
+  const pick = pool[Math.floor(Math.random() * pool.length)] || window.CONTRACT_TYPES[0];
+  const mineLvl = Math.max(1, (save && save.mineLevel) || 1);
+  const mult = typeof window.getMineGoldMult === 'function' ? window.getMineGoldMult(mineLvl) : 1;
+  const span = Math.max(0, pick.maxTarget - pick.baseTarget);
+  const target = pick.baseTarget + Math.floor(Math.random() * (span + 1));
+  const rewardGold = Math.round((pick.goldBase * mult) / 10) * 10;
+  return {
+    id: pick.id,
+    target,
+    progress: 0,
+    rewardGold,
+    rewardIngots: pick.ingots || 0
+  };
+};
+
+window.ensureContracts = function ensureContracts(save) {
+  if (!save) return [];
+  if (!Array.isArray(save.contracts)) save.contracts = [];
+  save.contracts = save.contracts.filter(c => c && c.id && c.target > 0).slice(0, 3);
+  while (save.contracts.length < 3) {
+    const used = save.contracts.map(c => c.id);
+    save.contracts.push(window.generateContract(save, used));
+  }
+  return save.contracts;
+};
+
+window.updateContractsFromRun = function updateContractsFromRun(save, result) {
+  if (!save || !result) return;
+  window.ensureContracts(save);
+  const killsSum = result.killsByType
+    ? Object.values(result.killsByType).reduce((a, b) => a + (Number(b) || 0), 0)
+    : 0;
+  const delta = {
+    veins: result.veinsMined || 0,
+    kills: killsSum,
+    burrows: result.burrowsDestroyed || 0,
+    chests: result.chestsOpened || 0,
+    boss: result.bossesKilled || 0,
+    extract: result.won ? 1 : 0
+  };
+  for (let i = 0; i < save.contracts.length; i++) {
+    const c = save.contracts[i];
+    const add = delta[c.id] || 0;
+    if (add > 0) c.progress = Math.min(c.target, (c.progress || 0) + add);
+  }
+  if (!save.stats || typeof save.stats !== 'object') {
+    save.stats = { totalKills: 0, totalBosses: 0, totalVeins: 0, totalBurrows: 0, totalChests: 0, totalRelics: 0, totalWins: 0 };
+  }
+  save.stats.totalKills = (save.stats.totalKills || 0) + killsSum;
+  save.stats.totalBosses = (save.stats.totalBosses || 0) + (result.bossesKilled || 0);
+  save.stats.totalVeins = (save.stats.totalVeins || 0) + (result.veinsMined || 0);
+  save.stats.totalBurrows = (save.stats.totalBurrows || 0) + (result.burrowsDestroyed || 0);
+  save.stats.totalChests = (save.stats.totalChests || 0) + (result.chestsOpened || 0);
+  save.stats.totalRelics = (save.stats.totalRelics || 0) + (Array.isArray(result.artifactsFound) ? result.artifactsFound.length : 0);
+  if (result.won) save.stats.totalWins = (save.stats.totalWins || 0) + 1;
+};
+
+window.claimContract = function claimContract(save, idx) {
+  window.ensureContracts(save);
+  const c = save.contracts[idx];
+  if (!c || (c.progress || 0) < c.target) return { ok: false };
+  save.gold = (save.gold || 0) + (c.rewardGold || 0);
+  save.ingots = (save.ingots || 0) + (c.rewardIngots || 0);
+  const used = save.contracts.filter((_, i) => i !== idx).map(x => x.id);
+  used.push(c.id);
+  save.contracts[idx] = window.generateContract(save, used);
+  window.writeSave(save);
+  return { ok: true, gold: c.rewardGold || 0, ingots: c.rewardIngots || 0 };
+};
+
+window.ACHIEVEMENTS_CATALOG = [
+  { id: 'first_blood',   stat: 'totalKills',   target: 100, bonusType: 'dmg',   bonusVal: 0.03, uk: 'Перша кров',        ukDesc: 'Знищ 100 жуків',          en: 'First Blood',     enDesc: 'Eliminate 100 bugs',      ukBonus: '+3% шкоди турелі', enBonus: '+3% Turret DMG' },
+  { id: 'bug_slayer',    stat: 'totalKills',   target: 500, bonusType: 'dmg',   bonusVal: 0.05, uk: 'Винищувач рою',     ukDesc: 'Знищ 500 жуків',          en: 'Swarm Slayer',    enDesc: 'Eliminate 500 bugs',      ukBonus: '+5% шкоди турелі', enBonus: '+5% Turret DMG' },
+  { id: 'gold_rusher',   stat: 'totalVeins',   target: 40,  bonusType: 'gold',  bonusVal: 0.04, uk: 'Золота лихоманка',  ukDesc: 'Видобудь 40 жил',         en: 'Gold Rush',       enDesc: 'Mine 40 gold veins',      ukBonus: '+4% золота',       enBonus: '+4% Gold' },
+  { id: 'deep_diver',    stat: 'bestDepth',    target: 120, bonusType: 'drill', bonusVal: 0.05, uk: 'Глибокий бур',      ukDesc: 'Досягни глибини 120м',    en: 'Deep Diver',      enDesc: 'Reach 120m depth',        ukBonus: '+5% шкоди бура',   enBonus: '+5% Drill DMG' },
+  { id: 'boss_hunter',   stat: 'totalBosses',  target: 3,   bonusType: 'hp',    bonusVal: 0.06, uk: 'Мисливець на босів',ukDesc: 'Переможи 3 босів',        en: 'Boss Hunter',     enDesc: 'Defeat 3 bosses',         ukBonus: '+6% макс. HP',     enBonus: '+6% Max HP' },
+  { id: 'burrow_buster', stat: 'totalBurrows', target: 10,  bonusType: 'speed', bonusVal: 0.04, uk: 'Підривник нір',     ukDesc: 'Зруйнуй 10 нір монстрів', en: 'Burrow Buster',   enDesc: 'Destroy 10 burrows',      ukBonus: '+4% швидкості',    enBonus: '+4% Speed' },
+  { id: 'relic_seeker',  stat: 'totalRelics',  target: 6,   bonusType: 'gold',  bonusVal: 0.05, uk: 'Шукач реліквій',    ukDesc: 'Знайди 6 реликвій',       en: 'Relic Seeker',    enDesc: 'Collect 6 relics',        ukBonus: '+5% золота',       enBonus: '+5% Gold' },
+  { id: 'architect',     stat: 'buildings',    target: 5,   bonusType: 'hp',    bonusVal: 0.05, uk: 'Архітектор бази',   ukDesc: 'Побудуй 5 будівель',      en: 'Base Architect',  enDesc: 'Build 5 base buildings',  ukBonus: '+5% макс. HP',     enBonus: '+5% Max HP' }
+];
+
+window.getAchievementValue = function getAchievementValue(save, ach) {
+  if (!save || !ach) return 0;
+  if (ach.stat === 'bestDepth') return save.bestDepth || 0;
+  if (ach.stat === 'buildings') {
+    const b = save.buildings || {};
+    return Object.values(b).filter(v => (v || 0) > 0).length;
+  }
+  return (save.stats && save.stats[ach.stat]) || 0;
+};
+
+window.claimAchievement = function claimAchievement(save, achId) {
+  const ach = (window.ACHIEVEMENTS_CATALOG || []).find(a => a.id === achId);
+  if (!ach) return { ok: false };
+  if (!save.achievements) save.achievements = {};
+  if (save.achievements[achId]) return { ok: false };
+  if (window.getAchievementValue(save, ach) < ach.target) return { ok: false };
+  save.achievements[achId] = true;
+  save.ingots = (save.ingots || 0) + 1;
+  window.writeSave(save);
+  return { ok: true, ach };
+};
+
+window.getAchievementBonuses = function getAchievementBonuses(save) {
+  const out = { goldMult: 1, dmgMult: 1, drillMult: 1, hpMult: 1, speedMult: 1 };
+  const unlocked = (save && save.achievements) || {};
+  for (const ach of (window.ACHIEVEMENTS_CATALOG || [])) {
+    if (!unlocked[ach.id]) continue;
+    if (ach.bonusType === 'gold') out.goldMult += ach.bonusVal;
+    else if (ach.bonusType === 'dmg') out.dmgMult += ach.bonusVal;
+    else if (ach.bonusType === 'drill') out.drillMult += ach.bonusVal;
+    else if (ach.bonusType === 'hp') out.hpMult += ach.bonusVal;
+    else if (ach.bonusType === 'speed') out.speedMult += ach.bonusVal;
+  }
+  return out;
+};
+
+window.getClaimableRetentionCount = function getClaimableRetentionCount(save) {
+  if (!save) return 0;
+  window.ensureContracts(save);
+  let cnt = 0;
+  for (const c of save.contracts) {
+    if ((c.progress || 0) >= c.target) cnt++;
+  }
+  const unlocked = save.achievements || {};
+  for (const a of (window.ACHIEVEMENTS_CATALOG || [])) {
+    if (!unlocked[a.id] && window.getAchievementValue(save, a) >= a.target) cnt++;
+  }
+  return cnt;
+};
+
+window.exportSaveCode = function exportSaveCode(save) {
+  try {
+    const json = JSON.stringify(save || window.loadSave());
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return 'BB1:' + btoa(bin);
+  } catch (e) {
+    return '';
+  }
+};
+
+window.importSaveCode = function importSaveCode(rawCode) {
+  try {
+    const trimmed = String(rawCode || '').trim();
+    if (!trimmed.startsWith('BB1:')) return { ok: false };
+    const bin = atob(trimmed.slice(4));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const json = new TextDecoder().decode(bytes);
+    const parsed = JSON.parse(json);
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.gold !== 'number') return { ok: false };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(parsed));
+    return { ok: true, save: window.loadSave() };
+  } catch (e) {
+    return { ok: false };
+  }
+};
+

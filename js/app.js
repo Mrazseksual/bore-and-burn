@@ -20,6 +20,21 @@ window.AppUI = {
   init() {
     window.loadConfiguredAssets();
     document.documentElement.lang = window.I18N.lang;
+    this.syncAudioSettings();
+
+    const unlockAudio = () => {
+      if (window.GameAudio) {
+        window.GameAudio.ensure();
+        const scr = window.AppState.screen;
+        if (scr !== 'mine' && typeof window.GameAudio.setBgmMode === 'function') {
+          window.GameAudio.setBgmMode('town');
+        }
+      }
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true });
 
     const canvas = document.getElementById('mineCanvas');
     window.MineGame.init(canvas, {
@@ -28,6 +43,19 @@ window.AppUI = {
     });
 
     this.render();
+  },
+
+  syncAudioSettings() {
+    const save = window.AppState.save;
+    if (window.GameAudio) {
+      window.GameAudio.setMuted(!save.soundOn);
+      if (typeof window.GameAudio.setMusicEnabled === 'function') {
+        window.GameAudio.setMusicEnabled(save.musicOn !== false);
+      }
+    }
+    if (window.GameHaptics) {
+      window.GameHaptics.enabled = save.hapticsOn !== false;
+    }
   },
 
   showToast(text) {
@@ -130,7 +158,115 @@ window.AppUI = {
   toggleSound() {
     window.AppState.save.soundOn = !window.AppState.save.soundOn;
     window.writeSave(window.AppState.save);
+    this.syncAudioSettings();
+    if (window.AppState.modal) this.renderModalOnly();
+    else this.render();
+  },
+
+  toggleMusic() {
+    window.AppState.save.musicOn = window.AppState.save.musicOn === false;
+    window.writeSave(window.AppState.save);
+    this.syncAudioSettings();
+    if (window.GameAudio && window.AppState.save.musicOn && typeof window.GameAudio.setBgmMode === 'function') {
+      window.GameAudio.setBgmMode(window.AppState.screen === 'mine' ? 'mine_calm' : 'town');
+    }
+    if (window.AppState.modal) this.renderModalOnly();
+    else this.render();
+  },
+
+  toggleHaptics() {
+    window.AppState.save.hapticsOn = window.AppState.save.hapticsOn === false;
+    window.writeSave(window.AppState.save);
+    this.syncAudioSettings();
+    if (window.GameHaptics && window.AppState.save.hapticsOn) window.GameHaptics.boost();
+    if (window.AppState.modal) this.renderModalOnly();
+    else this.render();
+  },
+
+  openContracts(tab = 'contracts') {
+    window.ensureContracts(window.AppState.save);
+    window.AppState.contractsTab = tab;
+    window.AppState.modal = 'contracts';
+    this.renderModalOnly();
+  },
+
+  setContractsTab(tab) {
+    window.AppState.contractsTab = tab;
+    this.renderModalOnly();
+  },
+
+  claimContractUI(idx) {
+    const save = window.AppState.save;
+    const res = window.claimContract(save, idx);
+    if (!res.ok) return;
+    if (window.GameAudio && save.soundOn) window.GameAudio.levelUp();
+    if (window.GameHaptics) window.GameHaptics.veinBreak(true);
+    const isUk = window.I18N.lang !== 'en';
+    const extra = res.ingots ? (isUk ? ` +${res.ingots} зл.` : ` +${res.ingots} ing.`) : '';
+    this.showToast(isUk ? `Контракт виконано: +${res.gold} золота${extra}` : `Contract claimed: +${res.gold} gold${extra}`);
     this.render();
+  },
+
+  claimAchievementUI(achId) {
+    const save = window.AppState.save;
+    const res = window.claimAchievement(save, achId);
+    if (!res.ok) return;
+    if (window.GameAudio && save.soundOn) window.GameAudio.artifactFound();
+    if (window.GameHaptics) window.GameHaptics.artifact();
+    const isUk = window.I18N.lang !== 'en';
+    this.showToast(isUk ? `Досягнення: +1 злиток і ${res.ach.ukBonus}` : `Achievement: +1 ingot & ${res.ach.enBonus}`);
+    this.render();
+  },
+
+  openSettings() {
+    window.AppState.modal = 'settings';
+    this.renderModalOnly();
+  },
+
+  copySaveCode() {
+    const isUk = window.I18N.lang !== 'en';
+    const code = window.exportSaveCode(window.AppState.save);
+    if (!code) {
+      this.showToast(isUk ? 'Помилка експорту' : 'Export error');
+      return;
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(code).then(() => {
+        this.showToast(isUk ? 'Код збереження скопійовано!' : 'Save code copied!');
+      }).catch(() => {
+        const ta = document.getElementById('saveExportArea');
+        if (ta) { ta.value = code; ta.select(); }
+        this.showToast(isUk ? 'Скопіюй код з поля нижче' : 'Copy the code from the box below');
+      });
+    } else {
+      const ta = document.getElementById('saveExportArea');
+      if (ta) { ta.value = code; ta.select(); }
+      this.showToast(isUk ? 'Скопіюй код з поля нижче' : 'Copy the code from the box below');
+    }
+  },
+
+  applyImportSave() {
+    const isUk = window.I18N.lang !== 'en';
+    const el = document.getElementById('saveImportInput');
+    const code = el ? el.value : '';
+    const res = window.importSaveCode(code);
+    if (!res.ok) {
+      this.showToast(isUk ? 'Невірний код збереження (має починатися з BB1:)' : 'Invalid save code (must start with BB1:)');
+      return;
+    }
+    window.AppState.save = res.save;
+    this.syncAudioSettings();
+    window.AppState.modal = null;
+    this.showToast(isUk ? 'Прогрес успішно відновлено!' : 'Save restored!');
+    this.render();
+  },
+
+  dismissOnboardHint() {
+    if (window.MineGame && window.MineGame.state) {
+      window.MineGame.state.tutorialActive = false;
+    }
+    const el = document.getElementById('hudOnboardHint');
+    if (el) el.classList.add('hidden');
   },
 
   clickResetSave() {
@@ -142,6 +278,7 @@ window.AppUI = {
     }
     window.AppState.save = window.resetSaveData();
     window.AppState.resetConfirmPending = false;
+    this.syncAudioSettings();
     this.showToast(t('menu.reset_done'));
     this.render();
   },
@@ -163,6 +300,7 @@ window.AppUI = {
     const wasLocked = !save.townUnlocked;
 
     save.runsCompleted = (save.runsCompleted || 0) + 1;
+    save.tutorialDone = true;
     if (!save.townUnlocked) {
       save.townUnlocked = true;
       save.justUnlockedTown = true;
@@ -198,6 +336,9 @@ window.AppUI = {
     }
     if (result.maxDepth > (save.bestDepth || 0)) {
       save.bestDepth = result.maxDepth;
+    }
+    if (typeof window.updateContractsFromRun === 'function') {
+      window.updateContractsFromRun(save, result);
     }
 
     window.writeSave(save);
@@ -1012,6 +1153,32 @@ window.AppUI = {
         }
       }
     }
+
+    const obEl = document.getElementById('hudOnboardHint');
+    if (obEl) {
+      if (st.tutorialActive && st.elapsed < 46) {
+        const isUk = window.I18N.lang !== 'en';
+        let msg = '';
+        if (st.elapsed < 14 && (st.runVeins || 0) < 2) {
+          msg = isUk
+            ? 'Керуй буром і збирай золоті жили — вони світяться в породі'
+            : 'Steer the rig into glowing gold veins to mine ore';
+        } else if (st.elapsed < 30) {
+          msg = isUk
+            ? 'Турель стріляє сама. Запечатані нори бережуть скрині — бури туди, коли готовий!'
+            : 'Turret auto-fires. Sealed caves hide chests — breach when ready!';
+        } else {
+          msg = isUk
+            ? 'Обирай перки на рівнях і доживи до капсули евакуації!'
+            : 'Pick perks on level-up and survive until the Extraction Pod!';
+        }
+        const txtEl = document.getElementById('hudOnboardText');
+        if (txtEl && txtEl.textContent !== msg) txtEl.textContent = msg;
+        obEl.classList.remove('hidden');
+      } else {
+        obEl.classList.add('hidden');
+      }
+    }
   },
 
   stopMenuBgLoop() {
@@ -1692,6 +1859,31 @@ window.AppUI = {
             ${ambientHTML}
             ${nodesHTML}
           </div>
+
+          <!-- Нижні швидкі кнопки бази: Контракти/Досягнення + Налаштування/Сейв -->
+          ${(() => {
+            const isUk = window.I18N.lang !== 'en';
+            const claimable = typeof window.getClaimableRetentionCount === 'function' ? window.getClaimableRetentionCount(save) : 0;
+            return `
+              <div style="bottom: calc(14px + env(safe-area-inset-bottom)); right: calc(12px + env(safe-area-inset-right));" class="absolute z-20 flex items-center gap-2 pointer-events-auto">
+                <button
+                  type="button"
+                  onclick="event.stopPropagation(); AppUI.openContracts('contracts')"
+                  class="relative flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-b from-stone-800/95 to-stone-950/95 border ${claimable > 0 ? 'border-emerald-400/90 shadow-[0_0_16px_rgba(52,211,153,0.45)]' : 'border-amber-500/60 shadow-[0_6px_16px_rgba(0,0,0,0.85)]'} text-amber-200 hover:border-amber-300 active:scale-95 transition cursor-pointer">
+                  <svg class="w-4 h-4 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>
+                  <span class="text-[11px] font-black uppercase tracking-wider">${isUk ? 'Контракти' : 'Contracts'}</span>
+                  ${claimable > 0 ? `<span class="absolute -top-2 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-emerald-400 text-stone-950 text-[10px] font-black flex items-center justify-center border border-emerald-100 shadow">${claimable}</span>` : ''}
+                </button>
+                <button
+                  type="button"
+                  onclick="event.stopPropagation(); AppUI.openSettings()"
+                  aria-label="${isUk ? 'Налаштування' : 'Settings'}"
+                  class="flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-b from-stone-800/95 to-stone-950/95 border border-stone-600/80 text-stone-200 hover:border-amber-400 active:scale-95 shadow-[0_6px_16px_rgba(0,0,0,0.85)] transition cursor-pointer">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                </button>
+              </div>
+            `;
+          })()}
         </div>
       </div>
     `;
@@ -1883,6 +2075,15 @@ window.AppUI = {
               </div>
             </div>
           </div>
+
+          <!-- М'який інтерактивний онбординг у 1-му заїзді -->
+          <button
+            id="hudOnboardHint"
+            type="button"
+            onclick="AppUI.dismissOnboardHint()"
+            class="hidden pointer-events-auto max-w-[360px] px-3 py-1.5 rounded-xl bg-stone-950/88 border border-amber-400/65 text-[11px] font-bold text-amber-100 shadow-[0_6px_16px_rgba(0,0,0,0.85)] text-center leading-snug cursor-pointer">
+            <span id="hudOnboardText"></span>
+          </button>
         </div>
 
         <div class="flex items-end justify-end md:justify-between gap-2">
@@ -1998,9 +2199,17 @@ window.AppUI = {
                 <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${isUk ? 'ПАУЗА' : 'PAUSED'}</h2>
                 <p class="text-[11px] text-stone-300">${isUk ? `Шахта LV.${(st && st.mineLevel) || 1} · Збірка перків` : `Mine LV.${(st && st.mineLevel) || 1} · Active Build`}</p>
               </div>
-              <button type="button" onclick="AppUI.toggleMineSound()" class="px-2.5 py-1.5 rounded-lg bg-stone-950/90 border border-amber-500/50 text-[11px] font-black text-amber-200 cursor-pointer hover:border-amber-300">
-                ${save.soundOn ? t('menu.sound_on') : t('menu.sound_off')}
-              </button>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="AppUI.toggleSound()" class="px-2 py-1 rounded-lg bg-stone-950/90 border ${save.soundOn ? 'border-amber-400/70 text-amber-200' : 'border-stone-700 text-stone-500'} text-[10px] font-black cursor-pointer">
+                  SFX
+                </button>
+                <button type="button" onclick="AppUI.toggleMusic()" class="px-2 py-1 rounded-lg bg-stone-950/90 border ${save.musicOn !== false ? 'border-emerald-400/70 text-emerald-200' : 'border-stone-700 text-stone-500'} text-[10px] font-black cursor-pointer">
+                  BGM
+                </button>
+                <button type="button" onclick="AppUI.toggleHaptics()" class="px-2 py-1 rounded-lg bg-stone-950/90 border ${save.hapticsOn !== false ? 'border-cyan-400/70 text-cyan-200' : 'border-stone-700 text-stone-500'} text-[10px] font-black cursor-pointer">
+                  ${isUk ? 'ВІБРО' : 'VIB'}
+                </button>
+              </div>
             </div>
 
             <div class="flex-1 overflow-y-auto space-y-2.5 pr-1">
@@ -2045,6 +2254,145 @@ window.AppUI = {
               <button type="button" onclick="AppUI.retreatFromMine()" class="w-full py-2 rounded-xl bg-red-950/80 border border-red-500/50 text-red-200 font-extrabold text-[11px] uppercase tracking-wider hover:bg-red-900/80 cursor-pointer">
                 ${isUk ? 'ЕВАКУЮВАТИСЯ ДОСТРОКОВО (50% ЗОЛОТА)' : 'RETREAT EARLY (50% GOLD)'}
               </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'contracts') {
+      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const isUk = window.I18N.lang !== 'en';
+      const tab = window.AppState.contractsTab || 'contracts';
+      const contracts = window.ensureContracts(save);
+      const achs = window.ACHIEVEMENTS_CATALOG || [];
+      const unlockedAchs = save.achievements || {};
+      const bonuses = window.getAchievementBonuses(save);
+
+      return `
+        <div class="fixed inset-0 z-30 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2">
+          <div class="ui-modal-frame-tall w-full max-w-md max-h-[92vh] flex flex-col space-y-2.5 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-base font-black uppercase tracking-wider text-amber-300">${isUk ? 'КОНТРАКТИ І ДОСЯГНЕННЯ' : 'CONTRACTS & ACHIEVEMENTS'}</h2>
+              <button type="button" onclick="AppUI.closeModal()" class="w-7 h-7 rounded-lg bg-stone-900/90 border border-stone-700 text-stone-300 hover:text-white font-black text-xs cursor-pointer">✕</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" onclick="AppUI.setContractsTab('contracts')" class="py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider border cursor-pointer ${tab === 'contracts' ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-stone-950/75 border-stone-700 text-stone-400'}">
+                ${isUk ? 'Контракти (3)' : 'Contracts (3)'}
+              </button>
+              <button type="button" onclick="AppUI.setContractsTab('achievements')" class="py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider border cursor-pointer ${tab === 'achievements' ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-stone-950/75 border-stone-700 text-stone-400'}">
+                ${isUk ? 'Досягнення' : 'Achievements'}
+              </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto space-y-2 pr-1">
+              ${tab === 'contracts'
+                ? contracts.map((c, idx) => {
+                    const def = (window.CONTRACT_TYPES || []).find(x => x.id === c.id) || {};
+                    const prog = Math.min(c.target, c.progress || 0);
+                    const pct = Math.round((prog / Math.max(1, c.target)) * 100);
+                    const done = prog >= c.target;
+                    return `
+                      <div class="p-2.5 rounded-xl bg-stone-950/85 border ${done ? 'border-emerald-400/80' : 'border-stone-800'} space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-xs font-extrabold text-stone-100">${isUk ? def.uk : def.en}</span>
+                          <span class="text-[11px] font-mono font-black ${done ? 'text-emerald-300' : 'text-amber-300'}">${prog}/${c.target}</span>
+                        </div>
+                        <div class="w-full h-2 rounded-full bg-stone-900 overflow-hidden">
+                          <div class="h-full ${done ? 'bg-emerald-400' : 'bg-amber-500'} transition-all" style="width:${pct}%"></div>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 pt-0.5">
+                          <div class="flex items-center gap-2 text-[11px] font-mono font-black">
+                            <span class="inline-flex items-center gap-0.5 text-amber-300">${window.UI_ICONS.coin}${c.rewardGold}</span>
+                            ${c.rewardIngots ? `<span class="inline-flex items-center gap-0.5 text-orange-300">${window.UI_ICONS.ingot}+${c.rewardIngots}</span>` : ''}
+                          </div>
+                          ${done
+                            ? `<button type="button" onclick="AppUI.claimContractUI(${idx})" class="px-3 py-1 rounded-lg bg-gradient-to-b from-emerald-400 to-emerald-600 text-stone-950 font-black text-[10px] uppercase tracking-wider cursor-pointer hover:brightness-110">${isUk ? 'ЗАБРАТИ' : 'CLAIM'}</button>`
+                            : `<span class="text-[10px] text-stone-500 uppercase font-bold">${isUk ? 'В процесі' : 'In progress'}</span>`}
+                        </div>
+                      </div>
+                    `;
+                  }).join('')
+                : `
+                  <div class="p-2 rounded-xl bg-amber-950/35 border border-amber-500/35 text-[10px] text-amber-200 flex flex-wrap gap-x-3 gap-y-1 justify-center font-bold">
+                    <span>${isUk ? 'Золото' : 'Gold'}: +${Math.round((bonuses.goldMult - 1) * 100)}%</span>
+                    <span>${isUk ? 'Турель' : 'Turret'}: +${Math.round((bonuses.dmgMult - 1) * 100)}%</span>
+                    <span>${isUk ? 'Бур' : 'Drill'}: +${Math.round((bonuses.drillMult - 1) * 100)}%</span>
+                    <span>HP: +${Math.round((bonuses.hpMult - 1) * 100)}%</span>
+                    <span>${isUk ? 'Швидкість' : 'Speed'}: +${Math.round((bonuses.speedMult - 1) * 100)}%</span>
+                  </div>
+                  ${achs.map(a => {
+                    const cur = Math.min(a.target, window.getAchievementValue(save, a));
+                    const pct = Math.round((cur / Math.max(1, a.target)) * 100);
+                    const claimed = Boolean(unlockedAchs[a.id]);
+                    const ready = !claimed && cur >= a.target;
+                    return `
+                      <div class="p-2.5 rounded-xl bg-stone-950/85 border ${ready ? 'border-emerald-400/85' : (claimed ? 'border-amber-500/40' : 'border-stone-800')} space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                          <div>
+                            <div class="text-xs font-black ${claimed ? 'text-amber-300' : 'text-stone-100'}">${isUk ? a.uk : a.en}</div>
+                            <div class="text-[10px] text-stone-400">${isUk ? a.ukDesc : a.enDesc} · <span class="text-emerald-300 font-bold">${isUk ? a.ukBonus : a.enBonus}</span></div>
+                          </div>
+                          ${ready
+                            ? `<button type="button" onclick="AppUI.claimAchievementUI('${a.id}')" class="px-2.5 py-1 rounded-lg bg-gradient-to-b from-emerald-400 to-emerald-600 text-stone-950 font-black text-[10px] uppercase shrink-0 cursor-pointer">${isUk ? '+1 ЗЛ.' : '+1 ING'}</button>`
+                            : (claimed
+                              ? `<span class="text-[10px] font-black text-amber-400 uppercase shrink-0">✓</span>`
+                              : `<span class="text-[10px] font-mono font-bold text-stone-400 shrink-0">${cur}/${a.target}</span>`)}
+                        </div>
+                        <div class="w-full h-1.5 rounded-full bg-stone-900 overflow-hidden">
+                          <div class="h-full ${claimed ? 'bg-amber-400' : (ready ? 'bg-emerald-400' : 'bg-stone-500')}" style="width:${pct}%"></div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'settings') {
+      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const isUk = window.I18N.lang !== 'en';
+      const saveCode = window.exportSaveCode(save);
+      return `
+        <div class="fixed inset-0 z-30 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2">
+          <div class="ui-modal-frame-tall w-full max-w-md max-h-[92vh] flex flex-col space-y-2.5 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-base font-black uppercase tracking-wider text-amber-300">${isUk ? 'НАЛАШТУВАННЯ ТА СЕЙВ' : 'SETTINGS & SAVE'}</h2>
+              <button type="button" onclick="AppUI.closeModal()" class="w-7 h-7 rounded-lg bg-stone-900/90 border border-stone-700 text-stone-300 hover:text-white font-black text-xs cursor-pointer">✕</button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto space-y-2.5 pr-1">
+              <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" onclick="AppUI.toggleSound()" class="py-2 rounded-xl border text-[11px] font-black cursor-pointer ${save.soundOn ? 'bg-amber-500/20 border-amber-400 text-amber-200' : 'bg-stone-950/80 border-stone-700 text-stone-500'}">
+                  SFX: ${save.soundOn ? 'ON' : 'OFF'}
+                </button>
+                <button type="button" onclick="AppUI.toggleMusic()" class="py-2 rounded-xl border text-[11px] font-black cursor-pointer ${save.musicOn !== false ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'bg-stone-950/80 border-stone-700 text-stone-500'}">
+                  BGM: ${save.musicOn !== false ? 'ON' : 'OFF'}
+                </button>
+                <button type="button" onclick="AppUI.toggleHaptics()" class="py-2 rounded-xl border text-[11px] font-black cursor-pointer ${save.hapticsOn !== false ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200' : 'bg-stone-950/80 border-stone-700 text-stone-500'}">
+                  ${isUk ? 'ВІБРО' : 'VIB'}: ${save.hapticsOn !== false ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
+              <button type="button" onclick="AppUI.toggleLanguage()" class="w-full py-2 rounded-xl bg-stone-950/85 border border-stone-700 text-xs font-bold text-stone-200 hover:border-amber-400 cursor-pointer">
+                ${t('menu.lang_btn')}
+              </button>
+
+              <div class="p-2.5 rounded-xl bg-stone-950/85 border border-stone-800 space-y-2">
+                <div class="text-[10px] font-black uppercase tracking-wider text-amber-300">${isUk ? 'Резервна копія прогресу' : 'Save Backup (Export / Import)'}</div>
+                <textarea id="saveExportArea" readonly rows="2" class="w-full rounded-lg bg-stone-900 border border-stone-700 p-1.5 text-[10px] font-mono text-stone-300 select-all">${saveCode}</textarea>
+                <button type="button" onclick="AppUI.copySaveCode()" class="w-full py-2 rounded-lg bg-amber-500/25 border border-amber-400/70 text-amber-200 font-black text-[11px] uppercase tracking-wider cursor-pointer hover:bg-amber-500/35">
+                  ${isUk ? 'СКОПІЮВАТИ КОД ЗБЕРЕЖЕННЯ' : 'COPY SAVE CODE'}
+                </button>
+                <input id="saveImportInput" type="text" placeholder="BB1:..." class="w-full rounded-lg bg-stone-900 border border-stone-700 px-2 py-1.5 text-[11px] font-mono text-stone-100 placeholder-stone-500" />
+                <button type="button" onclick="AppUI.applyImportSave()" class="w-full py-2 rounded-lg bg-emerald-600/30 border border-emerald-400/70 text-emerald-200 font-black text-[11px] uppercase tracking-wider cursor-pointer hover:bg-emerald-600/45">
+                  ${isUk ? 'ВІДНОВИТИ ПРОГРЕС З КОДУ' : 'RESTORE FROM CODE'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

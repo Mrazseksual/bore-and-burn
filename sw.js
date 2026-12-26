@@ -1,20 +1,20 @@
 // Offline-first Service Worker for BORE & BURN (caches entire game for instant offline load)
-const CACHE_NAME = 'bore-and-burn-v20261226b';
+const CACHE_NAME = 'bore-and-burn-v20261226c';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './js/vendor/pixi.min.js?v=20261226b',
-  './js/i18n.js?v=20261226b',
-  './js/assets.js?v=20261226b',
-  './js/rig.js?v=20261226b',
-  './js/meta.js?v=20261226b',
-  './js/perks.js?v=20261226b',
-  './js/audio_haptics.js?v=20261226b',
-  './js/pixi_engine.js?v=20261226b',
-  './js/mine.js?v=20261226b',
-  './js/app.js?v=20261226b',
+  './js/vendor/pixi.min.js?v=20261226c',
+  './js/i18n.js?v=20261226c',
+  './js/assets.js?v=20261226c',
+  './js/rig.js?v=20261226c',
+  './js/meta.js?v=20261226c',
+  './js/perks.js?v=20261226c',
+  './js/audio_haptics.js?v=20261226c',
+  './js/pixi_engine.js?v=20261226c',
+  './js/mine.js?v=20261226c',
+  './js/app.js?v=20261226c',
   './assets/sfx/shot_turret.wav',
   './assets/sfx/shot_minigun.wav',
   './assets/sfx/shot_flame.wav',

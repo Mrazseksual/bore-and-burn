@@ -648,7 +648,10 @@ window.MineGame = {
       player: (() => {
         const rigClass = window.getSelectedRigClass ? window.getSelectedRigClass(save) : { id: 'standard', drillCount: 1, weapon: 'turret', hpMult: 1, speedMult: 1, fireBonus: 1 };
         const hasRepair = save && Array.isArray(save._runCons) ? save._runCons.includes('repair_kit') : false;
-        const baseMaxHp = Math.round((100 + (window.getSkinTierInfo(save).tier - 1) * 25) * (rigClass.hpMult || 1));
+        const achB = typeof window.getAchievementBonuses === 'function'
+          ? window.getAchievementBonuses(save)
+          : { goldMult: 1, dmgMult: 1, drillMult: 1, hpMult: 1, speedMult: 1 };
+        const baseMaxHp = Math.round((100 + (window.getSkinTierInfo(save).tier - 1) * 25) * (rigClass.hpMult || 1) * achB.hpMult);
         return {
         x: startX,
         y: startY,
@@ -664,10 +667,11 @@ window.MineGame = {
         skinTier: window.getSkinTierInfo(save).tier,
         hp: baseMaxHp,
         maxHp: baseMaxHp,
-        baseDrillDps,
-        moveSpeedPx: moveSpeedPx * (rigClass.speedMult || 1),
+        baseDrillDps: baseDrillDps * achB.drillMult,
+        moveSpeedPx: moveSpeedPx * (rigClass.speedMult || 1) * achB.speedMult,
         sizeScale,
-        baseTurretDmg,
+        baseTurretDmg: baseTurretDmg * achB.dmgMult,
+        achGoldMult: achB.goldMult,
         totalLvl,
         spinPhase: 0,
         drillingBlock: null, // { r, c }
@@ -727,6 +731,11 @@ window.MineGame = {
       dmgStats: {},
       runIngots: 0,
       runKills: {},
+      runVeins: 0,
+      runBurrows: 0,
+      runChests: 0,
+      runBosses: 0,
+      tutorialActive: !(save && save.tutorialDone),
       rerollsLeft: (save.lab && save.lab.reroll) || 0,
       bestiarySave: save,
       runArtifacts: [], // масив id знайдених у цьому рейді артефактів
@@ -1254,7 +1263,7 @@ window.MineGame = {
     const greed = p.perks.greed_engine > 0 ? 1 + Math.min(0.6, 0.25 * this.getPerkPower('greed_engine')) : 1;
     const mutGold = st.mutator ? (st.mutator.goldMult || 1) : 1;
     const magnetMult = (st.consumables && st.consumables.includes('gold_magnet')) ? 1.3 : 1;
-    return greed * (st.depthScale || 1) * mutGold * magnetMult;
+    return greed * (st.depthScale || 1) * mutGold * magnetMult * (p.achGoldMult || 1);
   },
 
   getDamageMult() {
@@ -2510,6 +2519,7 @@ window.MineGame = {
             }
             if (v.hp <= 0) {
               v.collected = true;
+              st.runVeins = (st.runVeins || 0) + 1;
               const radarBonus = (st.radarLvl || 0) >= 3 ? 1.15 : 1;
               const earned = Math.max(2, Math.round(v.gold * this.getComboMult() * this.getGoldMult() * radarBonus));
               st.runGold += earned;
@@ -3175,6 +3185,7 @@ window.MineGame = {
               this.spawnParticles(brw.x, brw.y, '#fb923c', 3, 90, 2.8);
               if (brw.hp <= 0) {
                 brw.alive = false;
+                st.runBurrows = (st.runBurrows || 0) + 1;
                 const reward = Math.round((15 + brw.depthFactor * 25) * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
                 st.runGold += reward;
                 if (st.goldStats) st.goldStats.burrows += reward;
@@ -3271,6 +3282,7 @@ window.MineGame = {
             this.spawnParticles(brw.x, brw.y, '#c084fc', 4, 90, 2.8);
             if (brw.hp <= 0) {
               brw.alive = false;
+              st.runBurrows = (st.runBurrows || 0) + 1;
               const reward = Math.round((15 + brw.depthFactor * 25) * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
               st.runGold += reward;
                 if (st.goldStats) st.goldStats.burrows += reward;
@@ -3416,6 +3428,7 @@ window.MineGame = {
         brw.flash = 0.1;
         if (brw.hp <= 0) {
           brw.alive = false;
+          st.runBurrows = (st.runBurrows || 0) + 1;
           const reward = Math.round((15 + brw.depthFactor * 25) * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
           st.runGold += reward;
                 if (st.goldStats) st.goldStats.burrows += reward;
@@ -3429,6 +3442,7 @@ window.MineGame = {
       if (ch.opened) continue;
       if (Math.hypot(ch.x - p.x, ch.y - p.y) <= bodyRadius + 24) {
         ch.opened = true;
+        st.runChests = (st.runChests || 0) + 1;
         st.runGold += ch.gold;
         if (st.goldStats) st.goldStats.chests += ch.gold;
         this.spawnParticles(ch.x, ch.y, '#facc15', 26, 220, 5.0);
@@ -3530,6 +3544,7 @@ window.MineGame = {
         }
         // Бос-жук (Альфа-Копач / Королева) скидає золото і миттєвий рідкісний/епічний перк!
         if (e.boss) {
+          st.runBosses = (st.runBosses || 0) + 1;
           const bossGold = Math.round(55 * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
           st.runGold += bossGold;
           if (st.goldStats) st.goldStats.boss += bossGold;
@@ -4052,6 +4067,12 @@ window.MineGame = {
     st.camX += (targetCamX - st.camX) * camAlpha;
     st.camY += (targetCamY - st.camY) * camAlpha;
 
+    if (window.GameAudio && typeof window.GameAudio.setBgmMode === 'function') {
+      const hasBoss = st.enemies && st.enemies.some(e => e.boss);
+      const isIntense = Boolean(st.extraction || st.hiveFrenzy || (st.enemies && st.enemies.length >= 16));
+      window.GameAudio.setBgmMode(hasBoss ? 'mine_boss' : (isIntense ? 'mine_intense' : 'mine_calm'));
+    }
+
     if (window.AppUI) {
       window.AppUI.syncMineHUD(st, isStalling);
     }
@@ -4061,7 +4082,10 @@ window.MineGame = {
     this.active = false;
     this.paused = false;
     this.pointer.active = false;
-    if (window.GameAudio) window.GameAudio.stopDrillLoop();
+    if (window.GameAudio) {
+      window.GameAudio.stopDrillLoop();
+      if (typeof window.GameAudio.setBgmMode === 'function') window.GameAudio.setBgmMode('town');
+    }
     const st = this.state;
     const finalGold = won ? st.runGold : Math.floor(st.runGold * 0.5);
     if (this.onRunEnd) {
@@ -4075,6 +4099,10 @@ window.MineGame = {
         elapsed: st.elapsed || 0,
         ingotsEarned: st.runIngots || 0,
         killsByType: Object.assign({}, st.runKills || {}),
+        veinsMined: st.runVeins || 0,
+        burrowsDestroyed: st.runBurrows || 0,
+        chestsOpened: st.runChests || 0,
+        bossesKilled: st.runBosses || 0,
         artifactsFound: [...st.runArtifacts],
         maxDepth: st.maxDepthReached
       });
