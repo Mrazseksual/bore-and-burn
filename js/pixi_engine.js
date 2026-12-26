@@ -1011,50 +1011,58 @@
         this._addLight(z.x, z.y, z.r * 1.55, 0xfb923c, 0.28 * a);
       }
 
-      // Gravity wells (reuses gravOrb sprite with outer distortion arcs)
-      const gravWellTex = this.getAssetTexture('props.gravOrb');
+      // Gravity wells (grounded dark singularity anomaly — blends naturally with underground rock)
       for (let i = 0; i < st.gravWells.length; i++) {
         const g = st.gravWells[i];
         if (g.x < minX || g.x > maxX || g.y < minY || g.y > maxY) continue;
-        const spin = st.elapsed * 4.2 + i * 1.7;
-        const pulse = 0.92 + Math.sin(st.elapsed * 8 + i) * 0.08;
-        // Outer distortion arcs
-        bg.lineStyle(1.4, 0xc084fc, 0.30);
+        const spin = st.elapsed * 3.4 + i * 1.7;
+        const pulse = 0.90 + Math.sin(st.elapsed * 7 + i) * 0.10;
+        // Soft dark indigo-black void pit underneath
+        const voidSp = this.shadowPool.acquire(this.shadowTex);
+        voidSp.position.set(g.x, g.y);
+        voidSp.width = g.r * 2.15;
+        voidSp.height = g.r * 2.15;
+        voidSp.tint = 0x1e0836;
+        voidSp.alpha = 0.85;
+        // Outer distortion arcs (moveTo prevents Pixi from drawing chords between arcs!)
+        bg.lineStyle(1.3, 0x9333ea, 0.30);
         for (let a = 0; a < 3; a++) {
-          const sa = spin * 0.65 + a * (Math.PI * 2 / 3);
-          bg.arc(g.x, g.y, g.r * 0.94, sa, sa + 1.15);
+          const sa = spin * 0.55 + a * (Math.PI * 2 / 3);
+          const arcR = g.r * 0.90;
+          bg.moveTo(g.x + Math.cos(sa) * arcR, g.y + Math.sin(sa) * arcR);
+          bg.arc(g.x, g.y, arcR, sa, sa + 1.05);
         }
-        bg.lineStyle(0);
-        if (gravWellTex) {
-          const sp = this.propPool.acquire(gravWellTex);
-          sp.position.set(g.x, g.y);
-          sp.width = g.r * 1.95 * pulse;
-          sp.height = g.r * 1.95 * pulse;
-          sp.rotation = spin;
-          sp.alpha = 0.88;
-        } else {
-          // 4 swirling inward spiral arms fallback
-          for (let arm = 0; arm < 4; arm++) {
-            const baseA = spin + arm * (Math.PI * 0.5);
-            bg.lineStyle(2.2, arm % 2 === 0 ? 0xa855f7 : 0xe879f9, 0.68);
-            for (let s = 0; s <= 6; s++) {
-              const frac = s / 6;
-              const rr = g.r * (0.85 - frac * 0.68);
-              const aa = baseA + frac * 1.95;
-              const vx = g.x + Math.cos(aa) * rr;
-              const vy = g.y + Math.sin(aa) * rr;
-              if (s === 0) bg.moveTo(vx, vy);
-              else bg.lineTo(vx, vy);
-            }
+        // 4 subtle inward-spiraling energy wisps
+        for (let arm = 0; arm < 4; arm++) {
+          const baseA = spin + arm * (Math.PI * 0.5);
+          bg.lineStyle(1.8, arm % 2 === 0 ? 0x7e22ce : 0xc084fc, 0.48);
+          for (let s = 0; s <= 7; s++) {
+            const frac = s / 7;
+            const rr = g.r * (0.82 - frac * 0.64);
+            const aa = baseA + frac * 2.05;
+            const vx = g.x + Math.cos(aa) * rr;
+            const vy = g.y + Math.sin(aa) * rr;
+            if (s === 0) bg.moveTo(vx, vy);
+            else bg.lineTo(vx, vy);
           }
-          // Dark singularity event horizon + bright violet rim
-          bg.lineStyle(2, 0xe879f9, 0.9);
-          bg.beginFill(0x0f051d, 0.92);
-          bg.drawCircle(g.x, g.y, Math.max(8, g.r * 0.22 * pulse));
-          bg.endFill();
-          bg.lineStyle(0);
         }
-        this._addLight(g.x, g.y, g.r * 0.85, 0xa855f7, 0.34);
+        // Small orbiting dust motes being sucked inward
+        bg.lineStyle(0);
+        for (let d = 0; d < 6; d++) {
+          const dp = (st.elapsed * 0.9 + d * 0.167 + i * 0.31) % 1;
+          const dr = g.r * (0.92 - dp * 0.72);
+          const da = -spin * 0.8 + d * 1.05 + dp * 2.2;
+          bg.beginFill(0xd8b4fe, (1 - dp) * 0.55);
+          bg.drawCircle(g.x + Math.cos(da) * dr, g.y + Math.sin(da) * dr, 1.8 + (1 - dp) * 1.4);
+          bg.endFill();
+        }
+        // Dark singularity event horizon + thin muted violet rim
+        bg.lineStyle(1.8, 0xa855f7, 0.72);
+        bg.beginFill(0x05020a, 0.96);
+        bg.drawCircle(g.x, g.y, Math.max(9, g.r * 0.21 * pulse));
+        bg.endFill();
+        bg.lineStyle(0);
+        this._addLight(g.x, g.y, g.r * 0.78, 0x7c3aed, 0.22);
       }
 
       // Seismic mines (uses sprite when uploaded, else detailed steel mine fallback)
@@ -1311,8 +1319,10 @@
         bg.drawCircle(ext.x, ext.y, ext.radius * pulse);
         bg.endFill();
         if (holdRatio > 0) {
+          const holdR = ext.radius + 6;
           bg.lineStyle(6, 0x6ee7b7, 0.95);
-          bg.arc(ext.x, ext.y, ext.radius + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * holdRatio);
+          bg.moveTo(ext.x, ext.y - holdR);
+          bg.arc(ext.x, ext.y, holdR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * holdRatio);
         }
         bg.lineStyle(0);
         const podTex = this.getAssetTexture('blocks.extractionPod');
@@ -2315,9 +2325,11 @@
           const tang = a + Math.PI * 0.5;
           const ct = Math.cos(tang), stt = Math.sin(tang);
           const isHarv = p.rigId === 'harvester';
-          // Thruster trail arc behind drone
-          fx.lineStyle(2.2, isHarv ? 0x34d399 : 0x38bdf8, 0.45);
-          fx.arc(p.x, p.y, orbitR, a - 0.36, a - 0.05);
+          // Thruster trail arc behind drone (moveTo prevents Pixi from drawing a line between drones!)
+          const trailStart = a - 0.36;
+          fx.lineStyle(1.8, isHarv ? 0x34d399 : 0x38bdf8, 0.35);
+          fx.moveTo(p.x + Math.cos(trailStart) * orbitR, p.y + Math.sin(trailStart) * orbitR);
+          fx.arc(p.x, p.y, orbitR, trailStart, a - 0.06);
           fx.lineStyle(0);
           if (droneTex) {
             const sp = this.fxSpritePool.acquire(droneTex);
