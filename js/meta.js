@@ -879,7 +879,7 @@ window.ACHIEVEMENTS_CATALOG = [
   { id: 'deep_diver',    stat: 'bestDepth',    target: 120, bonusType: 'drill', bonusVal: 0.05, uk: 'Глибокий бур',      ukDesc: 'Досягни глибини 120м',    en: 'Deep Diver',      enDesc: 'Reach 120m depth',        ukBonus: '+5% шкоди бура',   enBonus: '+5% Drill DMG' },
   { id: 'boss_hunter',   stat: 'totalBosses',  target: 3,   bonusType: 'hp',    bonusVal: 0.06, uk: 'Мисливець на босів',ukDesc: 'Переможи 3 босів',        en: 'Boss Hunter',     enDesc: 'Defeat 3 bosses',         ukBonus: '+6% макс. HP',     enBonus: '+6% Max HP' },
   { id: 'burrow_buster', stat: 'totalBurrows', target: 10,  bonusType: 'speed', bonusVal: 0.04, uk: 'Підривник нір',     ukDesc: 'Зруйнуй 10 нір монстрів', en: 'Burrow Buster',   enDesc: 'Destroy 10 burrows',      ukBonus: '+4% швидкості',    enBonus: '+4% Speed' },
-  { id: 'relic_seeker',  stat: 'totalRelics',  target: 6,   bonusType: 'gold',  bonusVal: 0.05, uk: 'Шукач реліквій',    ukDesc: 'Знайди 6 реликвій',       en: 'Relic Seeker',    enDesc: 'Collect 6 relics',        ukBonus: '+5% золота',       enBonus: '+5% Gold' },
+  { id: 'relic_seeker',  stat: 'totalRelics',  target: 6,   bonusType: 'gold',  bonusVal: 0.05, uk: 'Шукач реліквій',    ukDesc: 'Знайди 6 реліквій',       en: 'Relic Seeker',    enDesc: 'Collect 6 relics',        ukBonus: '+5% золота',       enBonus: '+5% Gold' },
   { id: 'architect',     stat: 'buildings',    target: 5,   bonusType: 'hp',    bonusVal: 0.05, uk: 'Архітектор бази',   ukDesc: 'Побудуй 5 будівель',      en: 'Base Architect',  enDesc: 'Build 5 base buildings',  ukBonus: '+5% макс. HP',     enBonus: '+5% Max HP' }
 ];
 

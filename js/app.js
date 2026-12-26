@@ -1123,7 +1123,7 @@ window.AppUI = {
         const hpFill = document.getElementById('hudBossHpFill');
         if (nameEl) {
           nameEl.textContent = isQueen
-            ? (isUk ? 'КОРОЛЕВА УЛЬЯ' : 'HIVE QUEEN')
+            ? (isUk ? 'КОРОЛЕВА ВУЛИКА' : 'HIVE QUEEN')
             : (isUk ? 'АЛЬФА-КОПАЧ' : 'ALPHA DIGGER');
           nameEl.className = isQueen ? 'text-purple-300 truncate' : 'text-orange-300 truncate';
         }
@@ -3294,7 +3294,7 @@ window.AppUI = {
       const gs = res.goldStats || {};
       const goldSources = [
         { k: 'veins', label: isUk ? 'Жили' : 'Veins', val: gs.veins || 0, col: 'text-amber-300' },
-        { k: 'chests', label: isUk ? 'Сундуки' : 'Chests', val: gs.chests || 0, col: 'text-yellow-300' },
+        { k: 'chests', label: isUk ? 'Скрині' : 'Chests', val: gs.chests || 0, col: 'text-yellow-300' },
         { k: 'burrows', label: isUk ? 'Портали' : 'Burrows', val: gs.burrows || 0, col: 'text-purple-300' },
         { k: 'boss', label: isUk ? 'Бос' : 'Boss', val: gs.boss || 0, col: 'text-orange-300' },
         { k: 'extraction', label: isUk ? 'Евакуація' : 'Extract', val: gs.extraction || 0, col: 'text-emerald-300' }
@@ -3377,7 +3377,7 @@ window.AppUI = {
               ${topDmg.length > 0 && totalDmg > 0 ? `
                 <div class="p-2.5 rounded-xl bg-stone-950/85 border border-stone-800 space-y-1.5">
                   <div class="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-sky-300/90">
-                    <span>${isUk ? 'Статистика урону' : 'Damage Breakdown'}</span>
+                    <span>${isUk ? 'Статистика шкоди' : 'Damage Breakdown'}</span>
                     <span class="font-mono text-stone-400">${Math.round(totalDmg)}</span>
                   </div>
                   <div class="space-y-1">
