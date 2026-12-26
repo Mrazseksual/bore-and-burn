@@ -2936,15 +2936,17 @@ window.AppUI = {
         const equipped = (save.selectedRig || 'standard') === r.id;
         const need = r.ingotCost || 0;
         const canBuy = !unlocked && (save.ingots || 0) >= need;
-        const cardCls = equipped ? 'ui-card-rare' : (r.id === 'pyro' ? 'ui-card-epic' : 'ui-card-common');
-        const cardImg = equipped ? cRare : (r.id === 'pyro' ? cEpic : cCommon);
+        const cardCls = equipped ? 'ui-card-rare' : (r.rarity === 'epic' ? 'ui-card-epic' : (r.rarity === 'rare' ? 'ui-card-rare' : 'ui-card-common'));
+        const cardImg = equipped ? cRare : (r.rarity === 'epic' ? cEpic : (r.rarity === 'rare' ? cRare : cCommon));
+        const rigSpriteUrl = r.id === 'standard' ? window.ASSET_PATHS.rig.chassis : (window.ASSET_PATHS.rig && window.ASSET_PATHS.rig[r.id]);
         return `
           <div class="${cardCls} space-y-1.5" style="background-image:url('${cardImg}');">
             <div class="flex items-start justify-between gap-2 min-w-0">
-              <div class="min-w-0">
-                <div class="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'} truncate">${window.getIconSVG(r.id, 'w-4 h-4')}<span>${t(`rig.${r.id}.name`)}</span></div>
+              <div class="min-w-0 flex-1">
+                <div class="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'} truncate">${window.getIconSVG(r.icon || r.id, 'w-4 h-4')}<span>${t(`rig.${r.id}.name`)}</span></div>
                 <div class="text-[11px] text-stone-300/90 leading-snug mt-0.5 break-words">${t(`rig.${r.id}.desc`)}</div>
               </div>
+              ${rigSpriteUrl ? `<img src="${rigSpriteUrl}" alt="" draggable="false" class="w-12 h-9 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" />` : ''}
             </div>
             <div class="flex items-center justify-between gap-2 pt-0.5">
               <div class="flex flex-wrap gap-1 text-[10px] font-mono text-stone-300">

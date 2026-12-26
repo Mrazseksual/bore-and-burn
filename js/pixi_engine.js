@@ -1537,33 +1537,115 @@
         }
       }
 
-      // Chassis, Drill, Turret textures
-      const chTex = this.getAssetTexture('rig.chassis');
+      // Rig-class specific chassis attachments (pyro tanks, cryo cylinders, tesla coils, seismo ram, harvester prongs, gravity core, laser lens)
+      const rigId = p.rigId || 'standard';
+      if (rigId === 'pyro') {
+        sg.lineStyle(1.4, 0xfdba74, 0.9);
+        sg.beginFill(0xc2410c, 0.95);
+        sg.drawRoundedRect(-54 * k, -66 * k, 72 * k, 18 * k, 7 * k);
+        sg.drawRoundedRect(-54 * k, 48 * k, 72 * k, 18 * k, 7 * k);
+        sg.endFill();
+        sg.lineStyle(0);
+      } else if (rigId === 'cryo') {
+        sg.lineStyle(1.5, 0xe0f2fe, 0.95);
+        sg.beginFill(0x0284c7, 0.92);
+        sg.drawRoundedRect(-52 * k, -66 * k, 74 * k, 17 * k, 8 * k);
+        sg.drawRoundedRect(-52 * k, 49 * k, 74 * k, 17 * k, 8 * k);
+        sg.endFill();
+        sg.lineStyle(0);
+      } else if (rigId === 'tesla') {
+        const sparkA = 0.55 + 0.45 * Math.sin(st.elapsed * 16);
+        sg.lineStyle(2, 0x22d3ee, sparkA);
+        sg.beginFill(0x1e3a8a, 0.95);
+        sg.drawCircle(-26 * k, -64 * k, 15 * k);
+        sg.drawCircle(-26 * k, 64 * k, 15 * k);
+        sg.drawCircle(24 * k, -60 * k, 12 * k);
+        sg.drawCircle(24 * k, 60 * k, 12 * k);
+        sg.endFill();
+        sg.lineStyle(0);
+      } else if (rigId === 'seismo') {
+        // Heavy spiked bulldozer ram-blade in front
+        sg.lineStyle(2, 0xfacc15, 0.95);
+        sg.beginFill(0x44403c, 0.98);
+        sg.drawPolygon([84 * k, -72 * k, 118 * k, -54 * k, 124 * k, 0, 118 * k, 54 * k, 84 * k, 72 * k, 74 * k, 0]);
+        sg.endFill();
+        sg.lineStyle(0);
+      } else if (rigId === 'harvester') {
+        // Curved brass electromagnetic collector prongs
+        sg.lineStyle(2.4, 0xfacc15, 0.92);
+        sg.moveTo(64 * k, -52 * k);
+        sg.lineTo(118 * k, -64 * k);
+        sg.lineTo(136 * k, -38 * k);
+        sg.moveTo(64 * k, 52 * k);
+        sg.lineTo(118 * k, 64 * k);
+        sg.lineTo(136 * k, 38 * k);
+        sg.lineStyle(0);
+      } else if (rigId === 'gravity') {
+        // Twin front fork + pulsing purple singularity orb
+        const gp = 0.75 + 0.25 * Math.sin(st.elapsed * 9);
+        sg.lineStyle(2.2, 0xc084fc, 0.95);
+        sg.moveTo(68 * k, -42 * k);
+        sg.lineTo(126 * k, -28 * k);
+        sg.moveTo(68 * k, 42 * k);
+        sg.lineTo(126 * k, 28 * k);
+        sg.lineStyle(0);
+        sg.beginFill(0xa855f7, 0.45 * gp);
+        sg.drawCircle(118 * k, 0, 26 * k);
+        sg.beginFill(0xf5d0fe, 0.95);
+        sg.drawCircle(118 * k, 0, 12 * k * gp);
+        sg.endFill();
+      } else if (rigId === 'laser') {
+        // Thermal laser emitter nose + active cutting beam
+        sg.lineStyle(2, 0xfb7185, 0.95);
+        sg.beginFill(0x334155, 0.98);
+        sg.drawPolygon([76 * k, -30 * k, 116 * k, -18 * k, 116 * k, 18 * k, 76 * k, 30 * k]);
+        sg.endFill();
+        sg.lineStyle(0);
+        sg.beginFill(0xfb7185, 0.95);
+        sg.drawCircle(116 * k, 0, 11 * k);
+        sg.endFill();
+        if (p.laserCutActive) {
+          sg.lineStyle(10 * k, 0xfb7185, 0.35);
+          sg.moveTo(118 * k, 0);
+          sg.lineTo(220 * k, 0);
+          sg.lineStyle(4 * k, 0xfff1f2, 0.95);
+          sg.moveTo(118 * k, 0);
+          sg.lineTo(220 * k, 0);
+          sg.lineStyle(0);
+          this._addLight(p.x + Math.cos(p.angle) * 44, p.y + Math.sin(p.angle) * 44, 65, 0xfb7185, 0.55);
+        }
+      }
+
+      // Chassis, Drill, Turret textures (auto-uses custom rig.<rigId> sprite if uploaded!)
+      const customRigTex = rigId !== 'standard' ? this.getAssetTexture(`rig.${rigId}`) : null;
+      const chTex = customRigTex || this.getAssetTexture('rig.chassis');
       const drTex = this.getAssetTexture('rig.drill');
       const tuTex = this.getAssetTexture('rig.turret');
       const sp = window.RIG_SPRITES;
       const an = window.RIG_ANCHORS;
 
-      if (drTex && sp) {
+      const hideStdDrill = Boolean(customRigTex) || rigId === 'laser' || rigId === 'gravity';
+      if (drTex && sp && !hideStdDrill) {
         const dScale = 1 + (p.sizeScale - 1) * 0.25;
         const vibY = p.drillingBlock ? Math.sin(p.spinPhase * 1.1) * 0.35 : 0;
+        const baseDrillTint = rigId === 'cryo' ? 0xbae6fd : (rigId === 'tesla' ? 0x67e8f9 : (rigId === 'harvester' ? 0xfef08a : 0xffffff));
         const drillTint = p.heat > 0.45
           ? (p.heat > 0.8 ? 0xffa07a : 0xffd6b0)
-          : 0xffffff;
+          : baseDrillTint;
         if (p.drillCount >= 2) {
           this.rigDrill1.texture = drTex;
           this.rigDrill1.anchor.set(sp.drill.pivotX / sp.drill.w, sp.drill.pivotY / sp.drill.h);
-          this.rigDrill1.position.set(an.front.x * k, (-26 + vibY) * k);
-          this.rigDrill1.width = sp.drill.w * k * dScale * 0.85;
-          this.rigDrill1.height = sp.drill.h * k * dScale * 0.85;
+          this.rigDrill1.position.set(an.front.x * k, (-28 + vibY) * k);
+          this.rigDrill1.width = sp.drill.w * k * dScale * 0.88;
+          this.rigDrill1.height = sp.drill.h * k * dScale * 0.88;
           this.rigDrill1.tint = drillTint;
           this.rigDrill1.visible = true;
 
           this.rigDrill2.texture = drTex;
           this.rigDrill2.anchor.set(sp.drill.pivotX / sp.drill.w, sp.drill.pivotY / sp.drill.h);
-          this.rigDrill2.position.set(an.front.x * k, (26 - vibY) * k);
-          this.rigDrill2.width = sp.drill.w * k * dScale * 0.85;
-          this.rigDrill2.height = sp.drill.h * k * dScale * 0.85;
+          this.rigDrill2.position.set(an.front.x * k, (28 - vibY) * k);
+          this.rigDrill2.width = sp.drill.w * k * dScale * 0.88;
+          this.rigDrill2.height = sp.drill.h * k * dScale * 0.88;
           this.rigDrill2.tint = drillTint;
           this.rigDrill2.visible = true;
         } else {
@@ -1576,15 +1658,39 @@
           this.rigDrill1.visible = true;
           this.rigDrill2.visible = false;
         }
+      } else {
+        this.rigDrill1.visible = false;
+        this.rigDrill2.visible = false;
       }
 
+      const rigTints = {
+        standard: 0xffffff,
+        twin: 0xffe4b5,
+        pyro: 0xffb4a2,
+        cryo: 0xbbe8ff,
+        tesla: 0x99d6ff,
+        laser: 0xffc2d4,
+        seismo: 0xd6d3a5,
+        harvester: 0xbef7d4,
+        gravity: 0xd8b4fe
+      };
       if (chTex && sp) {
         this.rigChassis.texture = chTex;
-        this.rigChassis.anchor.set(sp.chassis.pivotX / sp.chassis.w, sp.chassis.pivotY / sp.chassis.h);
+        if (customRigTex) {
+          this.rigChassis.anchor.set(0.46, 0.5);
+          const cw = 260 * k;
+          const ch = cw * (customRigTex.height / Math.max(1, customRigTex.width));
+          this.rigChassis.width = cw;
+          this.rigChassis.height = ch;
+        } else {
+          this.rigChassis.anchor.set(sp.chassis.pivotX / sp.chassis.w, sp.chassis.pivotY / sp.chassis.h);
+          this.rigChassis.width = sp.chassis.w * k;
+          this.rigChassis.height = sp.chassis.h * k;
+        }
         this.rigChassis.position.set(0, 0);
-        this.rigChassis.width = sp.chassis.w * k;
-        this.rigChassis.height = sp.chassis.h * k;
-        this.rigChassis.tint = p.invuln > 0 && Math.floor(st.elapsed * 22) % 2 === 0 ? 0xff7777 : 0xffffff;
+        this.rigChassis.tint = p.invuln > 0 && Math.floor(st.elapsed * 22) % 2 === 0
+          ? 0xff7777
+          : (customRigTex ? 0xffffff : (rigTints[rigId] || 0xffffff));
       }
 
       if (tuTex && sp) {
@@ -1596,6 +1702,7 @@
         this.rigTurret.rotation = relAng;
         this.rigTurret.width = sp.turret.w * k;
         this.rigTurret.height = sp.turret.h * k;
+        this.rigTurret.tint = rigTints[rigId] || 0xffffff;
       }
 
       // Aegis hexagonal energy barrier + boost afterburner overlay
@@ -1699,9 +1806,68 @@
     _drawCombatFX(fx, st, minX, maxX, minY, maxY) {
       const p = st.player;
 
-      // Orbiting winged micro-drones (oriented along orbit tangent with thruster trail)
-      if (p.perks.drone > 0) {
-        const count = Math.min(4, 1 + Math.floor(p.perks.drone / 2));
+      // Pyro-Rig: multi-layered animated WebGL flamethrower jet!
+      if (p.flameActive > 0) {
+        const a = p.turretAngle;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const px = -sa, py = ca;
+        const sx = p.x + ca * 18;
+        const sy = p.y + sa * 18;
+        const t = st.elapsed * 26;
+        const intensity = Math.min(1, p.flameActive / 0.16);
+        const layers = [
+          { len: 174, spread: 48, col: 0xdc2626, alpha: 0.42 * intensity },
+          { len: 142, spread: 34, col: 0xf97316, alpha: 0.65 * intensity },
+          { len: 96,  spread: 18, col: 0xfef08a, alpha: 0.88 * intensity }
+        ];
+        for (let li = 0; li < layers.length; li++) {
+          const L = layers[li];
+          const sway = Math.sin(t + li * 2.1) * (10 - li * 2.5);
+          const tipL = L.len * (0.92 + Math.sin(t * 1.4 + li) * 0.1);
+          const midL = tipL * 0.55;
+          fx.beginFill(L.col, L.alpha);
+          fx.drawPolygon([
+            sx + px * 5, sy + py * 5,
+            sx + ca * midL + px * (L.spread * 0.8 + sway * 0.5), sy + sa * midL + py * (L.spread * 0.8 + sway * 0.5),
+            sx + ca * tipL + px * sway, sy + sa * tipL + py * sway,
+            sx + ca * midL - px * (L.spread * 0.8 - sway * 0.5), sy + sa * midL - py * (L.spread * 0.8 - sway * 0.5),
+            sx - px * 5, sy - py * 5
+          ]);
+          fx.endFill();
+        }
+        this._addLight(sx + ca * 78, sy + sa * 78, 125, 0xf97316, 0.58 * intensity);
+      }
+
+      // Cryo-Cutter: continuous crystalline frost beam (+ optional ricochet leg)
+      if (p.cryoBeam && p.cryoBeam.life > 0) {
+        const cb = p.cryoBeam;
+        const alpha = Math.min(1, cb.life / Math.max(0.01, cb.maxLife || 0.22));
+        const drawIceLeg = (x1, y1, x2, y2) => {
+          fx.lineStyle(11, 0x0284c7, 0.32 * alpha);
+          fx.moveTo(x1, y1);
+          fx.lineTo(x2, y2);
+          fx.lineStyle(5, 0x67e8f9, 0.82 * alpha);
+          fx.moveTo(x1, y1);
+          fx.lineTo(x2, y2);
+          fx.lineStyle(2, 0xffffff, 0.95 * alpha);
+          fx.moveTo(x1, y1);
+          fx.lineTo(x2, y2);
+          fx.lineStyle(0);
+          fx.beginFill(0xe0f2fe, 0.9 * alpha);
+          fx.drawCircle(x2, y2, 7.5 * alpha);
+          fx.endFill();
+          this._addLight(x2, y2, 58, 0x38bdf8, 0.48 * alpha);
+        };
+        drawIceLeg(p.x, p.y, cb.x2, cb.y2);
+        if (cb.x3 !== null && cb.y3 !== null) {
+          drawIceLeg(cb.x2, cb.y2, cb.x3, cb.y3);
+        }
+      }
+
+      // Orbiting winged micro-drones (also active as built-in saw drone for Mag-Harvester!)
+      if (p.perks.drone > 0 || p.rigId === 'harvester') {
+        const baseCnt = p.perks.drone > 0 ? Math.min(3, Math.max(1, 1 + Math.floor(p.perks.drone / 2))) : 0;
+        const count = Math.min(4, baseCnt + (p.rigId === 'harvester' ? 1 : 0));
         const orbitR = 54 + (p.sizeScale - 1) * 14;
         for (let i = 0; i < count; i++) {
           const a = p.droneAngle + (i / count) * Math.PI * 2;
@@ -1709,12 +1875,13 @@
           const dy = p.y + Math.sin(a) * orbitR;
           const tang = a + Math.PI * 0.5;
           const ct = Math.cos(tang), stt = Math.sin(tang);
+          const isHarv = p.rigId === 'harvester';
           // Thruster trail arc behind drone
-          fx.lineStyle(2.2, 0x38bdf8, 0.42);
+          fx.lineStyle(2.2, isHarv ? 0x34d399 : 0x38bdf8, 0.45);
           fx.arc(p.x, p.y, orbitR, a - 0.36, a - 0.05);
           // Swept-wing micro-drone hull
-          fx.lineStyle(1.4, 0xe0f2fe, 0.95);
-          fx.beginFill(0x0284c7, 0.95);
+          fx.lineStyle(1.4, isHarv ? 0xfef08a : 0xe0f2fe, 0.95);
+          fx.beginFill(isHarv ? 0x059669 : 0x0284c7, 0.95);
           fx.drawPolygon([
             dx + ct * 10, dy + stt * 10,
             dx - ct * 5 - stt * 8, dy - stt * 5 + ct * 8,
@@ -1726,14 +1893,38 @@
           fx.beginFill(0xffffff, 1);
           fx.drawCircle(dx + ct * 2, dy + stt * 2, 2.4);
           fx.endFill();
-          this._addLight(dx, dy, 24, 0x38bdf8, 0.34);
+          this._addLight(dx, dy, 24, isHarv ? 0x34d399 : 0x38bdf8, 0.34);
         }
       }
 
-      // Player bullets (bright tracer streak + core)
+      // Player bullets (standard tracer, Seismo mortar shell, Grav-Collapser singularity orb)
       for (let i = 0; i < st.bullets.length; i++) {
         const b = st.bullets[i];
         if (b.x < minX || b.x > maxX || b.y < minY || b.y > maxY) continue;
+        if (b.isMortar) {
+          fx.beginFill(0xf97316, 0.35);
+          fx.drawCircle(b.x, b.y, 12);
+          fx.beginFill(0xfacc15, 0.95);
+          fx.drawCircle(b.x, b.y, 6.8);
+          fx.beginFill(0xffffff, 1);
+          fx.drawCircle(b.x, b.y, 3.2);
+          fx.endFill();
+          this._addLight(b.x, b.y, 38, 0xf97316, 0.55);
+          continue;
+        }
+        if (b.isGravOrb) {
+          const gp = 0.8 + 0.2 * Math.sin(st.elapsed * 18 + i);
+          fx.lineStyle(2, 0xe879f9, 0.85);
+          fx.beginFill(0x581c87, 0.85);
+          fx.drawCircle(b.x, b.y, 9.5 * gp);
+          fx.endFill();
+          fx.lineStyle(0);
+          fx.beginFill(0xf5d0fe, 1);
+          fx.drawCircle(b.x, b.y, 4 * gp);
+          fx.endFill();
+          this._addLight(b.x, b.y, 40, 0xc084fc, 0.52);
+          continue;
+        }
         const col = parseHex(b.color, b.isCryo ? 0x38bdf8 : 0xfde047);
         const spd = Math.hypot(b.vx || 0, b.vy || 0) || 1;
         const tx = b.x - (b.vx / spd) * 16;

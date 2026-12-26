@@ -63,6 +63,14 @@ window.ASSET_PATHS = {
     chassis: 'assets/rig/chassis.webp', // корпус 192×128 su, центр (0,0)
     drill: 'assets/rig/drill.webp',     // носовий бур, основа на якорі (+80, 0)
     turret: 'assets/rig/turret.webp',   // башта, вісь на якорі (+10, 0)
+    twin: null,                         // 'assets/rig/chassis_twin.webp'
+    pyro: null,                         // 'assets/rig/chassis_pyro.webp'
+    cryo: null,                         // 'assets/rig/chassis_cryo.webp'
+    tesla: null,                        // 'assets/rig/chassis_tesla.webp'
+    laser: null,                        // 'assets/rig/chassis_laser.webp'
+    seismo: null,                       // 'assets/rig/chassis_seismo.webp'
+    harvester: null,                    // 'assets/rig/chassis_harvester.webp'
+    gravity: null,                      // 'assets/rig/chassis_gravity.webp'
     sideSaw: null,                      // 'assets/rig/side_saw.png'    — бортова пила
     sideShield: null,                   // 'assets/rig/side_shield.png' — бортовий щит
     sideCoil: null                      // 'assets/rig/side_coil.png'   — бортова котушка

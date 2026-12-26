@@ -117,9 +117,15 @@ window.getBestiaryBonuses = function getBestiaryBonuses(save, enemyType) {
 
 // Класи машин-бурів (купівля за злитки в Ангарі)
 window.RIG_CLASSES = [
-  { id: 'standard', icon: 'standard', ingotCost: 0, drillCount: 1, weapon: 'turret',       hpMult: 1.0, speedMult: 1.0,  fireBonus: 1.0 },
-  { id: 'twin',     icon: 'twin',     ingotCost: 3, drillCount: 2, weapon: 'turret',       hpMult: 1.2, speedMult: 0.92, fireBonus: 1.0 },
-  { id: 'pyro',     icon: 'pyro',     ingotCost: 5, drillCount: 1, weapon: 'flamethrower', hpMult: 1.1, speedMult: 1.04, fireBonus: 1.15 }
+  { id: 'standard',  icon: 'standard',  ingotCost: 0,  drillCount: 1, weapon: 'turret',       hpMult: 1.0,  speedMult: 1.00, fireBonus: 1.00, rarity: 'common', accent: '#f59e0b' },
+  { id: 'twin',      icon: 'twin',      ingotCost: 3,  drillCount: 2, weapon: 'twin_turret',  hpMult: 1.2,  speedMult: 0.92, fireBonus: 1.00, rarity: 'rare',   accent: '#fbbf24' },
+  { id: 'pyro',      icon: 'pyro',      ingotCost: 5,  drillCount: 1, weapon: 'flamethrower', hpMult: 1.1,  speedMult: 1.04, fireBonus: 1.25, rarity: 'rare',   accent: '#f97316' },
+  { id: 'cryo',      icon: 'cryo',      ingotCost: 6,  drillCount: 1, weapon: 'cryo_beam',    hpMult: 1.05, speedMult: 1.02, fireBonus: 1.00, rarity: 'rare',   accent: '#38bdf8' },
+  { id: 'tesla',     icon: 'arc',       ingotCost: 7,  drillCount: 1, weapon: 'tesla_arc',    hpMult: 1.1,  speedMult: 1.05, fireBonus: 1.00, rarity: 'epic',   accent: '#22d3ee' },
+  { id: 'laser',     icon: 'laser',     ingotCost: 8,  drillCount: 1, weapon: 'plasma_laser', hpMult: 0.95, speedMult: 1.08, fireBonus: 1.10, rarity: 'epic',   accent: '#fb7185' },
+  { id: 'seismo',    icon: 'collapse',  ingotCost: 9,  drillCount: 1, weapon: 'mortar',       hpMult: 1.4,  speedMult: 0.88, fireBonus: 1.00, rarity: 'epic',   accent: '#eab308' },
+  { id: 'harvester', icon: 'boomerang', ingotCost: 10, drillCount: 1, weapon: 'saw_launcher', hpMult: 1.1,  speedMult: 1.06, fireBonus: 1.00, rarity: 'epic',   accent: '#34d399' },
+  { id: 'gravity',   icon: 'gravity',   ingotCost: 12, drillCount: 1, weapon: 'grav_cannon',  hpMult: 1.0,  speedMult: 1.10, fireBonus: 1.00, rarity: 'epic',   accent: '#c084fc' }
 ];
 
 window.getSelectedRigClass = function getSelectedRigClass(save) {

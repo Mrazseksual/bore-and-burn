@@ -863,22 +863,43 @@ window.MineGame = {
     const st = this.state;
     const p = st.player;
     if (p.boostCd > 0) return;
-    const hasPhase = p.perks.phase_dash > 0;
-    const phasePwr = hasPhase ? this.getPerkPower('phase_dash') : 0;
+    const hasPhase = p.perks.phase_dash > 0 || p.rigId === 'gravity';
+    const isSeismo = p.rigId === 'seismo';
+    const phasePwr = p.perks.phase_dash > 0 ? this.getPerkPower('phase_dash') : (p.rigId === 'gravity' ? 1.5 : 0);
     const nitroMult = (st.consumables && st.consumables.includes('nitro_pack')) ? 0.65 : 1;
-    p.boostCd = (hasPhase ? Math.max(2.0, 5.0 * (1 - Math.min(0.55, 0.28 + phasePwr * 0.06))) : 5.0) * nitroMult;
-    p.boostTimer = hasPhase ? 0.58 : 0.48;
-    p.invuln = Math.max(p.invuln, hasPhase ? 0.55 : 0.42);
-    this.triggerImpact(hasPhase ? 7 : 4.5, 0, hasPhase ? 0.45 : 0.22);
-    this.triggerShockwave(p.x, p.y, hasPhase ? 0.9 : 0.42);
+    p.boostCd = (hasPhase ? Math.max(2.0, 4.6 * (1 - Math.min(0.55, 0.22 + phasePwr * 0.06))) : 5.0) * nitroMult;
+    p.boostTimer = hasPhase ? 0.58 : (isSeismo ? 0.62 : 0.48);
+    p.invuln = Math.max(p.invuln, hasPhase ? 0.62 : (isSeismo ? 0.60 : 0.42));
+    this.triggerImpact(hasPhase || isSeismo ? 7.5 : 4.5, 0, hasPhase || isSeismo ? 0.48 : 0.22);
+    this.triggerShockwave(p.x, p.y, hasPhase || isSeismo ? 0.92 : 0.42);
     this.ensureAudio();
     if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.boost(hasPhase);
     else this.beep(hasPhase ? 260 : 180, 0.14, 'sawtooth', 0.05, 130);
     if (window.GameHaptics) window.GameHaptics.boost();
-    st.rings.push({ x: p.x, y: p.y, r: 10, maxR: hasPhase ? 78 + phasePwr * 10 : 52, color: hasPhase ? '#22d3ee' : '#facc15', life: 0.28, maxLife: 0.28, width: 5 });
-    this.spawnParticles(p.x - Math.cos(p.angle) * 18, p.y - Math.sin(p.angle) * 18, hasPhase ? '#22d3ee' : '#fb923c', 12, 190, 4.2);
-    if (hasPhase) {
-      const blastR = 78 + phasePwr * 10;
+    const ringCol = p.rigId === 'gravity' ? '#c084fc' : (isSeismo ? '#f59e0b' : (hasPhase ? '#22d3ee' : '#facc15'));
+    st.rings.push({ x: p.x, y: p.y, r: 10, maxR: isSeismo ? 135 : (hasPhase ? 84 + phasePwr * 10 : 52), color: ringCol, life: 0.30, maxLife: 0.30, width: 5.5 });
+    this.spawnParticles(p.x - Math.cos(p.angle) * 18, p.y - Math.sin(p.angle) * 18, ringCol, 14, 195, 4.4);
+
+    // Grav-Collapser: Phase Teleport forward 130px, carving destination cavern!
+    if (p.rigId === 'gravity') {
+      const jumpDist = 130;
+      const minX = TILE * 1.6;
+      const maxX = (st.totalCols - 1.6) * TILE;
+      const minY = (st.surfaceOffset + 0.8) * TILE;
+      const maxY = (st.totalRows - 1.6) * TILE;
+      const nx = Math.max(minX, Math.min(maxX, p.x + Math.cos(p.angle) * jumpDist));
+      const ny = Math.max(minY, Math.min(maxY, p.y + Math.sin(p.angle) * jumpDist));
+      this.spawnParticles(p.x, p.y, '#c084fc', 16, 170, 4.5, 'spark');
+      p.x = nx;
+      p.y = ny;
+      this.carveSubCircle(p.x, p.y, 44);
+      st.rings.push({ x: p.x, y: p.y, r: 12, maxR: 92, color: '#e879f9', life: 0.32, maxLife: 0.32, width: 5 });
+      this.spawnParticles(p.x, p.y, '#e879f9', 18, 210, 4.5, 'spark');
+    }
+
+    if (hasPhase || isSeismo) {
+      const blastR = isSeismo ? 135 : (78 + phasePwr * 10);
+      this.carveSubCircle(p.x, p.y, blastR * 0.56);
       const r0 = Math.max(1, Math.floor((p.y - blastR * 0.72) / TILE));
       const r1 = Math.min(st.totalRows - 2, Math.floor((p.y + blastR * 0.72) / TILE));
       const c0 = Math.max(1, Math.floor((p.x - blastR * 0.72) / TILE));
@@ -894,11 +915,70 @@ window.MineGame = {
       }
       for (const e of st.enemies) {
         if (e.hp <= 0) continue;
-        if (Math.hypot(e.x - p.x, e.y - p.y) <= blastR) {
-          this.damageEnemy(e, p.baseTurretDmg * (1.1 + phasePwr * 0.35), { isExplosion: true, stun: 0.9 });
+        const d = Math.hypot(e.x - p.x, e.y - p.y);
+        if (d <= blastR) {
+          this.damageEnemy(e, p.baseTurretDmg * (isSeismo ? 1.85 : (1.1 + phasePwr * 0.35)), { isExplosion: true, stun: isSeismo ? 1.2 : 0.9 });
+          if (isSeismo && d > 1) {
+            const kb = e.boss ? 90 : 210;
+            e.knockVx = (e.knockVx || 0) + ((e.x - p.x) / d) * kb;
+            e.knockVy = (e.knockVy || 0) + ((e.y - p.y) / d) * kb;
+          }
         }
       }
     }
+  },
+
+  detonateRigMortar(x, y, dmg) {
+    const st = this.state;
+    if (!st) return;
+    const blastR = 78;
+    this.carveSubCircle(x, y, 42);
+    st.rings.push({ x, y, r: 10, maxR: blastR, color: '#f59e0b', life: 0.28, maxLife: 0.28, width: 5 });
+    this.spawnParticles(x, y, '#fb923c', 18, 210, 4.4, 'spark');
+    this.triggerImpact(5.5, 0, 0.35);
+    if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.explosion(0.85);
+    for (const e of st.enemies) {
+      if (e.hp <= 0) continue;
+      const d = Math.hypot(e.x - x, e.y - y);
+      if (d <= blastR + e.r) {
+        this.damageEnemy(e, dmg * (1 - 0.35 * (d / (blastR + e.r))), { isExplosion: true, stun: 0.45 });
+      }
+    }
+    if (st.burrows) {
+      for (const brw of st.burrows) {
+        if (!brw.alive || brw.sealed) continue;
+        if (Math.hypot(brw.x - x, brw.y - y) <= blastR + brw.radius) {
+          brw.hp -= dmg * 0.9;
+          brw.flash = 0.14;
+          if (brw.hp <= 0) {
+            brw.alive = false;
+            st.runBurrows = (st.runBurrows || 0) + 1;
+            const reward = Math.round((15 + brw.depthFactor * 25) * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
+            st.runGold += reward;
+            if (st.goldStats) st.goldStats.burrows += reward;
+            this.gainRunXp(8);
+            this.spawnParticles(brw.x, brw.y, '#a855f7', 20, 180, 5);
+            this.addFloater(brw.x, brw.y - 12, window.I18N.t('float.burrow_destroyed', { val: reward }), '#e879f9', 14);
+          }
+        }
+      }
+    }
+  },
+
+  spawnRigGravWell(x, y, dmg) {
+    const st = this.state;
+    if (!st) return;
+    if (st.gravWells.length >= 4) st.gravWells.shift();
+    st.gravWells.push({
+      x, y,
+      r: 86,
+      life: 2.2,
+      maxLife: 2.2,
+      dmg: dmg * 0.85,
+      tickCd: 0.15
+    });
+    st.rings.push({ x, y, r: 8, maxR: 64, color: '#c084fc', life: 0.25, maxLife: 0.25, width: 3.5 });
+    this.spawnParticles(x, y, '#c084fc', 12, 140, 3.6, 'spark');
   },
 
   // BFS по проритих тунелях: глобальний тайловий distMap + точне 12px Flow-Field (subDist) із центруванням по тунелю!
@@ -2430,26 +2510,32 @@ window.MineGame = {
     }
 
     p.drillingBlock = null;
+    p.laserCutActive = false;
     let drillingStone = false;
 
     if (hasInput || isBoosting) {
-      const tipDist = bodyRadius + 8 + (p.sizeScale - 1) * 8;
+      const tipDist = bodyRadius + (p.rigId === 'laser' ? 28 : 8) + (p.sizeScale - 1) * 8;
       const tipX = p.x + Math.cos(p.angle) * tipDist;
       const tipY = p.y + Math.sin(p.angle) * tipDist;
-      const carveR = (p.drillCount >= 2 ? 42 : 33) * (1 + (p.sizeScale - 1) * 0.16);
+      const isTwin = p.drillCount >= 2;
+      const carveR = (isTwin ? 34 : (p.rigId === 'seismo' ? 38 : 33)) * (1 + (p.sizeScale - 1) * 0.16);
+      const perpX = -Math.sin(p.angle) * 22;
+      const perpY = Math.cos(p.angle) * 22;
+      const boundR = isTwin ? carveR + 24 : carveR;
 
       const overdriveMult = p.perks.overdrive > 0
         ? 1 + Math.min(1, p.continuousDrillSec / 2.5) * (0.25 * p.perks.overdrive)
         : 1;
-      const dps = p.baseDrillDps * overdriveMult * (isBoosting ? 2.2 : 1) * this.getBerserkMult();
+      const rigDrillBonus = p.rigId === 'cryo' ? 1.20 : (p.rigId === 'pyro' ? 1.0 + (p.heat || 0) * 0.25 : (p.rigId === 'seismo' ? 1.15 : 1.0));
+      const dps = p.baseDrillDps * overdriveMult * rigDrillBonus * (isBoosting ? 2.2 : 1) * this.getBerserkMult();
 
       const subHp = st.subHp;
       const subCols = st.subCols;
       const subRows = st.subRows;
-      const minSr = Math.max(st.surfaceOffset * SUB, Math.floor((tipY - carveR) / SUB_CELL));
-      const maxSr = Math.min(subRows - SUB - 1, Math.floor((tipY + carveR) / SUB_CELL));
-      const minSc = Math.max(SUB, Math.floor((tipX - carveR) / SUB_CELL));
-      const maxSc = Math.min(subCols - SUB - 1, Math.floor((tipX + carveR) / SUB_CELL));
+      const minSr = Math.max(st.surfaceOffset * SUB, Math.floor((tipY - boundR) / SUB_CELL));
+      const maxSr = Math.min(subRows - SUB - 1, Math.floor((tipY + boundR) / SUB_CELL));
+      const minSc = Math.max(SUB, Math.floor((tipX - boundR) / SUB_CELL));
+      const maxSc = Math.min(subCols - SUB - 1, Math.floor((tipX + boundR) / SUB_CELL));
 
       let hitAnyRock = false;
       let hitChipColor = '#d8b47c';
@@ -2463,7 +2549,14 @@ window.MineGame = {
           const hp = subHp[idx];
           if (hp <= 0) continue; // 0 = порожньо, -1 = стіна шахти
           const wx = (sc + 0.5) * SUB_CELL;
-          const dist = Math.hypot(wx - tipX, wy - tipY);
+          let dist;
+          if (isTwin) {
+            const dL = Math.hypot(wx - (tipX + perpX), wy - (tipY + perpY));
+            const dR = Math.hypot(wx - (tipX - perpX), wy - (tipY - perpY));
+            dist = Math.min(dL, dR);
+          } else {
+            dist = Math.hypot(wx - tipX, wy - tipY);
+          }
           if (dist > carveR) continue;
 
           hitAnyRock = true;
@@ -2493,15 +2586,43 @@ window.MineGame = {
         }
       }
 
+      if (p.rigId === 'laser' && hitAnyRock) {
+        p.laserCutActive = true;
+        if (Math.random() < 0.55) {
+          this.spawnParticles(tipX, tipY, '#fb7185', 2, 130, 3.2, 'spark');
+        }
+      }
+
+      // Tesla-Mole: drilling charges a radial EMP shockwave every 2.4s!
+      if (p.rigId === 'tesla' && hitAnyRock) {
+        p.teslaCharge = (p.teslaCharge || 0) + dt;
+        if (p.teslaCharge >= 2.4) {
+          p.teslaCharge = 0;
+          const empR = 122;
+          this.carveSubCircle(p.x, p.y, 46);
+          st.rings.push({ x: p.x, y: p.y, r: 12, maxR: empR, color: '#22d3ee', life: 0.32, maxLife: 0.32, width: 4.5 });
+          this.spawnParticles(p.x, p.y, '#22d3ee', 16, 190, 3.8, 'spark');
+          if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.aegis();
+          for (const e of st.enemies) {
+            if (e.hp <= 0) continue;
+            if (Math.hypot(e.x - p.x, e.y - p.y) <= empR) {
+              this.damageEnemy(e, p.baseTurretDmg * 1.15, { isArc: true, stun: 0.9 });
+              st.arcs.push({ x1: p.x, y1: p.y, x2: e.x, y2: e.y, life: 0.22, maxLife: 0.22 });
+            }
+          }
+        }
+      }
+
       // Видобуток золотих та янтарних жил при бурінні або проїзді корпусом по викопаній жилі!
       if (st.veins && st.veins.length > 0) {
+        const harvestBonusR = p.rigId === 'harvester' ? 38 : 0;
         for (let i = 0; i < st.veins.length; i++) {
           const v = st.veins[i];
           if (v.collected) continue;
           const vdTip = Math.hypot(v.x - tipX, v.y - tipY);
           const vdBody = Math.hypot(v.x - p.x, v.y - p.y);
-          const touchedTip = vdTip <= carveR + v.r * 0.85;
-          const touchedBody = vdBody <= bodyRadius + v.r * 0.95;
+          const touchedTip = vdTip <= boundR + v.r * 0.85 + harvestBonusR;
+          const touchedBody = vdBody <= bodyRadius + v.r * 0.95 + harvestBonusR;
           if (touchedTip || touchedBody) {
             hitAnyRock = true;
             const vSc = Math.max(0, Math.min(subCols - 1, Math.floor(v.x / SUB_CELL)));
@@ -2521,7 +2642,8 @@ window.MineGame = {
               v.collected = true;
               st.runVeins = (st.runVeins || 0) + 1;
               const radarBonus = (st.radarLvl || 0) >= 3 ? 1.15 : 1;
-              const earned = Math.max(2, Math.round(v.gold * this.getComboMult() * this.getGoldMult() * radarBonus));
+              const harvesterGold = p.rigId === 'harvester' ? 1.15 : 1;
+              const earned = Math.max(2, Math.round(v.gold * this.getComboMult() * this.getGoldMult() * radarBonus * harvesterGold));
               st.runGold += earned;
               if (st.goldStats) st.goldStats.veins += earned;
               this.addMomentum(v.type === 'amber' ? 28 : 16);
@@ -2734,15 +2856,16 @@ window.MineGame = {
       }
     }
 
-    // Дрон-перехоплювач: циркулярна пила на орбіті (еволюція Кривава пила = x1.5 розмір і швидкість!)
-    if (p.perks.drone > 0) {
-      const pwr = this.getPerkPower('drone');
+    // Дрон-перехоплювач: циркулярна пила на орбіті (еволюція Кривава пила = x1.5 розмір і швидкість; у Жнеця — вбудована!)
+    if (p.perks.drone > 0 || p.rigId === 'harvester') {
+      const pwr = p.perks.drone > 0 ? this.getPerkPower('drone') : 1;
       const sawEvo = this.hasEvolution('blood_saw');
       p.droneAngle += dt * ((sawEvo ? 4.8 : 3.2) + pwr * 0.45);
       if (p.droneHitCd > 0) p.droneHitCd -= dt;
       if (p.droneHitCd <= 0) {
         p.droneHitCd = sawEvo ? 0.10 : 0.14;
-        const count = Math.min(3, Math.max(1, Math.ceil(pwr / 1.8)));
+        const baseCnt = p.perks.drone > 0 ? Math.min(3, Math.max(1, Math.ceil(pwr / 1.8))) : 0;
+        const count = Math.min(4, baseCnt + (p.rigId === 'harvester' ? 1 : 0));
         const orbitR = sawEvo ? 60 : 54;
         const hitR = sawEvo ? 26 : 18;
         for (let dIdx = 0; dIdx < count; dIdx++) {
@@ -3157,20 +3280,35 @@ window.MineGame = {
     }
 
     p.muzzleFlash = Math.max(0, p.muzzleFlash - dt * 14);
+    p.flameActive = Math.max(0, (p.flameActive || 0) - dt);
+    if (p.cryoBeam) {
+      p.cryoBeam.life -= dt;
+      if (p.cryoBeam.life <= 0) p.cryoBeam = null;
+    }
+
+    const rapidMult = 1 + p.perks.rapid * 0.30;
+    const rateMult = rapidMult * this.getBerserkMult();
+
     if (p.weapon === 'flamethrower') {
-      // Машина «Вогнеметник»: замість звичайної турелі — постійний ближній вогнемет навколо/поруч із собою!
+      // Пироман: направленный огнемётный конус (178px, 60°) с живой WebGL-струёй пламени и поджогом!
       if (p.fireCd <= 0) {
-        const rapidMult = 1 + p.perks.rapid * 0.30;
-        p.fireCd = 0.22 / (rapidMult * this.getBerserkMult());
-        const range = 128;
+        p.fireCd = 0.16 / rateMult;
+        const aimAng = fireAngle !== null ? fireAngle : p.turretAngle;
+        const range = 178;
+        const coneHalf = 0.56;
         let hitAny = false;
         for (const e of st.enemies) {
           if (e.hp <= 0) continue;
-          if (Math.hypot(e.x - p.x, e.y - p.y) <= range + e.r) {
-            this.damageEnemy(e, p.baseTurretDmg * 0.62 * (p.fireBonus || 1), {
+          const d = Math.hypot(e.x - p.x, e.y - p.y);
+          if (d > range + e.r) continue;
+          let diff = Math.atan2(e.y - p.y, e.x - p.x) - aimAng;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          if (Math.abs(diff) <= coneHalf || d < 52) {
+            this.damageEnemy(e, p.baseTurretDmg * 0.58 * (p.fireBonus || 1.25), {
               isFire: true,
-              burn: 3.0,
-              burnDps: 14 * (p.fireBonus || 1),
+              burn: 3.4,
+              burnDps: 16 * (p.fireBonus || 1.25),
               cryo: p.perks.cryo > 0
             });
             hitAny = true;
@@ -3179,10 +3317,11 @@ window.MineGame = {
         if (st.burrows) {
           for (const brw of st.burrows) {
             if (!brw.alive || brw.sealed) continue;
-            if (Math.hypot(brw.x - p.x, brw.y - p.y) <= range + brw.radius) {
-              brw.hp -= p.baseTurretDmg * 0.65 * (p.fireBonus || 1);
+            const d = Math.hypot(brw.x - p.x, brw.y - p.y);
+            if (d <= range + brw.radius) {
+              brw.hp -= p.baseTurretDmg * 0.60 * (p.fireBonus || 1.25);
               brw.flash = 0.12;
-              this.spawnParticles(brw.x, brw.y, '#fb923c', 3, 90, 2.8);
+              this.spawnParticles(brw.x, brw.y, '#fb923c', 3, 95, 3.0, 'spark');
               if (brw.hp <= 0) {
                 brw.alive = false;
                 st.runBurrows = (st.runBurrows || 0) + 1;
@@ -3198,40 +3337,240 @@ window.MineGame = {
             }
           }
         }
-        if (hitAny) {
-          p.muzzleFlash = 1;
-          p.turretRecoil = 0.7;
-          for (let k = 0; k < 6; k++) {
-            const a = (fireAngle !== null ? fireAngle : p.turretAngle) + (Math.random() - 0.5) * 1.5;
-            this.spawnParticles(p.x + Math.cos(a) * 28, p.y + Math.sin(a) * 28, k % 2 === 0 ? '#fb923c' : '#fde047', 1, 180, 5, 'spark');
+        if (hitAny || fireAngle !== null) {
+          p.flameActive = 0.28;
+          p.muzzleFlash = 0.9;
+          p.turretRecoil = 0.45;
+          for (let k = 0; k < 5; k++) {
+            const a = aimAng + (Math.random() - 0.5) * 0.72;
+            const dist = 26 + Math.random() * 68;
+            this.spawnParticles(p.x + Math.cos(a) * dist, p.y + Math.sin(a) * dist, k % 2 === 0 ? '#fb923c' : '#fde047', 1, 210, 4.6, 'spark');
           }
           if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot('flame');
-          else this.beep(190, 0.05, 'sawtooth', 0.02, -50);
         }
       }
+    } else if (p.weapon === 'cryo_beam' && fireAngle !== null && p.fireCd <= 0) {
+      // Крио-Резак: непрерывный ледяной луч (245px) + заморозка 60% + рикошет луча при перке ricochet!
+      p.fireCd = 0.18 / rateMult;
+      p.muzzleFlash = 0.8;
+      p.turretRecoil = 0.35;
+      const range = 245;
+      const x2 = p.x + Math.cos(fireAngle) * range;
+      const y2 = p.y + Math.sin(fireAngle) * range;
+      let hitTarget = null;
+      let minDist = range;
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        if (this.pointToSegmentDist(e.x, e.y, p.x, p.y, x2, y2) <= e.r + 12) {
+          const d = Math.hypot(e.x - p.x, e.y - p.y);
+          if (d < minDist) { minDist = d; hitTarget = e; }
+          this.damageEnemy(e, p.baseTurretDmg * 0.64, { isCryo: true, cryo: true, cryoDuration: 3.6 });
+          this.spawnParticles(e.x, e.y, '#67e8f9', 3, 95, 2.8, 'spark');
+        }
+      }
+      if (st.burrows) {
+        for (const brw of st.burrows) {
+          if (!brw.alive || brw.sealed) continue;
+          if (this.pointToSegmentDist(brw.x, brw.y, p.x, p.y, x2, y2) <= brw.radius + 10) {
+            brw.hp -= p.baseTurretDmg * 0.60;
+            brw.flash = 0.12;
+            if (brw.hp <= 0) {
+              brw.alive = false;
+              st.runBurrows = (st.runBurrows || 0) + 1;
+              const reward = Math.round((15 + brw.depthFactor * 25) * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
+              st.runGold += reward;
+              if (st.goldStats) st.goldStats.burrows += reward;
+              this.gainRunXp(8);
+              this.spawnParticles(brw.x, brw.y, '#a855f7', 20, 180, 5);
+              this.addFloater(brw.x, brw.y - 12, window.I18N.t('float.burrow_destroyed', { val: reward }), '#e879f9', 14);
+            }
+          }
+        }
+      }
+      const bx2 = hitTarget ? hitTarget.x : x2;
+      const by2 = hitTarget ? hitTarget.y : y2;
+      let bx3 = null, by3 = null;
+      if (hitTarget && p.perks.ricochet > 0) {
+        let bestE = null, bestD = 180;
+        for (const e2 of st.enemies) {
+          if (e2 === hitTarget || e2.hp <= 0) continue;
+          const d2 = Math.hypot(e2.x - bx2, e2.y - by2);
+          if (d2 < bestD) { bestD = d2; bestE = e2; }
+        }
+        if (bestE) {
+          bx3 = bestE.x; by3 = bestE.y;
+          this.damageEnemy(bestE, p.baseTurretDmg * 0.55, { isCryo: true, cryo: true, cryoDuration: 3.6 });
+        }
+      }
+      p.cryoBeam = { x2: bx2, y2: by2, x3: bx3, y3: by3, life: 0.22, maxLife: 0.22 };
+      if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot('laser');
+    } else if (p.weapon === 'tesla_arc' && fireAngle !== null && p.fireCd <= 0) {
+      // Тесла-Крот: катушка бьёт цепной молнией сразу по 3–4 ближайшим врагам!
+      p.fireCd = 0.36 / rateMult;
+      p.muzzleFlash = 1;
+      p.turretRecoil = 0.5;
+      let primary = null, bestD = 260;
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        const d = Math.hypot(e.x - p.x, e.y - p.y);
+        if (d < bestD && this.hasLineOfSight(p.x, p.y, e.x, e.y)) { bestD = d; primary = e; }
+      }
+      if (primary) {
+        const arcDmg = p.baseTurretDmg * 0.92;
+        this.damageEnemy(primary, arcDmg, { isArc: true, cryo: p.perks.cryo > 0 });
+        st.arcs.push({ x1: p.x, y1: p.y, x2: primary.x, y2: primary.y, life: 0.20, maxLife: 0.20 });
+        const jumps = 3 + Math.min(4, p.perks.arc || 0);
+        this.triggerChainLightning(primary.x, primary.y, primary, arcDmg * 0.78, jumps);
+        if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot('laser');
+      } else if (st.burrows) {
+        for (const brw of st.burrows) {
+          if (!brw.alive || brw.sealed) continue;
+          if (Math.hypot(brw.x - p.x, brw.y - p.y) <= 260) {
+            brw.hp -= p.baseTurretDmg * 0.95;
+            brw.flash = 0.14;
+            st.arcs.push({ x1: p.x, y1: p.y, x2: brw.x, y2: brw.y, life: 0.20, maxLife: 0.20 });
+            if (brw.hp <= 0) {
+              brw.alive = false;
+              st.runBurrows = (st.runBurrows || 0) + 1;
+              const reward = Math.round((15 + brw.depthFactor * 25) * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
+              st.runGold += reward;
+              if (st.goldStats) st.goldStats.burrows += reward;
+              this.gainRunXp(8);
+              this.spawnParticles(brw.x, brw.y, '#a855f7', 20, 180, 5);
+              this.addFloater(brw.x, brw.y - 12, window.I18N.t('float.burrow_destroyed', { val: reward }), '#e879f9', 14);
+            }
+            if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot('laser');
+            break;
+          }
+        }
+      }
+    } else if (p.weapon === 'plasma_laser' && fireAngle !== null && p.fireCd <= 0) {
+      // Лазерный Проходчик: пробивной импульсный плазменный луч насквозь через всю очередь жуков!
+      p.fireCd = 0.42 / rateMult;
+      p.muzzleFlash = 1;
+      p.turretRecoil = 1.1;
+      const len = 340;
+      const x2 = p.x + Math.cos(fireAngle) * len;
+      const y2 = p.y + Math.sin(fireAngle) * len;
+      st.lasers.push({ x1: p.x, y1: p.y, x2, y2, life: 0.24, maxLife: 0.24, width: 7.5 });
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        if (this.pointToSegmentDist(e.x, e.y, p.x, p.y, x2, y2) <= e.r + 12) {
+          this.damageEnemy(e, p.baseTurretDmg * 1.38, {
+            isLaser: true,
+            isFire: p.perks.magma > 0,
+            burn: p.perks.magma > 0 ? 2.5 : 0,
+            cryo: p.perks.cryo > 0
+          });
+          this.spawnParticles(e.x, e.y, '#fb7185', 4, 120, 3.0, 'spark');
+        }
+      }
+      if (st.burrows) {
+        for (const brw of st.burrows) {
+          if (!brw.alive || brw.sealed) continue;
+          if (this.pointToSegmentDist(brw.x, brw.y, p.x, p.y, x2, y2) <= brw.radius + 10) {
+            brw.hp -= p.baseTurretDmg * 1.35;
+            brw.flash = 0.14;
+            if (brw.hp <= 0) {
+              brw.alive = false;
+              st.runBurrows = (st.runBurrows || 0) + 1;
+              const reward = Math.round((15 + brw.depthFactor * 25) * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
+              st.runGold += reward;
+              if (st.goldStats) st.goldStats.burrows += reward;
+              this.gainRunXp(8);
+              this.spawnParticles(brw.x, brw.y, '#a855f7', 20, 180, 5);
+              this.addFloater(brw.x, brw.y - 12, window.I18N.t('float.burrow_destroyed', { val: reward }), '#e879f9', 14);
+            }
+          }
+        }
+      }
+      if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot('laser');
+    } else if (p.weapon === 'mortar' && fireAngle !== null && p.fireCd <= 0) {
+      // Сейсмо-Бульдозер: взрывной миномёт, разносящий и жуков, и породу!
+      p.fireCd = 0.62 / rateMult;
+      p.muzzleFlash = 1;
+      p.turretRecoil = 1.4;
+      st.bullets.push({
+        x: p.x + Math.cos(fireAngle) * 8,
+        y: p.y + Math.sin(fireAngle) * 8,
+        vx: Math.cos(fireAngle) * 390,
+        vy: Math.sin(fireAngle) * 390,
+        dmg: p.baseTurretDmg * 1.65,
+        r: 7.5,
+        color: '#f59e0b',
+        life: 0.95,
+        bouncesLeft: 0,
+        bounces: 0,
+        isMortar: true,
+        isCryo: p.perks.cryo > 0
+      });
+      if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot('turret');
+    } else if (p.weapon === 'saw_launcher' && fireAngle !== null && p.fireCd <= 0) {
+      // Магнитный Жнец: пусковая установка возвращающихся дисковых пил-бумерангов!
+      p.fireCd = 0.56 / rateMult;
+      p.muzzleFlash = 0.85;
+      p.turretRecoil = 0.8;
+      st.boomerangs.push({
+        x: p.x + Math.cos(fireAngle) * 10,
+        y: p.y + Math.sin(fireAngle) * 10,
+        vx: Math.cos(fireAngle) * 360,
+        vy: Math.sin(fireAngle) * 360,
+        dmg: p.baseTurretDmg * 1.15,
+        r: 15,
+        life: 1.55,
+        maxLife: 1.55,
+        returning: false,
+        spin: 0,
+        hitCd: {}
+      });
+      if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot('minigun');
+    } else if (p.weapon === 'grav_cannon' && fireAngle !== null && p.fireCd <= 0) {
+      // Грави-Коллапсер: стреляет гравитационными сферами, создающими чёрную дыру!
+      p.fireCd = 0.72 / rateMult;
+      p.muzzleFlash = 0.95;
+      p.turretRecoil = 1.0;
+      st.bullets.push({
+        x: p.x + Math.cos(fireAngle) * 8,
+        y: p.y + Math.sin(fireAngle) * 8,
+        vx: Math.cos(fireAngle) * 410,
+        vy: Math.sin(fireAngle) * 410,
+        dmg: p.baseTurretDmg * 1.15,
+        r: 7.5,
+        color: '#c084fc',
+        life: 0.9,
+        bouncesLeft: 0,
+        bounces: 0,
+        isGravOrb: true,
+        isCryo: p.perks.cryo > 0
+      });
+      if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot('laser');
     } else if (fireAngle !== null && p.fireCd <= 0) {
-      const rapidMult = 1 + p.perks.rapid * 0.30;
-      p.fireCd = 0.28 / (rapidMult * this.getBerserkMult());
+      // Стандартная турель и сдвоенная турель Двухбура (twin_turret)
+      p.fireCd = 0.28 / rateMult;
       p.muzzleFlash = 1;
       p.turretRecoil = 1;
       this.spawnCasing(p.x, p.y, fireAngle);
-      // Виліт кулі з самого центру башти (відступ 3 px), щоб не існувало мертвої зони впритул!
-      const bx = p.x + Math.cos(fireAngle) * 3;
-      const by = p.y + Math.sin(fireAngle) * 3;
       const hasCryo = p.perks.cryo > 0;
-      st.bullets.push({
-        x: bx, y: by,
-        vx: Math.cos(fireAngle) * 580,
-        vy: Math.sin(fireAngle) * 580,
-        dmg: p.baseTurretDmg,
-        r: 4.5,
-        color: hasCryo ? '#67e8f9' : '#38bdf8',
-        life: p.perks.ricochet > 0 ? 1.4 : 0.85,
-        bouncesLeft: p.perks.ricochet > 0 ? Math.min(6, Math.round(1 + this.getPerkPower('ricochet'))) : 0,
-        bounces: 0,
-        isCryo: hasCryo
-      });
-      if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot(p.weapon);
+      const isTwinGun = p.weapon === 'twin_turret';
+      const offsets = isTwinGun ? [-7, 7] : [0];
+      const perpX = -Math.sin(fireAngle);
+      const perpY = Math.cos(fireAngle);
+      for (const off of offsets) {
+        st.bullets.push({
+          x: p.x + Math.cos(fireAngle) * 3 + perpX * off,
+          y: p.y + Math.sin(fireAngle) * 3 + perpY * off,
+          vx: Math.cos(fireAngle) * 580,
+          vy: Math.sin(fireAngle) * 580,
+          dmg: isTwinGun ? p.baseTurretDmg * 0.66 : p.baseTurretDmg,
+          r: isTwinGun ? 4.0 : 4.5,
+          color: hasCryo ? '#67e8f9' : '#38bdf8',
+          life: p.perks.ricochet > 0 ? 1.4 : 0.85,
+          bouncesLeft: p.perks.ricochet > 0 ? Math.min(6, Math.round(1 + this.getPerkPower('ricochet'))) : 0,
+          bounces: 0,
+          isCryo: hasCryo
+        });
+      }
+      if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot(isTwinGun ? 'minigun' : p.weapon);
       else this.beep(360, 0.04, 'sawtooth', 0.02, -110);
     }
 
@@ -3295,9 +3634,24 @@ window.MineGame = {
             break;
           }
         }
-        if (hitBurrow) { st.bullets.splice(i, 1); continue; }
+        if (hitBurrow) {
+          if (b.isMortar) this.detonateRigMortar(b.x, b.y, b.dmg);
+          else if (b.isGravOrb) this.spawnRigGravWell(b.x, b.y, b.dmg);
+          st.bullets.splice(i, 1);
+          continue;
+        }
       }
       if (hitEnemy) {
+        if (b.isMortar) {
+          this.detonateRigMortar(b.x, b.y, b.dmg);
+          st.bullets.splice(i, 1);
+          continue;
+        }
+        if (b.isGravOrb) {
+          this.spawnRigGravWell(b.x, b.y, b.dmg);
+          st.bullets.splice(i, 1);
+          continue;
+        }
         if (b.bouncesLeft > 0) {
           b.bouncesLeft -= 1;
           b.bounces = (b.bounces || 0) + 1;
@@ -3331,6 +3685,16 @@ window.MineGame = {
         ? (bSr < 0 || bSr >= st.subRows || bSc < 0 || bSc >= st.subCols || st.subHp[bSr * st.subCols + bSc] > 0)
         : (st.grid[Math.floor(b.y / TILE)] && st.grid[Math.floor(b.y / TILE)][Math.floor(b.x / TILE)] && st.grid[Math.floor(b.y / TILE)][Math.floor(b.x / TILE)].type !== B_EMPTY);
       if (hitRock) {
+        if (b.isMortar) {
+          this.detonateRigMortar(b.x, b.y, b.dmg);
+          st.bullets.splice(i, 1);
+          continue;
+        }
+        if (b.isGravOrb) {
+          this.spawnRigGravWell(b.x, b.y, b.dmg);
+          st.bullets.splice(i, 1);
+          continue;
+        }
         if (b.bouncesLeft > 0) {
           b.bouncesLeft -= 1;
           b.bounces = (b.bounces || 0) + 1;
@@ -3538,6 +3902,17 @@ window.MineGame = {
           ? window.getBestiaryBonuses(st.bestiarySave, e.type).lootMult
           : 1.0;
         this.gainRunXp(Math.round((e.xp || (e.heavy ? 4 : 2)) * bLoot));
+        // Кріо-Різак: заморожений жук при смерті розколюється на крижані осколки по сусідах!
+        if (p.rigId === 'cryo' && e.cryoTimer > 0) {
+          st.rings.push({ x: e.x, y: e.y, r: 8, maxR: 62, color: '#67e8f9', life: 0.24, maxLife: 0.24, width: 3.5 });
+          this.spawnParticles(e.x, e.y, '#bae6fd', 12, 180, 3.6, 'spark');
+          for (const e2 of st.enemies) {
+            if (e2 === e || e2.hp <= 0) continue;
+            if (Math.hypot(e2.x - e.x, e2.y - e.y) <= 62 + e2.r) {
+              this.damageEnemy(e2, p.baseTurretDmg * 0.55, { isCryo: true, cryo: true, cryoDuration: 2.5 });
+            }
+          }
+        }
         // Камікадзе вибухає при смерті, розносячи породу навколо!
         if (e.explodes) {
           this.detonateKamikaze(e);
