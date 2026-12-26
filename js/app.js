@@ -2948,29 +2948,31 @@ window.AppUI = {
         const cardImg = equipped ? cRare : (r.rarity === 'epic' ? cEpic : (r.rarity === 'rare' ? cRare : cCommon));
         const rigSpriteUrl = r.id === 'standard' ? window.ASSET_PATHS.rig.chassis : (window.ASSET_PATHS.rig && window.ASSET_PATHS.rig[r.id]);
         return `
-          <div class="${cardCls} space-y-1.5" style="background-image:url('${cardImg}');">
-            <div class="flex items-start justify-between gap-2 min-w-0">
-              <div class="min-w-0 flex-1">
-                <div class="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'} truncate">
-                  <span class="px-1 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-[9px] font-mono text-amber-300 shrink-0">T${r.tier || 1}</span>
-                  ${window.getIconSVG(r.icon || r.id, 'w-4 h-4')}
-                  <span class="truncate">${t(`rig.${r.id}.name`)}</span>
-                </div>
-                <div class="text-[11px] text-stone-300/90 leading-snug mt-0.5 break-words">${t(`rig.${r.id}.desc`)}</div>
-              </div>
-              ${rigSpriteUrl ? `<img src="${rigSpriteUrl}" alt="" draggable="false" class="w-12 h-9 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" />` : ''}
+          <div class="${cardCls} overflow-hidden space-y-1.5" style="background-image:url('${cardImg}');padding:13px 12.5%;">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="px-1.5 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-[9px] font-mono font-black text-amber-300 shrink-0">T${r.tier || 1}</span>
+              ${window.getIconSVG(r.icon || r.id, 'w-3.5 h-3.5 shrink-0')}
+              <span class="text-[11px] font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'} truncate min-w-0 flex-1">${t(`rig.${r.id}.name`)}</span>
             </div>
-            <div class="flex items-center justify-between gap-2 pt-0.5">
-              <div class="flex flex-wrap gap-1 text-[10px] font-mono text-stone-300">
-                <span class="px-1.5 py-0.5 rounded bg-stone-950/85 border border-rose-500/40 text-rose-200">DMG ×${(r.dmgMult || 1).toFixed(2)}</span>
-                <span class="px-1.5 py-0.5 rounded bg-stone-950/85 border border-amber-500/40 text-amber-200">DRILL ×${(r.drillMult || 1).toFixed(2)}</span>
-                <span class="px-1.5 py-0.5 rounded bg-stone-950/85 border border-emerald-500/40 text-emerald-200">HP ×${r.hpMult.toFixed(2)}</span>
+            <div class="flex items-center gap-2 min-w-0">
+              ${rigSpriteUrl ? `
+                <div class="w-12 h-10 rounded bg-stone-950/80 border border-stone-700/70 p-0.5 flex items-center justify-center shrink-0">
+                  <img src="${rigSpriteUrl}" alt="" draggable="false" class="w-full h-full object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]" />
+                </div>
+              ` : ''}
+              <p class="text-[10px] text-stone-300/95 leading-snug break-words min-w-0 flex-1 line-clamp-3">${t(`rig.${r.id}.desc`)}</p>
+            </div>
+            <div class="flex items-center justify-between gap-1.5 min-w-0">
+              <div class="flex items-center gap-1 text-[8.5px] font-mono font-bold whitespace-nowrap min-w-0">
+                <span class="px-1 py-0.5 rounded bg-stone-950/85 border border-rose-500/40 text-rose-200">DMG ${(r.dmgMult || 1).toFixed(2)}</span>
+                <span class="px-1 py-0.5 rounded bg-stone-950/85 border border-amber-500/40 text-amber-200">DRL ${(r.drillMult || 1).toFixed(2)}</span>
+                <span class="px-1 py-0.5 rounded bg-stone-950/85 border border-emerald-500/40 text-emerald-200">HP ${r.hpMult.toFixed(2)}</span>
               </div>
               <button
                 type="button"
                 onclick="AppUI.selectOrBuyRig('${r.id}')"
                 ${!unlocked && !canBuy ? 'disabled' : ''}
-                class="shrink-0 px-2.5 py-1.5 rounded text-[10px] font-black uppercase tracking-wide transition ${
+                class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-wide transition ${
                   equipped
                     ? 'bg-sky-500/25 border border-sky-300/70 text-sky-200 cursor-default'
                     : unlocked
@@ -2987,14 +2989,14 @@ window.AppUI = {
       }).join('');
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
-          <div class="ui-modal-frame-tall w-full max-w-md space-y-2.5 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))]">
+          <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');padding:14% 11.5% 13.5% 11.5%;">
+            <div class="flex items-start justify-between gap-2 min-w-0">
+              <div class="min-w-0 flex-1">
                 <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 drop-shadow truncate">${t('hangar.title')}</h2>
-                <p class="text-[11px] text-stone-300/90 leading-snug break-words">${t('hangar.subtitle')}</p>
+                <p class="text-[10px] text-stone-300/90 leading-snug break-words">${t('hangar.subtitle')}</p>
               </div>
-              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-stone-950/90 border border-orange-500/60 text-xs font-mono font-black text-orange-300 shrink-0">
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-stone-950/90 border border-orange-500/60 text-xs font-mono font-black text-orange-300 shrink-0">
                 ${window.UI_ICONS.ingot}${save.ingots || 0}
               </span>
             </div>
