@@ -2130,46 +2130,93 @@ window.MineGame = {
     const subHp = st.subHp;
     const subCols = st.subCols;
     const subRows = st.subRows;
-    const minSr = Math.max(0, Math.floor((entity.y - radius - 2) / SUB_CELL));
-    const maxSr = Math.min(subRows - 1, Math.floor((entity.y + radius + 2) / SUB_CELL));
-    const minSc = Math.max(0, Math.floor((entity.x - radius - 2) / SUB_CELL));
-    const maxSc = Math.min(subCols - 1, Math.floor((entity.x + radius + 2) / SUB_CELL));
-
     let hitWall = false;
-    for (let sr = minSr; sr <= maxSr; sr++) {
-      const rowOff = sr * subCols;
-      const y0 = sr * SUB_CELL;
-      const y1 = y0 + SUB_CELL;
-      for (let sc = minSc; sc <= maxSc; sc++) {
-        const hp = subHp[rowOff + sc];
-        if (hp === 0) continue;
-        const x0 = sc * SUB_CELL;
-        const rx = Math.max(x0, Math.min(entity.x, x0 + SUB_CELL));
-        const ry = Math.max(y0, Math.min(entity.y, y1));
-        const dx = entity.x - rx;
-        const dy = entity.y - ry;
-        const distSq = dx * dx + dy * dy;
-        if (distSq < radius * radius) {
-          // Якщо жук зачепив крихітний виступаючий шматочок недокопаної породи (>= 2 порожніх сусіди) — жук збиває його лапами й не стопориться!
-          if (crushNubs && hp > 0 && sr > st.surfaceOffset * SUB && sr < subRows - SUB - 1 && sc > SUB && sc < subCols - SUB - 1) {
-            let emptyN = 0;
-            if (subHp[rowOff + sc - 1] === 0) emptyN++;
-            if (subHp[rowOff + sc + 1] === 0) emptyN++;
-            if (subHp[rowOff - subCols + sc] === 0) emptyN++;
-            if (subHp[rowOff + subCols + sc] === 0) emptyN++;
-            if (emptyN >= 2) {
-              subHp[rowOff + sc] = 0;
-              this.stampChunkCarve(x0 + SUB_CELL * 0.5, y0 + SUB_CELL * 0.5, 13.5);
-              continue;
+
+    // 2 стабільні ітерації одночасного виштовхування (без каскадного "ескалатора вниз" по рядках!)
+    for (let iter = 0; iter < 2; iter++) {
+      const minSr = Math.max(0, Math.floor((entity.y - radius - 2) / SUB_CELL));
+      const maxSr = Math.min(subRows - 1, Math.floor((entity.y + radius + 2) / SUB_CELL));
+      const minSc = Math.max(0, Math.floor((entity.x - radius - 2) / SUB_CELL));
+      const maxSc = Math.min(subCols - 1, Math.floor((entity.x + radius + 2) / SUB_CELL));
+
+      let sumX = 0, sumY = 0;
+      let maxPen = 0;
+      let count = 0;
+
+      for (let sr = minSr; sr <= maxSr; sr++) {
+        const rowOff = sr * subCols;
+        const y0 = sr * SUB_CELL;
+        const y1 = y0 + SUB_CELL;
+        for (let sc = minSc; sc <= maxSc; sc++) {
+          const hp = subHp[rowOff + sc];
+          if (hp === 0) continue;
+          const x0 = sc * SUB_CELL;
+          const rx = Math.max(x0, Math.min(entity.x, x0 + SUB_CELL));
+          const ry = Math.max(y0, Math.min(entity.y, y1));
+          const dx = entity.x - rx;
+          const dy = entity.y - ry;
+          const distSq = dx * dx + dy * dy;
+          if (distSq < radius * radius) {
+            // Лише Жук-Копач (crushNubs=true) може збивати дрібні крихти породи
+            if (crushNubs && hp > 0 && sr > st.surfaceOffset * SUB && sr < subRows - SUB - 1 && sc > SUB && sc < subCols - SUB - 1) {
+              let emptyN = 0;
+              if (subHp[rowOff + sc - 1] === 0) emptyN++;
+              if (subHp[rowOff + sc + 1] === 0) emptyN++;
+              if (subHp[rowOff - subCols + sc] === 0) emptyN++;
+              if (subHp[rowOff + subCols + sc] === 0) emptyN++;
+              if (emptyN >= 2) {
+                subHp[rowOff + sc] = 0;
+                this.stampChunkCarve(x0 + SUB_CELL * 0.5, y0 + SUB_CELL * 0.5, 13.5);
+                continue;
+              }
             }
+            hitWall = true;
+
+            // Відфільтровуємо внутрішні грані: якщо сусід у напрямку виштовхування теж твердий, не штовхаємо вглиб породи!
+            let nx = 0, ny = 0;
+            let overlap = 0;
+            if (distSq > 0.0001) {
+              const dist = Math.sqrt(distSq);
+              nx = dx / dist;
+              ny = dy / dist;
+              overlap = radius - dist;
+            } else {
+              // Центр сутності опинився всередині клітинки — шукаємо найближчий порожній напрям
+              const cx = x0 + SUB_CELL * 0.5;
+              const cy = y0 + SUB_CELL * 0.5;
+              const odx = entity.x - cx;
+              const ody = entity.y - cy;
+              const od = Math.hypot(odx, ody) || 1;
+              nx = odx / od;
+              ny = ody / od;
+              overlap = radius;
+            }
+
+            if (nx > 0.25 && sc + 1 < subCols && subHp[rowOff + sc + 1] !== 0) nx = 0;
+            else if (nx < -0.25 && sc - 1 >= 0 && subHp[rowOff + sc - 1] !== 0) nx = 0;
+            if (ny > 0.25 && sr + 1 < subRows && subHp[rowOff + subCols + sc] !== 0) ny = 0;
+            else if (ny < -0.25 && sr - 1 >= 0 && subHp[rowOff - subCols + sc] !== 0) ny = 0;
+
+            const nLen = Math.hypot(nx, ny);
+            if (nLen < 0.01) continue;
+            nx /= nLen;
+            ny /= nLen;
+
+            sumX += nx * overlap;
+            sumY += ny * overlap;
+            if (overlap > maxPen) maxPen = overlap;
+            count++;
           }
-          hitWall = true;
-          const dist = Math.sqrt(distSq) || 0.001;
-          const overlap = radius - dist;
-          entity.x += (dx / dist) * overlap;
-          entity.y += (dy / dist) * overlap;
         }
       }
+
+      if (count === 0) break;
+      const sumLen = Math.hypot(sumX, sumY);
+      if (sumLen < 0.001) break;
+      // Зсуваємо рівно на максимальну глибину проникнення уздовж сумарної нормалі (ніколи не телепортує!)
+      const push = Math.min(maxPen, radius * 0.9);
+      entity.x += (sumX / sumLen) * push;
+      entity.y += (sumY / sumLen) * push;
     }
     return hitWall;
   },
@@ -2326,11 +2373,23 @@ window.MineGame = {
     const steps = Math.min(4, Math.max(1, Math.ceil(moveDist / (SUB_CELL * 0.55))));
     const stepDt = dt / steps;
     for (let s = 0; s < steps; s++) {
+      const prevPX = p.x;
+      const prevPY = p.y;
       p.x += p.vx * stepDt;
       p.y += p.vy * stepDt;
       this.clampToMineBounds(p, bodyRadius);
       this.resolveSolidBlocks(p, bodyRadius);
       this.clampToMineBounds(p, bodyRadius);
+      // Страховка: якщо центр бура опинився всередині твердої 12px породи — відкат у попередню безпечну точку!
+      if (st.subHp) {
+        const psr = Math.floor(p.y / SUB_CELL);
+        const psc = Math.floor(p.x / SUB_CELL);
+        if (psr >= 0 && psr < st.subRows && psc >= 0 && psc < st.subCols && st.subHp[psr * st.subCols + psc] !== 0) {
+          p.x = prevPX;
+          p.y = prevPY;
+          break;
+        }
+      }
     }
 
     p.drillingBlock = null;
