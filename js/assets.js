@@ -87,10 +87,10 @@ window.ASSET_PATHS = {
     burrow: 'assets/enemies/burrow.webp',
     boss_alpha: 'assets/enemies/boss_alpha.webp',
     boss_queen: 'assets/enemies/boss_queen.webp',
-    boss_cryo: null,   // 'assets/enemies/boss_cryo.webp'
-    boss_magma: null,  // 'assets/enemies/boss_magma.webp'
-    boss_volt: null,   // 'assets/enemies/boss_volt.webp'
-    boss_titan: null   // 'assets/enemies/boss_titan.webp'
+    boss_cryo: 'assets/enemies/boss_cryo.webp',
+    boss_magma: 'assets/enemies/boss_magma.webp',
+    boss_volt: 'assets/enemies/boss_volt.webp',
+    boss_titan: 'assets/enemies/boss_titan.webp'
   }
 };
 
