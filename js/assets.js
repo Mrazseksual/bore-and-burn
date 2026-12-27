@@ -121,7 +121,7 @@ window.ASSET_PATHS = {
 
 window.IMAGES = {};
 
-window.ASSET_VER = '20261227b';
+window.ASSET_VER = '20261227c';
 
 window.loadConfiguredAssets = function loadConfiguredAssets() {
   function walk(group, prefix) {

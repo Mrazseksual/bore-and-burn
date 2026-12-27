@@ -70,7 +70,7 @@ window.LOCALES = {
 
     // Модальне вікно Майстерні та Скіни бура (зміна кожні 5 рівнів УСІХ характеристик)
     'workshop.title': 'Майстерня Бура',
-    'workshop.per_rig_hint': 'Окрема прокачка для цієї машини ({cur}/40)',
+    'workshop.per_rig_hint': 'Окрема прокачка для цієї машини ({cur}/{max})',
     'workshop.total_level': 'Модифікація Mk.{tier} · Покращень: {lvl}',
     'workshop.evo_rule': 'Новий корпус — коли ВСІ 4 пункти досягнуть {target}-го рівня:',
     'workshop.max_skin': 'Максимальна еволюція корпусу (25/25)!',
@@ -306,8 +306,8 @@ window.LOCALES = {
     'smelter.claimed_toast': 'Отримано злитків: +{n}!',
     'hangar.title': 'Ангар машин',
     'hangar.subtitle': 'Купуй унікальні бурові машини за злитки з Плавильні або босів.',
-    'hangar.upg_badge': '{cur}/40',
-    'hangar.start_hint': 'Старт ≈ {prev} LV.6 · до +6 зверху',
+    'hangar.upg_badge': '{cur}/{max}',
+    'hangar.start_hint': 'На LV.5 = {prev} ({prevMax}) · макс. {max}',
     'hangar.buy_ingots': '{cost} зл.',
     'hangar.need_ingots': 'Потрібно {need} злитків! Переплав золото у Плавильні.',
 
@@ -740,8 +740,8 @@ window.LOCALES = {
     'smelter.claimed_toast': 'Claimed +{n} Alloy Ingot(s)!',
     'hangar.title': 'Rig Hangar',
     'hangar.subtitle': 'Unlock unique drill rigs with Alloy Ingots from Smelter or bosses.',
-    'hangar.upg_badge': '{cur}/40',
-    'hangar.start_hint': 'Starts ≈ {prev} LV.6 · up to +6 higher',
+    'hangar.upg_badge': '{cur}/{max}',
+    'hangar.start_hint': 'At LV.5 = {prev} ({prevMax}) · max {max}',
     'hangar.buy_ingots': '{cost} Ing.',
     'hangar.need_ingots': 'Need {need} Ingots! Smelt gold in the Smelter.',
 

@@ -2685,14 +2685,16 @@ window.AppUI = {
     if (modal === 'workshop') {
       const rig = window.getSelectedRigClass(save);
       const rigUpg = window.getRigUpgrades(save, rig.id);
+      const rigMax = window.getRigMaxStatLevel(rig);
+      const rigMaxTotal = window.getRigMaxTotalLevel(rig);
       const rigTotal = window.getRigUpgradeTotal(save, rig.id);
       const rigSpriteUrl = rig.id === 'standard' ? window.ASSET_PATHS.rig.chassis : (window.ASSET_PATHS.rig && window.ASSET_PATHS.rig[rig.id]);
       const totalLvl = rigTotal;
       const skin = window.getSkinTierInfo(save);
       const targetMilestone = skin.nextMilestone;
 
-      // Чекліст 4 характеристик до чергової п'ятірки (5 / 10)
-      const milestoneBadges = targetMilestone && targetMilestone <= 10
+      // Чекліст 4 характеристик до чергової п'ятірки (5 / 10 / 15 / 20 / 25)
+      const milestoneBadges = targetMilestone && targetMilestone <= rigMax
         ? window.WORKSHOP_UPGRADES.map(u => {
             const cur = rigUpg[u.id] || 0;
             const reached = cur >= targetMilestone;
@@ -2715,14 +2717,14 @@ window.AppUI = {
       const wsLvl = window.getBuildingLevel(save, 'workshop') || 1;
       const wsCap = window.getWorkshopStatCap(save);
       const wsNext = window.getBuildingNextCost(save, 'workshop');
-      const nextCapVal = wsNext ? [5, 7, 8, 9, 10][wsNext.nextLvl - 1] : 10;
+      const nextCapVal = wsNext ? [5, 10, 15, 25, 50][wsNext.nextLvl - 1] : 50;
       const canWsUpg = wsNext && (save.ingots || 0) >= wsNext.cost;
 
       const upgHTML = window.WORKSHOP_UPGRADES.map(u => {
         const cur = rigUpg[u.id] || 0;
-        const statMax = u.max;
+        const statMax = rigMax;
         const effCur = window.getEffectiveUpgradeLevel(rig, cur);
-        const isMax = cur >= u.max;
+        const isMax = cur >= statMax;
         const isCapped = !isMax && cur >= wsCap;
         const cost = window.getUpgradeCost(u, cur, rig.tier || 1);
         const canAfford = save.gold >= cost && !isMax && !isCapped;
@@ -2776,7 +2778,7 @@ window.AppUI = {
               ${rigSpriteUrl ? `<img src="${rigSpriteUrl}" alt="" draggable="false" class="w-9 h-7 object-contain shrink-0" />` : ''}
               <div class="min-w-0 flex-1">
                 <div class="text-[10.5px] font-black uppercase tracking-wide text-amber-200 truncate">${t(`rig.${rig.id}.name`)}</div>
-                <div class="text-[9px] text-stone-400 truncate">${t('workshop.per_rig_hint', { cur: rigTotal })}</div>
+                <div class="text-[9px] text-stone-400 truncate">${t('workshop.per_rig_hint', { cur: rigTotal, max: rigMaxTotal })}</div>
               </div>
             </div>
 
@@ -2969,12 +2971,15 @@ window.AppUI = {
         const isEpic = !equipped && r.rarity === 'epic';
         const cardPad = isEpic ? '24px 17%' : '20px 15%';
         const rigTotal = window.getRigUpgradeTotal ? window.getRigUpgradeTotal(save, r.id) : 0;
+        const rigMax = window.getRigMaxStatLevel ? window.getRigMaxStatLevel(r) : 10;
+        const rigMaxTotal = window.getRigMaxTotalLevel ? window.getRigMaxTotalLevel(r) : (rigMax * 4);
         const prevRig = (r.tier || 1) > 1 ? (window.RIG_CLASSES || []).find(x => x.tier === (r.tier - 1)) : null;
+        const prevMax = prevRig && window.getRigMaxStatLevel ? window.getRigMaxStatLevel(prevRig) : 10;
         return `
           <div class="${cardCls} overflow-hidden space-y-1.5" style="background-image:url('${cardImg}');padding:${cardPad};">
             <div class="flex items-center justify-between gap-1.5 min-w-0">
               <span class="text-[11px] font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'} truncate min-w-0 flex-1">${t(`rig.${r.id}.name`)}</span>
-              ${unlocked ? `<span class="shrink-0 px-1.5 py-0.5 rounded text-[8px] font-mono font-bold border ${rigTotal >= 40 ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300' : 'bg-stone-950/85 border-amber-500/40 text-amber-300'}">${t('hangar.upg_badge', { cur: rigTotal })}</span>` : ''}
+              ${unlocked ? `<span class="shrink-0 px-1.5 py-0.5 rounded text-[8px] font-mono font-bold border ${rigTotal >= rigMaxTotal ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300' : 'bg-stone-950/85 border-amber-500/40 text-amber-300'}">${t('hangar.upg_badge', { cur: rigTotal, max: rigMaxTotal })}</span>` : ''}
             </div>
             <div class="flex items-center gap-2 min-w-0">
               ${rigSpriteUrl ? `
@@ -2984,7 +2989,7 @@ window.AppUI = {
               ` : ''}
               <div class="min-w-0 flex-1">
                 <p class="text-[9.5px] text-stone-300/95 leading-snug break-words line-clamp-3">${t(`rig.${r.id}.desc`)}</p>
-                ${!unlocked && prevRig ? `<p class="text-[8.5px] text-amber-300/90 font-semibold leading-tight mt-0.5 truncate">${t('hangar.start_hint', { prev: t(`rig.${prevRig.id}.name`) })}</p>` : ''}
+                ${!unlocked && prevRig ? `<p class="text-[8.5px] text-amber-300/90 font-semibold leading-tight mt-0.5 truncate">${t('hangar.start_hint', { prev: t(`rig.${prevRig.id}.name`), prevMax, max: rigMax })}</p>` : ''}
               </div>
             </div>
             <div class="flex items-center justify-between gap-1 min-w-0">

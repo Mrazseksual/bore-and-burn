@@ -19,14 +19,33 @@ window.getMineGoldMult = function getMineGoldMult(mineLevel) {
   return Math.pow(1.22, 24) * Math.pow(1.12, lvl - 25);
 };
 
-window.RIG_UPGRADE_MAX = 10;
-window.RIG_TIER_OFFSET_STEP = 6; // T2 LV.0 = T1 LV.6, T2 LV.4 = T1 LV.10, T2 LV.10 = +6 above T1 max
+window.RIG_UPGRADE_STEP = 5;
+
+window.getRigMaxStatLevel = function getRigMaxStatLevel(rigOrTier) {
+  const tier = typeof rigOrTier === 'number'
+    ? Math.max(1, rigOrTier)
+    : Math.max(1, (rigOrTier && rigOrTier.tier) || 1);
+  return 10 + (tier - 1) * window.RIG_UPGRADE_STEP; // T1=10, T2=15, T3=20, ..., T9=50
+};
+
+window.getRigMaxTotalLevel = function getRigMaxTotalLevel(rigOrTier) {
+  return window.getRigMaxStatLevel(rigOrTier) * 4; // T1=40, T2=60, T3=80, ..., T9=200
+};
 
 window.getEffectiveUpgradeLevel = function getEffectiveUpgradeLevel(rigOrTier, localLvl) {
   const tier = typeof rigOrTier === 'number'
     ? Math.max(1, rigOrTier)
     : Math.max(1, (rigOrTier && rigOrTier.tier) || 1);
-  return (tier - 1) * window.RIG_TIER_OFFSET_STEP + Math.max(0, Math.floor(localLvl || 0));
+  const maxLvl = window.getRigMaxStatLevel(tier);
+  const l = Math.max(0, Math.min(maxLvl, Math.floor(localLvl || 0)));
+  if (tier === 1) return l;
+  const prevMax = window.getRigMaxStatLevel(tier - 1);
+  const catchup = 5; // At local LV.5, the new rig equals the previous rig at its MAX!
+  if (l <= catchup) {
+    return (prevMax - catchup) + l;
+  }
+  const span = Math.max(1, maxLvl - catchup);
+  return prevMax + ((l - catchup) / span) * window.RIG_UPGRADE_STEP;
 };
 
 window.WORKSHOP_UPGRADES = [
@@ -301,7 +320,7 @@ window.getSmelterConfigForSave = function getSmelterConfigForSave(save) {
 
 window.getWorkshopStatCap = function getWorkshopStatCap(save) {
   const lvl = Math.max(1, Math.min(5, window.getBuildingLevel(save, 'workshop') || 1));
-  return [5, 7, 8, 9, 10][lvl - 1];
+  return [5, 10, 15, 25, 50][lvl - 1];
 };
 
 window.getRigUpgrades = function getRigUpgrades(save, rigId) {
@@ -658,8 +677,12 @@ window.getSkinTierInfo = function getSkinTierInfo(saveOrMinLvl) {
 };
 
 window.getUpgradeCost = function getUpgradeCost(upgDef, currentLvl, rigTier = 1) {
-  const tierMult = Math.pow(1.42, Math.max(0, (rigTier || 1) - 1));
-  return Math.round(upgDef.baseCost * tierMult * Math.pow(upgDef.costMult, currentLvl));
+  const tierMult = Math.pow(1.30, Math.max(0, (rigTier || 1) - 1));
+  if (currentLvl <= 20) {
+    return Math.round(upgDef.baseCost * tierMult * Math.pow(upgDef.costMult, currentLvl));
+  }
+  const base20 = upgDef.baseCost * tierMult * Math.pow(upgDef.costMult, 20);
+  return Math.round(base20 * Math.pow(1.10, currentLvl - 20));
 };
 
 window.MINE_MUTATORS = [
