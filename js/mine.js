@@ -2032,6 +2032,28 @@ window.MineGame = {
 
     const typeId = opts.type || this.pickAdaptiveEnemyType(aggressiveSurge);
     const def = ENEMY_TYPES[typeId] || ENEMY_TYPES.rusher;
+    if (opts.boss) {
+      // Гарантовано розчищаємо просторий грот під боса, щоб він ніколи не з'являвся й не застрягав у камені!
+      spawnX = Math.max(TILE * 2.2, Math.min((cols - 2.2) * TILE, spawnX));
+      spawnY = Math.max((st.surfaceOffset + 2.2) * TILE, Math.min((rows - 2.2) * TILE, spawnY));
+      if (typeof this.carveSubCircle === 'function') {
+        this.carveSubCircle(spawnX, spawnY, 58);
+      }
+      const br = Math.floor(spawnY / TILE);
+      const bc = Math.floor(spawnX / TILE);
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const rr = br + dr, cc = bc + dc;
+          if (rr > st.surfaceOffset && rr < rows - 1 && cc > 0 && cc < cols - 1) {
+            if (st.grid[rr] && st.grid[rr][cc]) {
+              st.grid[rr][cc].type = B_EMPTY;
+              st.grid[rr][cc].hp = 0;
+              st.grid[rr][cc].maxHp = 0;
+            }
+          }
+        }
+      }
+    }
     const progress = st.elapsed / Math.max(1, st.totalDuration);
     const lvlScale = 1 + p.totalLvl * 0.045;
     const perkScale = 1 + this.getTotalPerkPower() * 0.17 + Math.max(0, progress - 0.35) * 0.6;
@@ -2227,12 +2249,9 @@ window.MineGame = {
       st.shake = Math.max(st.shake, 9);
       this.beep(140, 0.30, 'sawtooth', 0.08, -60);
       for (let i = 0; i < 3; i++) this.spawnMonster(true, { type: 'digger' });
-      const ang = Math.random() * Math.PI * 2;
       this.spawnMonster(true, {
         type: 'digger',
-        boss: true,
-        x: Math.max(TILE * 2, Math.min((st.totalCols - 2) * TILE, p.x + Math.cos(ang) * TILE * 8)),
-        y: Math.max((st.surfaceOffset + 2) * TILE, Math.min((st.totalRows - 2) * TILE, p.y + Math.sin(ang) * TILE * 8))
+        boss: true
       });
     }
     // 3:00 — Пробудження нір

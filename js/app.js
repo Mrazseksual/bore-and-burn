@@ -759,20 +759,23 @@ window.AppUI = {
     const save = window.AppState.save;
     const def = window.WORKSHOP_UPGRADES.find(u => u.id === upgId);
     if (!def) return;
-    const cur = save.upgrades[upgId] || 0;
+    const rig = window.getSelectedRigClass(save);
+    const rigUpg = window.getRigUpgrades(save, rig.id);
+    const cur = rigUpg[upgId] || 0;
     const cap = window.getWorkshopStatCap(save);
     if (cur >= def.max) return;
     if (cur >= cap) {
       this.showToast(window.I18N.t('build.cap_hint', { cap }));
       return;
     }
-    const cost = window.getUpgradeCost(def, cur);
+    const cost = window.getUpgradeCost(def, cur, rig.tier || 1);
     if (save.gold < cost) return;
 
     const prevTier = window.getSkinTierInfo(save).tier;
 
     save.gold -= cost;
-    save.upgrades[upgId] = cur + 1;
+    rigUpg[upgId] = cur + 1;
+    save.upgrades = rigUpg;
     window.writeSave(save);
 
     const nextSkin = window.getSkinTierInfo(save);
@@ -2680,14 +2683,18 @@ window.AppUI = {
     }
 
     if (modal === 'workshop') {
-      const totalLvl = window.getTotalDrillLevel(save);
+      const rig = window.getSelectedRigClass(save);
+      const rigUpg = window.getRigUpgrades(save, rig.id);
+      const rigTotal = window.getRigUpgradeTotal(save, rig.id);
+      const rigSpriteUrl = rig.id === 'standard' ? window.ASSET_PATHS.rig.chassis : (window.ASSET_PATHS.rig && window.ASSET_PATHS.rig[rig.id]);
+      const totalLvl = rigTotal;
       const skin = window.getSkinTierInfo(save);
       const targetMilestone = skin.nextMilestone;
 
-      // Чекліст 4 характеристик до чергової п'ятірки (5 / 10 / 15 / 20 / 25)
-      const milestoneBadges = targetMilestone
+      // Чекліст 4 характеристик до чергової п'ятірки (5 / 10)
+      const milestoneBadges = targetMilestone && targetMilestone <= 10
         ? window.WORKSHOP_UPGRADES.map(u => {
-            const cur = save.upgrades[u.id] || 0;
+            const cur = rigUpg[u.id] || 0;
             const reached = cur >= targetMilestone;
             return `
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-mono font-bold ${
@@ -2708,28 +2715,33 @@ window.AppUI = {
       const wsLvl = window.getBuildingLevel(save, 'workshop') || 1;
       const wsCap = window.getWorkshopStatCap(save);
       const wsNext = window.getBuildingNextCost(save, 'workshop');
-      const nextCapVal = wsNext ? [5, 10, 15, 20, 999][wsNext.nextLvl - 1] : 999;
+      const nextCapVal = wsNext ? [5, 7, 8, 9, 10][wsNext.nextLvl - 1] : 10;
       const canWsUpg = wsNext && (save.ingots || 0) >= wsNext.cost;
 
       const upgHTML = window.WORKSHOP_UPGRADES.map(u => {
-        const cur = save.upgrades[u.id] || 0;
+        const cur = rigUpg[u.id] || 0;
         const statMax = u.max;
+        const effCur = window.getEffectiveUpgradeLevel(rig, cur);
         const isMax = cur >= u.max;
         const isCapped = !isMax && cur >= wsCap;
-        const cost = window.getUpgradeCost(u, cur);
+        const cost = window.getUpgradeCost(u, cur, rig.tier || 1);
         const canAfford = save.gold >= cost && !isMax && !isCapped;
+        const pct = Math.min(100, Math.round((cur / Math.max(1, statMax)) * 100));
 
         return `
           <div class="ui-card-common space-y-1.5" style="background-image:url('${cCommon}');">
             <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
+              <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="text-xs font-black uppercase tracking-wide text-amber-100 leading-tight">${t(`upg.${u.id}.name`)}</span>
-                  <span class="text-[10px] font-mono ${isCapped ? 'text-orange-300 font-bold' : 'text-amber-300/90'}">LV.${cur}/${statMax}</span>
+                  <span class="text-[10px] font-mono ${isMax ? 'text-emerald-300 font-bold' : (isCapped ? 'text-orange-300 font-bold' : 'text-amber-300/90')}">${cur}/${statMax}</span>
                 </div>
-                <div class="text-[11px] text-stone-300/85 leading-snug mt-0.5 break-words">${t(`upg.${u.id}.desc`)}</div>
+                <div class="w-full h-1 rounded-full bg-stone-950/90 overflow-hidden mt-1">
+                  <div class="h-full rounded-full ${isMax ? 'bg-emerald-400' : 'bg-amber-400'}" style="width:${pct}%"></div>
+                </div>
+                <div class="text-[10px] text-stone-300/85 leading-snug mt-0.5 break-words">${t(`upg.${u.id}.desc`)}</div>
               </div>
-              <span class="text-[11px] font-mono font-bold text-amber-300 shrink-0">${u.formatStat(cur)}</span>
+              <span class="text-[11px] font-mono font-bold text-amber-300 shrink-0">${u.formatStat(effCur)}</span>
             </div>
             <button
               type="button"
@@ -2751,13 +2763,20 @@ window.AppUI = {
       }).join('');
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
-          <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[94vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
-            <div class="flex items-center justify-between gap-2">
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))]">
+          <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[94vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');padding:15.5% 14.5% 14.5% 14.5%;">
+            <div class="flex items-center justify-between gap-2 min-w-0">
               <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 drop-shadow truncate">${t('workshop.title')} · LV.${wsLvl}</h2>
               <div class="flex items-center gap-1 shrink-0">
                 <span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-[11px] font-mono font-black text-amber-300">${window.UI_ICONS.coin}${save.gold}</span>
                 <span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-stone-950/90 border border-orange-500/50 text-[11px] font-mono font-black text-orange-300">${window.UI_ICONS.ingot}${save.ingots || 0}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 px-2 py-1 rounded-lg bg-stone-950/75 border border-stone-700/70 min-w-0">
+              ${rigSpriteUrl ? `<img src="${rigSpriteUrl}" alt="" draggable="false" class="w-9 h-7 object-contain shrink-0" />` : ''}
+              <div class="min-w-0 flex-1">
+                <div class="text-[10.5px] font-black uppercase tracking-wide text-amber-200 truncate">${t(`rig.${rig.id}.name`)}</div>
+                <div class="text-[9px] text-stone-400 truncate">${t('workshop.per_rig_hint', { cur: rigTotal })}</div>
               </div>
             </div>
 
@@ -2949,10 +2968,13 @@ window.AppUI = {
         const rigSpriteUrl = r.id === 'standard' ? window.ASSET_PATHS.rig.chassis : (window.ASSET_PATHS.rig && window.ASSET_PATHS.rig[r.id]);
         const isEpic = !equipped && r.rarity === 'epic';
         const cardPad = isEpic ? '24px 17%' : '20px 15%';
+        const rigTotal = window.getRigUpgradeTotal ? window.getRigUpgradeTotal(save, r.id) : 0;
+        const prevRig = (r.tier || 1) > 1 ? (window.RIG_CLASSES || []).find(x => x.tier === (r.tier - 1)) : null;
         return `
           <div class="${cardCls} overflow-hidden space-y-1.5" style="background-image:url('${cardImg}');padding:${cardPad};">
-            <div class="flex items-center min-w-0">
+            <div class="flex items-center justify-between gap-1.5 min-w-0">
               <span class="text-[11px] font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'} truncate min-w-0 flex-1">${t(`rig.${r.id}.name`)}</span>
+              ${unlocked ? `<span class="shrink-0 px-1.5 py-0.5 rounded text-[8px] font-mono font-bold border ${rigTotal >= 40 ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300' : 'bg-stone-950/85 border-amber-500/40 text-amber-300'}">${t('hangar.upg_badge', { cur: rigTotal })}</span>` : ''}
             </div>
             <div class="flex items-center gap-2 min-w-0">
               ${rigSpriteUrl ? `
@@ -2960,7 +2982,10 @@ window.AppUI = {
                   <img src="${rigSpriteUrl}" alt="" draggable="false" class="w-full h-full object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]" />
                 </div>
               ` : ''}
-              <p class="text-[9.5px] text-stone-300/95 leading-snug break-words min-w-0 flex-1 line-clamp-3">${t(`rig.${r.id}.desc`)}</p>
+              <div class="min-w-0 flex-1">
+                <p class="text-[9.5px] text-stone-300/95 leading-snug break-words line-clamp-3">${t(`rig.${r.id}.desc`)}</p>
+                ${!unlocked && prevRig ? `<p class="text-[8.5px] text-amber-300/90 font-semibold leading-tight mt-0.5 truncate">${t('hangar.start_hint', { prev: t(`rig.${prevRig.id}.name`) })}</p>` : ''}
+              </div>
             </div>
             <div class="flex items-center justify-between gap-1 min-w-0">
               <div class="flex items-center gap-0.5 text-[7.5px] font-mono font-bold whitespace-nowrap min-w-0">

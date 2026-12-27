@@ -19,13 +19,23 @@ window.getMineGoldMult = function getMineGoldMult(mineLevel) {
   return Math.pow(1.22, 24) * Math.pow(1.12, lvl - 25);
 };
 
+window.RIG_UPGRADE_MAX = 10;
+window.RIG_TIER_OFFSET_STEP = 6; // T2 LV.0 = T1 LV.6, T2 LV.4 = T1 LV.10, T2 LV.10 = +6 above T1 max
+
+window.getEffectiveUpgradeLevel = function getEffectiveUpgradeLevel(rigOrTier, localLvl) {
+  const tier = typeof rigOrTier === 'number'
+    ? Math.max(1, rigOrTier)
+    : Math.max(1, (rigOrTier && rigOrTier.tier) || 1);
+  return (tier - 1) * window.RIG_TIER_OFFSET_STEP + Math.max(0, Math.floor(localLvl || 0));
+};
+
 window.WORKSHOP_UPGRADES = [
   {
     id: 'drillDmg',
-    max: 999,
+    max: 10,
     icon: 'drillDmg',
     baseCost: 80,
-    costMult: 1.22,
+    costMult: 1.24,
     getValue(lvl) {
       const at = (l) => {
         const base = 10 + l * 4.5 + l * l * 0.12;
@@ -42,10 +52,10 @@ window.WORKSHOP_UPGRADES = [
   },
   {
     id: 'speed',
-    max: 999,
+    max: 10,
     icon: 'speed',
     baseCost: 75,
-    costMult: 1.21,
+    costMult: 1.23,
     getValue(lvl) {
       // До LV.25 лінійно (3.0 -> 6.75), далі плавно прямує до стелі ~8.75 бл/сек (інакше бур вилітає з керування)
       const v = lvl <= 25 ? 3.0 + lvl * 0.15 : 6.75 + 2.0 * (1 - Math.exp(-(lvl - 25) / 80));
@@ -57,10 +67,10 @@ window.WORKSHOP_UPGRADES = [
   },
   {
     id: 'drillSize',
-    max: 999,
+    max: 10,
     icon: 'drillSize',
     baseCost: 90,
-    costMult: 1.22,
+    costMult: 1.24,
     getValue(lvl) {
       // До LV.25 лінійно (1.00 -> 1.85), далі плавно прямує до стелі ~2.35x
       const v = lvl <= 25 ? 1.0 + lvl * 0.034 : 1.85 + 0.5 * (1 - Math.exp(-(lvl - 25) / 100));
@@ -72,10 +82,10 @@ window.WORKSHOP_UPGRADES = [
   },
   {
     id: 'turretDmg',
-    max: 999,
+    max: 10,
     icon: 'turretDmg',
     baseCost: 80,
-    costMult: 1.22,
+    costMult: 1.24,
     getValue(lvl) {
       return Math.round(20 + lvl * 4 + lvl * lvl * 0.08);
     },
@@ -291,7 +301,28 @@ window.getSmelterConfigForSave = function getSmelterConfigForSave(save) {
 
 window.getWorkshopStatCap = function getWorkshopStatCap(save) {
   const lvl = Math.max(1, Math.min(5, window.getBuildingLevel(save, 'workshop') || 1));
-  return [5, 10, 15, 20, 999][lvl - 1];
+  return [5, 7, 8, 9, 10][lvl - 1];
+};
+
+window.getRigUpgrades = function getRigUpgrades(save, rigId) {
+  const id = rigId || (save && save.selectedRig) || 'standard';
+  if (!save.rigUpgrades || typeof save.rigUpgrades !== 'object') {
+    save.rigUpgrades = {};
+  }
+  if (!save.rigUpgrades[id] || typeof save.rigUpgrades[id] !== 'object') {
+    save.rigUpgrades[id] = { drillDmg: 0, speed: 0, drillSize: 0, turretDmg: 0 };
+  }
+  return save.rigUpgrades[id];
+};
+
+window.syncActiveRigUpgrades = function syncActiveRigUpgrades(save) {
+  save.upgrades = window.getRigUpgrades(save, save.selectedRig || 'standard');
+  return save.upgrades;
+};
+
+window.getRigUpgradeTotal = function getRigUpgradeTotal(save, rigId) {
+  const u = window.getRigUpgrades(save, rigId);
+  return (u.drillDmg || 0) + (u.speed || 0) + (u.drillSize || 0) + (u.turretDmg || 0);
 };
 
 window.getMerchantModifiers = function getMerchantModifiers(save) {
@@ -403,6 +434,9 @@ window.createDefaultSave = function createDefaultSave() {
       totalRelics: 0,
       totalWins: 0
     },
+    rigUpgrades: {
+      standard: { drillDmg: 0, speed: 0, drillSize: 0, turretDmg: 0 }
+    },
     upgrades: {
       drillDmg: 0,
       speed: 0,
@@ -443,11 +477,33 @@ window.loadSave = function loadSave() {
     for (const [bId, bEcon] of Object.entries(window.BUILDING_ECONOMY || {})) {
       buildings[bId] = Math.max(0, Math.min(bEcon.maxLvl, Math.floor(buildings[bId] || 0)));
     }
-    const wsHardCap = [5, 10, 15, 20, 999][Math.max(1, Math.min(5, buildings.workshop || 1)) - 1];
-    for (const uDef of (window.WORKSHOP_UPGRADES || [])) {
-      const lim = Math.min(uDef.max, wsHardCap);
-      upgs[uDef.id] = Math.max(0, Math.min(lim, Math.floor(upgs[uDef.id] || 0)));
+    const wsHardCap = [5, 7, 8, 9, 10][Math.max(1, Math.min(5, buildings.workshop || 1)) - 1];
+    const selectedRigId = parsed.selectedRig || 'standard';
+    const rawRigUpg = parsed.rigUpgrades && typeof parsed.rigUpgrades === 'object' ? parsed.rigUpgrades : null;
+    const rigUpgrades = {};
+    if (rawRigUpg) {
+      for (const [rid, ru] of Object.entries(rawRigUpg)) {
+        if (!ru || typeof ru !== 'object') continue;
+        const clean = { drillDmg: 0, speed: 0, drillSize: 0, turretDmg: 0 };
+        for (const uDef of (window.WORKSHOP_UPGRADES || [])) {
+          const lim = Math.min(uDef.max, wsHardCap);
+          clean[uDef.id] = Math.max(0, Math.min(lim, Math.floor(ru[uDef.id] || 0)));
+        }
+        rigUpgrades[rid] = clean;
+      }
+    } else {
+      // Legacy save migration: move old shared upgrades strictly to the currently selected rig
+      const migrated = { drillDmg: 0, speed: 0, drillSize: 0, turretDmg: 0 };
+      for (const uDef of (window.WORKSHOP_UPGRADES || [])) {
+        const lim = Math.min(uDef.max, wsHardCap);
+        migrated[uDef.id] = Math.max(0, Math.min(lim, Math.floor(upgs[uDef.id] || 0)));
+      }
+      rigUpgrades[selectedRigId] = migrated;
     }
+    if (!rigUpgrades[selectedRigId]) {
+      rigUpgrades[selectedRigId] = { drillDmg: 0, speed: 0, drillSize: 0, turretDmg: 0 };
+    }
+    const activeUpgrades = rigUpgrades[selectedRigId];
     const rawTut = parsed.tutorial && typeof parsed.tutorial === 'object' ? parsed.tutorial : null;
     const runsDone = Math.max(0, Math.floor(parsed.runsCompleted || 0));
     const tutorial = rawTut ? { ...def.tutorial, ...rawTut } : {
@@ -601,13 +657,9 @@ window.getSkinTierInfo = function getSkinTierInfo(saveOrMinLvl) {
   return window.getSkinTierByNumber(tier);
 };
 
-window.getUpgradeCost = function getUpgradeCost(upgDef, currentLvl) {
-  if (currentLvl <= 25) {
-    return Math.round(upgDef.baseCost * Math.pow(upgDef.costMult, currentLvl));
-  }
-  // Після LV.25 ціна росте крутіше (x1.15 за рівень) — що далі, то важче; верхня межа лише захищає від переповнення
-  const base25 = upgDef.baseCost * Math.pow(upgDef.costMult, 25);
-  return Math.min(9e15, Math.round(base25 * Math.pow(1.15, currentLvl - 25)));
+window.getUpgradeCost = function getUpgradeCost(upgDef, currentLvl, rigTier = 1) {
+  const tierMult = Math.pow(1.42, Math.max(0, (rigTier || 1) - 1));
+  return Math.round(upgDef.baseCost * tierMult * Math.pow(upgDef.costMult, currentLvl));
 };
 
 window.MINE_MUTATORS = [
