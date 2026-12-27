@@ -677,11 +677,11 @@ window.getMineParams = function getMineParams(save, overrideLevel) {
     : ((save && save.selectedMineLevel) ? save.selectedMineLevel : maxUnlocked);
   const level = Math.max(1, Math.min(maxUnlocked, Math.floor(rawSel || maxUnlocked)));
   const cols = 25;
-  // Безкінечна формула рівнів: +50м глибини (ігрова сітка до 450 рядів без лагів), +30с часу (стеля 8:00)
-  const displayDepth = 150 + (level - 1) * 50;
-  const rows = Math.min(450, displayDepth);
+  // Чесна формула рівнів: +50м глибини (макс. 450м і у виборі рівня, і в шахті), +30с часу (стеля 8:00)
+  const rows = Math.min(450, 150 + (level - 1) * 50);
+  const displayDepth = rows;
   const surviveSec = Math.min(480, 300 + (level - 1) * 30);
-  const depthScale = 1 + Math.max(0, level - 5) * 0.25;
+  const depthScale = Math.min(1.5, 1 + Math.max(0, level - 5) * 0.025);
   const enemyScale = 1 + (level - 1) * 0.20;
   const mutator = level >= 2 ? window.MINE_MUTATORS[(level - 2) % window.MINE_MUTATORS.length] : null;
   return { level, maxUnlocked, cols, rows, displayDepth, surviveSec, depthScale, enemyScale, mutator };
