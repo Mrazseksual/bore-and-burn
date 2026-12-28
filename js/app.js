@@ -625,24 +625,30 @@ window.AppUI = {
     if (group === 'mine') { this.openBuilding('mine'); return; }
     if (group === 'guild') { this.openBuilding('guild'); return; }
     if (group === 'garage') {
+      const n = this.getHubNotifications(save);
       const order = ['workshop', 'hangar', 'merchant'];
-      const firstOpen = order.find(id => bLvl(id) > 0) || 'workshop';
+      const actionable = order.find(id => n.tabDots[id]);
+      const firstOpen = actionable || order.find(id => bLvl(id) > 0) || 'workshop';
       this.openBuilding(firstOpen);
       return;
     }
     if (group === 'plant') {
+      const n = this.getHubNotifications(save);
       const sm = window.getSmelterStatus ? window.getSmelterStatus(save) : { readyCount: 0 };
       const am = window.getAutoMineStatus ? window.getAutoMineStatus(save) : { unlocked: false, storedGold: 0 };
       if (bLvl('smelter') > 0 && sm.readyCount > 0) { this.openBuilding('smelter'); return; }
       if (bLvl('automine') > 0 && am.unlocked && am.storedGold >= 15) { this.openBuilding('automine'); return; }
       const order = ['smelter', 'automine', 'radar'];
-      const firstOpen = order.find(id => bLvl(id) > 0) || 'smelter';
+      const actionable = order.find(id => n.tabDots[id]);
+      const firstOpen = actionable || order.find(id => bLvl(id) > 0) || 'smelter';
       this.openBuilding(firstOpen);
       return;
     }
     if (group === 'perks') {
+      const n = this.getHubNotifications(save);
       const order = ['lab', 'arsenal', 'vault'];
-      const firstOpen = order.find(id => bLvl(id) > 0) || 'vault';
+      const actionable = order.find(id => n.tabDots[id]);
+      const firstOpen = actionable || order.find(id => bLvl(id) > 0) || 'vault';
       this.openBuilding(firstOpen);
       return;
     }
@@ -658,57 +664,76 @@ window.AppUI = {
       return info.currency === 'gold' ? (save.gold || 0) >= info.cost : (save.ingots || 0) >= info.cost;
     };
 
-    // Garage: affordable workshop upgrade, new rig, or buildable garage building
-    let garageDot = canBuild('workshop') || canBuild('hangar') || canBuild('merchant');
-    if (!garageDot && bLvl('workshop') > 0) {
+    const tabDots = {
+      workshop: false, hangar: false, merchant: false,
+      smelter: false, automine: false, radar: false,
+      lab: false, arsenal: false, vault: false
+    };
+
+    // Garage tabs
+    tabDots.workshop = canBuild('workshop');
+    if (!tabDots.workshop && bLvl('workshop') > 0) {
       const rig = window.getSelectedRigClass ? window.getSelectedRigClass(save) : { id: 'standard', tier: 1 };
       const ru = window.getRigUpgrades ? window.getRigUpgrades(save, rig.id) : (save.upgrades || {});
       const lim = Math.min(window.getRigMaxStatLevel ? window.getRigMaxStatLevel(rig) : 10, window.getWorkshopStatCap ? window.getWorkshopStatCap(save) : 5);
-      garageDot = (window.WORKSHOP_UPGRADES || []).some(u => (ru[u.id] || 0) < lim && (save.gold || 0) >= window.getUpgradeCost(u, ru[u.id] || 0, rig.tier || 1));
+      tabDots.workshop = (window.WORKSHOP_UPGRADES || []).some(u => (ru[u.id] || 0) < lim && (save.gold || 0) >= window.getUpgradeCost(u, ru[u.id] || 0, rig.tier || 1));
     }
-    if (!garageDot && bLvl('hangar') > 0) {
-      garageDot = (window.RIG_CLASSES || []).some(r => !(save.unlockedRigs || ['standard']).includes(r.id) && (save.ingots || 0) >= (r.ingotCost || 0));
+    tabDots.hangar = canBuild('hangar');
+    if (!tabDots.hangar && bLvl('hangar') > 0) {
+      tabDots.hangar = (window.RIG_CLASSES || []).some(r => !(save.unlockedRigs || ['standard']).includes(r.id) && (save.ingots || 0) >= (r.ingotCost || 0));
     }
+    tabDots.merchant = canBuild('merchant');
 
-    // Plant: ready ingots, stored Auto-Mine gold, or buildable plant building
+    // Plant tabs
     const sm = window.getSmelterStatus ? window.getSmelterStatus(save) : { readyCount: 0 };
     const am = window.getAutoMineStatus ? window.getAutoMineStatus(save) : { unlocked: false, storedGold: 0 };
-    const plantReady = (bLvl('smelter') > 0 ? (sm.readyCount || 0) : 0) + (bLvl('automine') > 0 && am.unlocked && am.storedGold >= 15 ? 1 : 0);
-    const plantDot = plantReady > 0 || canBuild('smelter') || canBuild('automine') || canBuild('radar');
+    const smelterReady = bLvl('smelter') > 0 ? (sm.readyCount || 0) : 0;
+    const autoMineReady = (bLvl('automine') > 0 && am.unlocked && am.storedGold >= 15) ? 1 : 0;
+    const plantReady = smelterReady + autoMineReady;
+    tabDots.smelter = smelterReady > 0 || canBuild('smelter');
+    tabDots.automine = autoMineReady > 0 || canBuild('automine');
+    tabDots.radar = canBuild('radar');
 
-    // Perks: affordable Lab upgrade, Arsenal upgrade, or buildable perks building
-    let perksDot = canBuild('lab') || canBuild('arsenal') || canBuild('vault');
-    if (!perksDot && bLvl('lab') > 0) {
+    // Perks tabs
+    tabDots.lab = canBuild('lab');
+    if (!tabDots.lab && bLvl('lab') > 0) {
       const lab = save.lab || {};
-      perksDot = (window.LAB_UPGRADES || []).some(u => {
+      tabDots.lab = (window.LAB_UPGRADES || []).some(u => {
         const cur = lab[u.id] || 0;
         if (cur >= u.max) return false;
         const c = window.getLabUpgradeCost(u, cur, save);
         return (save.gold || 0) >= (c.gold || 0) && (save.ingots || 0) >= (c.ingots || 0);
       });
     }
-    if (!perksDot && bLvl('arsenal') > 0) {
+    tabDots.arsenal = canBuild('arsenal');
+    if (!tabDots.arsenal && bLvl('arsenal') > 0) {
       const disc = Array.isArray(save.discoveredPerks) ? save.discoveredPerks : [];
-      perksDot = disc.some(pid => {
+      tabDots.arsenal = disc.some(pid => {
         const cur = window.getArsenalPerkLevel ? window.getArsenalPerkLevel(save, pid) : 0;
         if (cur >= 2) return false;
         const cost = (window.ARSENAL_COSTS && window.ARSENAL_COSTS[cur + 1]) || 24;
         return (save.ingots || 0) >= cost;
       });
     }
+    tabDots.vault = canBuild('vault');
+
+    const garageDot = tabDots.workshop || tabDots.hangar || tabDots.merchant;
+    const plantDot = plantReady > 0 || tabDots.smelter || tabDots.automine || tabDots.radar;
+    const perksDot = tabDots.lab || tabDots.arsenal || tabDots.vault;
 
     const guildCount = typeof window.getClaimableRetentionCount === 'function' ? window.getClaimableRetentionCount(save) : 0;
     const updatesCount = typeof window.getUnreadUpdatesCount === 'function' ? window.getUnreadUpdatesCount(save) : 0;
     const daily = window.getDailyExpeditionInfo ? window.getDailyExpeditionInfo(save) : null;
     const mineDailyReady = Boolean(daily && !daily.done && (save.runsCompleted || 0) >= 1);
 
-    return { garageDot, plantDot, plantReady, perksDot, guildCount, updatesCount, mineDailyReady };
+    return { garageDot, plantDot, plantReady, perksDot, guildCount, updatesCount, mineDailyReady, tabDots };
   },
 
   renderHubTabsHTML(group, activeId) {
     const save = window.AppState.save;
     const isUk = window.I18N.lang !== 'en';
     const bLvl = id => (window.getBuildingLevel ? window.getBuildingLevel(save, id) : 0);
+    const n = this.getHubNotifications(save);
     const groups = {
       garage: [
         { id: 'workshop', uk: 'Прокачка', en: 'Upgrades' },
@@ -733,17 +758,19 @@ window.AppUI = {
         ${tabs.map(tb => {
           const isAct = tb.id === activeId;
           const unlocked = bLvl(tb.id) > 0;
+          const hasDot = Boolean(n.tabDots && n.tabDots[tb.id]);
           return `
             <button
               type="button"
               onclick="AppUI.openBuilding('${tb.id}')"
-              class="py-1.5 px-1.5 rounded-lg border text-[10px] font-black uppercase tracking-wider inline-flex items-center justify-center gap-1 truncate transition cursor-pointer ${
+              class="relative py-1.5 px-1.5 rounded-lg border text-[10px] font-black uppercase tracking-wider inline-flex items-center justify-center gap-1 truncate transition cursor-pointer ${
                 isAct
                   ? 'bg-amber-500/25 border-amber-400 text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.22)]'
                   : 'bg-stone-950/80 border-stone-700/80 text-stone-400 hover:border-amber-500/50 hover:text-stone-200'
               }">
               ${!unlocked ? `<span class="opacity-75">${window.UI_ICONS.lock}</span>` : ''}
               <span class="truncate">${isUk ? tb.uk : tb.en}</span>
+              ${hasDot && !isAct ? `<span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0 shadow-[0_0_6px_rgba(52,211,153,0.9)]"></span>` : ''}
             </button>
           `;
         }).join('')}
@@ -1989,14 +2016,14 @@ window.AppUI = {
     const buildings = [
       {
         id: 'lab',
-        x: 66.0, y: 19.0, w: 11.4,
+        x: 66.0, y: 19.0, w: 11.4, ay: 65,
         sprite: bLvl('lab') > 0 ? bPaths.lab : bPaths.ruins,
         title: t('building.lab.name'),
         unlocked: bLvl('lab') > 0
       },
       {
         id: 'smelter',
-        x: 37.5, y: 16.5, w: 11.6,
+        x: 37.5, y: 16.5, w: 11.4, ay: 66,
         sprite: bLvl('smelter') > 0 ? bPaths.smelter : bPaths.ruins,
         title: t('building.smelter.name'),
         subId: 'townSmelterSub',
@@ -2005,21 +2032,21 @@ window.AppUI = {
       },
       {
         id: 'radar',
-        x: 82.0, y: 34.0, w: 9.2,
+        x: 82.3, y: 34.5, w: bLvl('radar') > 0 ? 8.6 : 11.4, ay: 74,
         sprite: bLvl('radar') > 0 ? bPaths.radar : bPaths.ruins,
         title: t('building.radar.name'),
         unlocked: bLvl('radar') > 0
       },
       {
         id: 'workshop',
-        x: 48.5, y: 47.5, w: 11.8,
+        x: 48.5, y: 47.5, w: 11.6, ay: 62,
         sprite: bLvl('workshop') > 0 ? bPaths.workshop : bPaths.ruins,
         title: t('building.workshop.name'),
         unlocked: bLvl('workshop') > 0
       },
       {
         id: 'hangar',
-        x: 59.0, y: 36.5, w: 12.2,
+        x: 59.0, y: 37.0, w: 12.0, ay: 62,
         sprite: bLvl('hangar') > 0 ? bPaths.hangar : bPaths.ruins,
         title: t('building.hangar.name'),
         unlocked: bLvl('hangar') > 0,
@@ -2027,7 +2054,7 @@ window.AppUI = {
       },
       {
         id: 'mine',
-        x: 30.8, y: 53.0, w: 11.8,
+        x: 30.8, y: 53.5, w: 11.4, ay: 65,
         sprite: bPaths.mine,
         title: t('building.mine.name'),
         unlocked: true,
@@ -2035,7 +2062,7 @@ window.AppUI = {
       },
       {
         id: 'automine',
-        x: 74.5, y: 61.5, w: 11.8,
+        x: 74.5, y: 62.0, w: 11.4, ay: 64,
         sprite: bLvl('automine') > 0 ? bPaths.automine : bPaths.ruins,
         title: t('building.automine.name'),
         unlocked: bLvl('automine') > 0,
@@ -2043,7 +2070,7 @@ window.AppUI = {
       },
       {
         id: 'merchant',
-        x: 41.5, y: 67.5, w: 11.6,
+        x: 41.6, y: 68.0, w: 11.4, ay: 62,
         sprite: bLvl('merchant') > 0 ? bPaths.merchant : bPaths.ruins,
         title: t('building.merchant.name'),
         unlocked: bLvl('merchant') > 0,
@@ -2051,7 +2078,7 @@ window.AppUI = {
       },
       {
         id: 'guild',
-        x: 60.5, y: 86.0, w: 11.6,
+        x: 84.3, y: 75.0, w: 11.4, ay: 64,
         sprite: bLvl('guild') > 0 ? bPaths.guild : bPaths.ruins,
         title: t('building.guild.name'),
         unlocked: bLvl('guild') > 0,
@@ -2059,21 +2086,21 @@ window.AppUI = {
       },
       {
         id: 'vault',
-        x: 23.0, y: 19.5, w: 11.4,
+        x: 23.1, y: 21.0, w: 11.4, ay: 62,
         sprite: bLvl('vault') > 0 ? bPaths.vault : bPaths.ruins,
         title: t('building.vault.name'),
         unlocked: bLvl('vault') > 0
       },
       {
         id: 'arsenal',
-        x: 14.5, y: 34.0, w: 11.6,
+        x: 14.3, y: 34.5, w: 11.4, ay: 62,
         sprite: bLvl('arsenal') > 0 ? bPaths.arsenal : bPaths.ruins,
         title: t('building.arsenal.name'),
         unlocked: bLvl('arsenal') > 0
       },
       {
         id: 'updates',
-        x: 15.8, y: 69.5, w: 11.4,
+        x: 15.8, y: 70.0, w: 11.2, ay: 66,
         sprite: bPaths.updates,
         title: t('building.updates.name'),
         unlocked: true,
@@ -2189,13 +2216,14 @@ window.AppUI = {
       }
 
       const labelTopOffset = b.id === 'mine' ? 8.3 : 7.1;
+      const anchorY = b.unlocked ? (b.ay || 62) : 62;
 
       return `
         <button
           type="button"
           data-building-id="${b.id}"
           data-clickable="1"
-          style="left:${b.x}%; top:${b.y}%; width:${b.w}%; z-index:${Math.round(b.y)}; transform:translate(-50%,-62%);"
+          style="left:${b.x}%; top:${b.y}%; width:${b.w}%; z-index:${Math.round(b.y)}; transform:translate(-50%,-${anchorY}%);"
           class="town-building-btn absolute flex flex-col items-center group transition-transform duration-150 select-none cursor-pointer ${dimClass}">
           ${bubbleHTML}
           <img
@@ -2220,7 +2248,7 @@ window.AppUI = {
       // Дим і тепле світло прожектора біля Спуску в шахту
       `<img src="${smokeUrl}" alt="" draggable="false" style="left:31.5%; top:44.0%; z-index:120;" class="town-smoke absolute w-11 h-11 object-contain pointer-events-none select-none" />`,
       `<img src="${smokeUrl}" alt="" draggable="false" style="left:31.5%; top:44.0%; z-index:120; animation-delay:1.8s;" class="town-smoke absolute w-12 h-12 object-contain pointer-events-none select-none" />`,
-      `<div style="left:30.8%; top:52.0%; z-index:115;" class="town-lantern absolute w-24 h-24 rounded-full bg-amber-400/20 blur-xl pointer-events-none"></div>`
+      `<div style="left:30.8%; top:52.5%; z-index:115;" class="town-lantern absolute w-24 h-24 rounded-full bg-amber-400/20 blur-xl pointer-events-none"></div>`
     ];
     if (bLvl('smelter') > 0) {
       ambientParts.push(
@@ -2238,13 +2266,13 @@ window.AppUI = {
     }
     if (bLvl('hangar') > 0) {
       ambientParts.push(
-        `<div style="left:59.0%; top:36.5%; z-index:115; animation-delay:1.2s;" class="town-lantern absolute w-22 h-22 rounded-full bg-sky-400/20 blur-xl pointer-events-none"></div>`,
-        `<div style="left:60.6%; top:37.2%; z-index:126; animation-delay:2.3s;" class="town-weld absolute w-8 h-8 rounded-full bg-amber-200/90 blur-sm pointer-events-none"></div>`
+        `<div style="left:59.0%; top:37.0%; z-index:115; animation-delay:1.2s;" class="town-lantern absolute w-22 h-22 rounded-full bg-sky-400/20 blur-xl pointer-events-none"></div>`,
+        `<div style="left:60.6%; top:37.6%; z-index:126; animation-delay:2.3s;" class="town-weld absolute w-8 h-8 rounded-full bg-amber-200/90 blur-sm pointer-events-none"></div>`
       );
     }
     if (bLvl('merchant') > 0) {
       ambientParts.push(
-        `<div style="left:41.5%; top:66.5%; z-index:115; animation-delay:1.3s;" class="town-lantern absolute w-20 h-20 rounded-full bg-amber-400/20 blur-xl pointer-events-none"></div>`
+        `<div style="left:41.6%; top:67.0%; z-index:115; animation-delay:1.3s;" class="town-lantern absolute w-20 h-20 rounded-full bg-amber-400/20 blur-xl pointer-events-none"></div>`
       );
     }
     if (bLvl('lab') > 0) {
@@ -2254,25 +2282,25 @@ window.AppUI = {
     }
     if (bLvl('radar') > 0) {
       ambientParts.push(
-        `<div style="left:82.0%; top:31.5%; z-index:115; animation-delay:1.1s;" class="town-lantern absolute w-16 h-16 rounded-full bg-emerald-400/22 blur-xl pointer-events-none"></div>`,
+        `<div style="left:82.3%; top:31.0%; z-index:115; animation-delay:1.1s;" class="town-lantern absolute w-16 h-16 rounded-full bg-emerald-400/22 blur-xl pointer-events-none"></div>`,
         // Розбіжні радіохвилі Антени постачання
-        `<div style="left:82.0%; top:24.8%; z-index:126;" class="town-radar-wave absolute w-14 h-14 rounded-full border-2 border-emerald-400/75 pointer-events-none"></div>`,
-        `<div style="left:82.0%; top:24.8%; z-index:126; animation-delay:1.6s;" class="town-radar-wave absolute w-14 h-14 rounded-full border-2 border-emerald-300/60 pointer-events-none"></div>`
+        `<div style="left:82.3%; top:20.5%; z-index:126;" class="town-radar-wave absolute w-14 h-14 rounded-full border-2 border-emerald-400/75 pointer-events-none"></div>`,
+        `<div style="left:82.3%; top:20.5%; z-index:126; animation-delay:1.6s;" class="town-radar-wave absolute w-14 h-14 rounded-full border-2 border-emerald-300/60 pointer-events-none"></div>`
       );
     }
     if (bLvl('vault') > 0) {
       ambientParts.push(
-        `<div style="left:23.0%; top:19.0%; z-index:115; animation-delay:1.5s;" class="town-lantern absolute w-20 h-20 rounded-full bg-cyan-400/18 blur-xl pointer-events-none"></div>`
+        `<div style="left:23.1%; top:20.5%; z-index:115; animation-delay:1.5s;" class="town-lantern absolute w-20 h-20 rounded-full bg-cyan-400/18 blur-xl pointer-events-none"></div>`
       );
     }
     if (bLvl('arsenal') > 0) {
       ambientParts.push(
-        `<div style="left:14.5%; top:33.5%; z-index:115; animation-delay:0.7s;" class="town-lantern absolute w-20 h-20 rounded-full bg-orange-500/22 blur-xl pointer-events-none"></div>`
+        `<div style="left:14.3%; top:34.0%; z-index:115; animation-delay:0.7s;" class="town-lantern absolute w-20 h-20 rounded-full bg-orange-500/22 blur-xl pointer-events-none"></div>`
       );
     }
     if (bLvl('guild') > 0) {
       ambientParts.push(
-        `<div style="left:60.5%; top:85.0%; z-index:115; animation-delay:1.8s;" class="town-lantern absolute w-22 h-22 rounded-full bg-amber-400/22 blur-xl pointer-events-none"></div>`
+        `<div style="left:84.3%; top:74.0%; z-index:115; animation-delay:1.8s;" class="town-lantern absolute w-22 h-22 rounded-full bg-amber-400/22 blur-xl pointer-events-none"></div>`
       );
     }
 
