@@ -1140,13 +1140,36 @@ window.AppUI = {
       case 'mines':        return isUk ? `Мін за скид: ${n >= 5 ? 3 : (n >= 3 ? 2 : 1)} · Шкода +55%` : `Mines: ${n >= 5 ? 3 : (n >= 3 ? 2 : 1)} · DMG +55%`;
       case 'sentry':       return isUk ? `Залп: ${n >= 5 ? 3 : (n >= 3 ? 2 : 1)} кулі · Темп і шкода +` : `Burst: ${n >= 5 ? 3 : (n >= 3 ? 2 : 1)} shots · Faster & DMG +`;
       case 'dynamite':     return isUk ? `Кожні ${Math.max(4, 9 - n)} блоків · Шкода +55%` : `Every ${Math.max(4, 9 - n)} blocks · DMG +55%`;
-      case 'flamethrower': return isUk ? `Дальність +15 · Темп і шкода +24%` : `Range +15 · Faster & DMG +24%`;
-      case 'tesla_pylon':  return isUk ? `Швидші розряди · Дуга +50% шкоди` : `Faster zaps · Arc DMG +50%`;
-      case 'ricochet':     return isUk ? `Відскоків: ${Math.min(6, n + 1)}` : `Bounces: ${Math.min(6, n + 1)}`;
+      case 'flamethrower': return isUk ? `Дальність ${88 + n * 15} · Шкода +24%` : `Range ${88 + n * 15} · DMG +24%`;
+      case 'tesla_pylon':  return isUk ? `КД ${Math.max(2.6, 5.2 - n * 0.45).toFixed(1)}с · Дуга +50% шкоди` : `CD ${Math.max(2.6, 5.2 - n * 0.45).toFixed(1)}s · Arc DMG +50%`;
+      case 'ricochet':     return isUk ? `Відскоків: ${Math.min(6, n + 1)} (+25% за кожен)` : `Bounces: ${Math.min(6, n + 1)} (+25% each)`;
       case 'arc':          return isUk ? `Стрибків блискавки: ${Math.min(5, n + 1)} · Шкода +15%` : `Lightning jumps: ${Math.min(5, n + 1)} · DMG +15%`;
-      case 'leech':        return isUk ? `Хіл: ${Math.min(14, 4 + n * 2)}% ХП за 5 вбивств` : `Heal: ${Math.min(14, 4 + n * 2)}% HP per 5 kills`;
+      case 'leech':        return isUk ? `Хіл: +${Math.min(14, 4 + n * 2)}% ХП за 5 вбивств` : `Heal: +${Math.min(14, 4 + n * 2)}% HP per 5 kills`;
       case 'aegis':        return isUk ? `Перезарядка щита: ${Math.max(6, (14 - n * 1.4)).toFixed(1)}с` : `Shield recharge: ${Math.max(6, (14 - n * 1.4)).toFixed(1)}s`;
-      default:             return n <= 1 ? (isUk ? 'Нова здатність' : 'New Ability') : (isUk ? `Посилення на LV.${n} (+шкода / −КД)` : `Upgrade to LV.${n} (+DMG / −CD)`);
+      case 'magma':        return isUk ? `Радіус ${22 + n * 4} · Горіння +28% · Час ${(3.6 + n * 0.5).toFixed(1)}с` : `Radius ${22 + n * 4} · Burn +28% · ${(3.6 + n * 0.5).toFixed(1)}s`;
+      case 'shrapnel':     return isUk ? `Уламків: ${3 + n} · Шкода +18%` : `Shards: ${3 + n} · DMG +18%`;
+      case 'overheat':     return isUk ? `КД ${Math.max(2.2, 4.5 - n * 0.45).toFixed(1)}с · Хвиля +35% шкоди` : `CD ${Math.max(2.2, 4.5 - n * 0.45).toFixed(1)}s · Nova DMG +35%`;
+      case 'collapse':     return isUk ? `КД ${Math.max(1.8, 4.2 - n * 0.45).toFixed(1)}с · Стан і шкода +35%` : `CD ${Math.max(1.8, 4.2 - n * 0.45).toFixed(1)}s · Stun & DMG +35%`;
+      case 'cryo':         return isUk ? `Сповільнення -${Math.min(68, 36 + n * 6)}% · Крихкість +${25 + n * 10}%` : `Slow -${Math.min(68, 36 + n * 6)}% · Brittle +${25 + n * 10}%`;
+      case 'sonic':        return isUk ? `КД ${Math.max(1.2, 2.8 - n * 0.35).toFixed(1)}с · Кільце +30% шкоди` : `CD ${Math.max(1.2, 2.8 - n * 0.35).toFixed(1)}s · Ring DMG +30%`;
+      case 'magnet':       return isUk ? `Досвід +${n * 25}% · Імпульс радіус ${110 + n * 12}` : `XP +${n * 25}% · Pulse radius ${110 + n * 12}`;
+      case 'overload':     return isUk ? `Радіус вибуху ${72 + n * 12} · Шкода +35%` : `Blast radius ${72 + n * 12} · DMG +35%`;
+      case 'gravity':      return isUk ? `Радіус ${95 + n * 14} · Час ${(4.0 + n * 0.4).toFixed(1)}с · Урон +` : `Radius ${95 + n * 14} · ${(4.0 + n * 0.4).toFixed(1)}s · DPS +`;
+      case 'phase_dash':   return isUk ? `КД Ривка -${Math.min(55, 22 + n * 6)}% · Хвиля +35%` : `Dash CD -${Math.min(55, 22 + n * 6)}% · Blast +35%`;
+      case 'greed_engine': return isUk ? `Золото +${Math.min(125, n * 25)}% (жуки +20% швидк.)` : `Gold +${Math.min(125, n * 25)}% (bugs +20% spd)`;
+      case 'gold_armor':   return isUk ? `Стеля бонусу шкоди: +${80 + n * 15}%` : `Max damage cap: +${80 + n * 15}%`;
+      case 'berserk':      return isUk ? `Макс. прискорення на низькому ХП: +${Math.min(125, 40 + n * 17)}%` : `Max low-HP speed boost: +${Math.min(125, 40 + n * 17)}%`;
+      case 'acid_gel':     return isUk ? `Вразливість +${12 + n * 6}% · Кислота +10% ДПС` : `Vulnerability +${12 + n * 6}% · Acid +10% DPS`;
+      case 'harpoon':      return isUk ? `КД ${Math.max(1.8, 4.2 - n * 0.45).toFixed(1)}с · Стан ${(0.7 + n * 0.15).toFixed(1)}с · Шкода +` : `CD ${Math.max(1.8, 4.2 - n * 0.45).toFixed(1)}s · Stun ${(0.7 + n * 0.15).toFixed(1)}s · DMG +`;
+      case 'mortar':       return isUk ? `Снарядів: ${n >= 4 ? 2 : 1} · КД ${Math.max(1.9, 4.4 - n * 0.48).toFixed(1)}с · Шкода +55%` : `Shells: ${n >= 4 ? 2 : 1} · CD ${Math.max(1.9, 4.4 - n * 0.48).toFixed(1)}s · DMG +55%`;
+      case 'thorns':       return isUk ? `Відбиття ${80 + n * 45}% шкоди · Броня -${Math.min(35, 8 + n * 5)}%` : `Reflect ${80 + n * 45}% DMG · Contact -${Math.min(35, 8 + n * 5)}%`;
+      case 'cryo_nova':    return isUk ? `КД ${Math.max(2.6, 5.8 - n * 0.6).toFixed(1)}с · Радіус ${125 + n * 18} · Заморозка` : `CD ${Math.max(2.6, 5.8 - n * 0.6).toFixed(1)}s · Radius ${125 + n * 18} · Freeze`;
+      case 'cluster_bomb': return isUk ? `Кожні ${Math.max(2, 6 - n)} вбивств · ${2 + n} мікро-гранат` : `Every ${Math.max(2, 6 - n)} kills · ${2 + n} bomblets`;
+      case 'emp_pulse':    return isUk ? `КД ${Math.max(3.0, 6.5 - n * 0.65).toFixed(1)}с · Стан ${(0.8 + n * 0.2).toFixed(1)}с · Збиває кулі` : `CD ${Math.max(3.0, 6.5 - n * 0.65).toFixed(1)}s · Stun ${(0.8 + n * 0.2).toFixed(1)}s · Clears shots`;
+      case 'drill_vortex': return isUk ? `Бур +${18 + n * 12}% ДПС · Ударний конус кожні ${Math.max(0.7, 1.5 - n * 0.15).toFixed(1)}с` : `Drill +${18 + n * 12}% DPS · Shock-cone every ${Math.max(0.7, 1.5 - n * 0.15).toFixed(1)}s`;
+      case 'nano_shield':  return isUk ? `Макс. ХП +${8 + n * 5}% · Реген ${(1.0 + n * 0.45).toFixed(1)}%/с` : `Max HP +${8 + n * 5}% · Regen ${(1.0 + n * 0.45).toFixed(1)}%/s`;
+      case 'crit_core':    return isUk ? `Шанс криту ${Math.min(60, 12 + n * 6)}% · Множник ×${(1.75 + n * 0.15).toFixed(2)}` : `Crit chance ${Math.min(60, 12 + n * 6)}% · Mult ×${(1.75 + n * 0.15).toFixed(2)}`;
+      default:             return n <= 1 ? (isUk ? 'Нова здатність' : 'New Ability') : (isUk ? `Посилення на LV.${n}` : `Upgrade to LV.${n}`);
     }
   },
 

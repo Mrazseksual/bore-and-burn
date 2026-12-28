@@ -738,6 +738,8 @@ window.MineGame = {
           sentry: 0, tesla_pylon: 0, gravity: 0, boomerang: 0,
           laser: 0, missiles: 0, dynamite: 0, phase_dash: 0,
           aegis: 0, greed_engine: 0, gold_armor: 0, berserk: 0,
+          acid_gel: 0, harpoon: 0, mortar: 0, thorns: 0, cryo_nova: 0,
+          cluster_bomb: 0, emp_pulse: 0, drill_vortex: 0, nano_shield: 0, crit_core: 0,
           rapid: 0, overdrive: 0
         },
         perkPower: {},        // накопичений множник рарності по перку
@@ -762,6 +764,15 @@ window.MineGame = {
         boomerangCd: 0,
         laserCd: 0,
         missileCd: 0,
+        harpoonCd: 0,
+        mortarCd: 0,
+        cryoNovaCd: 0,
+        empCd: 0,
+        vortexCd: 0,
+        clusterKills: 0,
+        clusterCd: 0,
+        thornsHealCd: 0,
+        critFloaterCd: 0,
         aegisCd: 0,
         aegisReady: false,
         droneAngle: 0,
@@ -918,8 +929,8 @@ window.MineGame = {
     const phasePwr = p.perks.phase_dash > 0 ? this.getPerkPower('phase_dash') : (p.rigId === 'gravity' ? 1.5 : 0);
     const nitroMult = (st.consumables && st.consumables.includes('nitro_pack')) ? 0.65 : 1;
     p.boostCd = (hasPhase ? Math.max(2.0, 4.6 * (1 - Math.min(0.55, 0.22 + phasePwr * 0.06))) : 5.0) * nitroMult;
-    p.boostTimer = hasPhase ? 0.58 : (isSeismo ? 0.62 : 0.48);
-    p.invuln = Math.max(p.invuln, hasPhase ? 0.62 : (isSeismo ? 0.60 : 0.42));
+    p.boostTimer = hasPhase ? (0.55 + phasePwr * 0.05) : (isSeismo ? 0.62 : 0.48);
+    p.invuln = Math.max(p.invuln, hasPhase ? (0.60 + phasePwr * 0.06) : (isSeismo ? 0.60 : 0.42));
     this.triggerImpact(hasPhase || isSeismo ? 7.5 : 4.5, 0, hasPhase || isSeismo ? 0.48 : 0.22);
     this.triggerShockwave(p.x, p.y, hasPhase || isSeismo ? 0.92 : 0.42);
     this.ensureAudio();
@@ -1390,7 +1401,7 @@ window.MineGame = {
     const st = this.state;
     const p = st && st.player;
     if (!p) return 1;
-    const greed = p.perks.greed_engine > 0 ? 1 + Math.min(0.6, 0.25 * this.getPerkPower('greed_engine')) : 1;
+    const greed = p.perks.greed_engine > 0 ? 1 + Math.min(1.25, 0.25 * this.getPerkPower('greed_engine')) : 1;
     const mutGold = st.mutator ? (st.mutator.goldMult || 1) : 1;
     const magnetMult = (st.consumables && st.consumables.includes('gold_magnet')) ? 1.3 : 1;
     return greed * (st.depthScale || 1) * mutGold * magnetMult * (p.achGoldMult || 1);
@@ -1410,7 +1421,7 @@ window.MineGame = {
     const p = this.state && this.state.player;
     if (!p || p.perks.berserk <= 0) return 1;
     const missing = Math.max(0, 1 - p.hp / Math.max(1, p.maxHp));
-    return 1 + missing * Math.min(0.85, 0.45 + this.getPerkPower('berserk') * 0.12);
+    return 1 + missing * Math.min(1.25, 0.40 + this.getPerkPower('berserk') * 0.17);
   },
 
   absorbAegisHit() {
@@ -1492,6 +1503,13 @@ window.MineGame = {
       const gained = Math.max(1, targetLvl - prevLvl);
       p.perks[perkId] = targetLvl;
       p.perkPower[perkId] = (p.perkPower[perkId] || 0) + rMult * gained;
+      if (perkId === 'nano_shield') {
+        const hpPct = prevLvl === 0 ? (0.08 + targetLvl * 0.05) : (0.05 * gained);
+        const hpAdd = Math.max(8, Math.round(p.maxHp * hpPct));
+        p.maxHp += hpAdd;
+        p.hp = Math.min(p.maxHp, p.hp + hpAdd);
+        this.addFloater(p.x, p.y - 26, `+${hpAdd} MAX HP`, '#34d399', 13);
+      }
       if (window.getActiveSynergies) {
         const prev = p.activeSynergies;
         const next = window.getActiveSynergies(p.perks);
@@ -1546,9 +1564,31 @@ window.MineGame = {
     if (opts.isFire && e.fireWeak) {
       dmg *= e.fireWeak; // Крижаний жук вразливий до вогню
     }
-    // Крихкість від Кріо-ядер (+30% урону від бура, вибухів та рикошету)
+    // Крихкість від Кріо-ядер (масштабується з рівнем cryo!)
     if (e.cryoTimer > 0 && !e.cryoImmune && (opts.isExplosion || opts.isDrill || opts.isRicochet)) {
-      dmg *= this.hasSynergy('frost_shatter') ? 1.4 : 1.3;
+      const cryoPwr = p.perks.cryo > 0 ? this.getPerkPower('cryo') : 1;
+      const brittleBonus = 0.25 + cryoPwr * 0.10 + (this.hasSynergy('frost_shatter') ? 0.15 : 0);
+      dmg *= (1 + brittleBonus);
+    }
+    // Синергія «Крижаний шквал» (cryo_nova + cluster_bomb): +50% шкоди касетними по заморожених
+    if (e.cryoTimer > 0 && opts.isCluster && this.hasSynergy('shatter_storm')) {
+      dmg *= 1.5;
+    }
+    // Кислотний гель (acid_gel): корозія броні посилює ВЕСЬ вхідний урон по жуку
+    if (e.acidTimer > 0) {
+      dmg *= (1 + (e.acidVuln || 0.18));
+    }
+
+    // Критичне ядро (crit_core): шанс криту для турелі та бойових перків (100% по оглушених при overclock_crit!)
+    let isCrit = false;
+    if (p.perks.crit_core > 0 && !opts.noCrit) {
+      const cpwr = this.getPerkPower('crit_core');
+      const guaranteed = e.stunTimer > 0 && this.hasSynergy('overclock_crit');
+      const critChance = guaranteed ? 1.0 : Math.min(0.60, 0.12 + cpwr * 0.06);
+      if (Math.random() < critChance) {
+        isCrit = true;
+        dmg *= (1.75 + cpwr * 0.15);
+      }
     }
 
     // Передній бронещит (Бронежук −72%, Титан-Броненосець −80% по лобових кулях — заходь з флангу або бий вибухом!)
@@ -1581,8 +1621,25 @@ window.MineGame = {
     e.hp -= dmg;
     e.flash = 0.11;
     e.recoil = 1.0;
+    if (isCrit) {
+      this.spawnParticles(e.x, e.y, '#facc15', 4, 150, 3.0, 'spark');
+      if ((p.critFloaterCd || 0) <= 0) {
+        p.critFloaterCd = 0.35;
+        this.addFloater(e.x, e.y - e.r - 8, 'CRIT!', '#fde047', 12);
+      }
+    }
     if (opts.cryo && !e.cryoImmune) {
-      e.cryoTimer = Math.max(e.cryoTimer || 0, opts.cryoDuration || 2.4);
+      const cryoPwr = p.perks.cryo > 0 ? this.getPerkPower('cryo') : 0;
+      const baseDur = opts.cryoDuration || (2.4 + cryoPwr * 0.55);
+      e.cryoTimer = Math.max(e.cryoTimer || 0, baseDur);
+    }
+    // Кислотний гель (acid_gel): накладає корозію від пострілів та вибухів (подвійний час при синергії toxic_rain!)
+    if (p.perks.acid_gel > 0 && (opts.isBullet || opts.isExplosion || opts.isAcid)) {
+      const apwr = this.getPerkPower('acid_gel');
+      const durMult = (opts.isExplosion && this.hasSynergy('toxic_rain')) ? 2.0 : 1.0;
+      e.acidTimer = Math.max(e.acidTimer || 0, (3.5 + apwr * 0.5) * durMult);
+      e.acidDps = Math.max(e.acidDps || 0, p.baseTurretDmg * (0.22 + apwr * 0.10));
+      e.acidVuln = Math.max(e.acidVuln || 0, 0.12 + apwr * 0.06);
     }
     if (opts.burn && !e.fireResist) {
       e.burnTimer = Math.max(e.burnTimer || 0, opts.burn);
@@ -1616,6 +1673,29 @@ window.MineGame = {
           const heal = Math.max(3, Math.round(p.maxHp * Math.min(0.14, 0.04 + lpwr * 0.02)));
           p.hp = Math.min(p.maxHp, p.hp + heal);
           this.addFloater(p.x, p.y - 26, `+${heal} HP`, '#4ade80', 13);
+        }
+      }
+      // Касетні заряди (cluster_bomb): серія вбивств розкидає вибухові мікро-гранати
+      if (p.perks.cluster_bomb > 0 && !opts.isCluster) {
+        p.clusterKills = (p.clusterKills || 0) + 1;
+        const needK = Math.max(2, 6 - p.perks.cluster_bomb);
+        if (p.clusterKills >= needK) {
+          p.clusterKills = 0;
+          const cpwr = this.getPerkPower('cluster_bomb');
+          const cnt = 2 + p.perks.cluster_bomb;
+          for (let ci = 0; ci < cnt; ci++) {
+            const ang = (ci / cnt) * Math.PI * 2 + Math.random() * 0.6;
+            const rad = 28 + Math.random() * 34;
+            st.dynamites.push({
+              x: e.x + Math.cos(ang) * rad,
+              y: e.y + Math.sin(ang) * rad,
+              fuse: 0.45 + Math.random() * 0.25,
+              maxFuse: 0.65,
+              blastR: 62 + cpwr * 6,
+              dmg: p.baseTurretDmg * (0.85 + cpwr * 0.25),
+              isCluster: true
+            });
+          }
         }
       }
       // Еволюція «Крижаний град» (frost_shatter): заморожений жук після смерті розлітається на 3 рикошетні крижані осколки!
@@ -2657,7 +2737,7 @@ window.MineGame = {
 
       let hitAnyRock = false;
       let hitChipColor = '#d8b47c';
-      let dmgStep = dps * dt;
+      let dmgStep = dps * dt * (p.perks.drill_vortex > 0 ? (1 + 0.18 + this.getPerkPower('drill_vortex') * 0.12) : 1);
 
       for (let sr = minSr; sr <= maxSr; sr++) {
         const rowOff = sr * subCols;
@@ -3306,14 +3386,203 @@ window.MineGame = {
       if (hit) st.missiles.splice(i, 1);
     }
 
-    // Динамітні заряди (dynamite): за 1.2с розносить кімнату 3x3 і б'є жуків!
+    // Кулдауни допоміжних ефектів нових перків
+    if (p.critFloaterCd > 0) p.critFloaterCd -= dt;
+    if (p.thornsHealCd > 0) p.thornsHealCd -= dt;
+
+    // Гарпунний захват (harpoon): електрогарпун пробиває найближчого жука, оглушає та підтягує до бура
+    if (p.harpoonCd > 0) p.harpoonCd -= dt;
+    if (p.perks.harpoon > 0 && p.harpoonCd <= 0 && st.enemies.length > 0) {
+      const pwr = this.getPerkPower('harpoon');
+      const maxRange = 260 + pwr * 25;
+      let target = null, bestD = maxRange;
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        const d = Math.hypot(e.x - p.x, e.y - p.y);
+        if (d < bestD && d > 28) { bestD = d; target = e; }
+      }
+      if (target) {
+        p.harpoonCd = Math.max(1.8, 4.2 - pwr * 0.45);
+        const dmg = p.baseTurretDmg * (1.4 + pwr * 0.45);
+        this.damageEnemy(target, dmg, { isExplosion: true, stun: 0.7 + pwr * 0.15 });
+        const dx = p.x - target.x, dy = p.y - target.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const pullScale = 1 - (target.kbResist || 0) * 0.7;
+        target.knockVx = (dx / d) * 320 * pullScale;
+        target.knockVy = (dy / d) * 320 * pullScale;
+        st.arcs.push({ x1: p.x, y1: p.y, x2: target.x, y2: target.y, color: '#38bdf8', life: 0.24 });
+        this.spawnParticles(target.x, target.y, '#38bdf8', 8, 160, 3.2, 'spark');
+        this.beep(480, 0.11, 'triangle', 0.05, 180);
+        // Синергія «Вихровий гарпун» (drill_vortex + harpoon): гарпун також кришить породу вздовж троса!
+        if (this.hasSynergy('rail_vortex')) {
+          const steps = Math.max(2, Math.ceil(d / 28));
+          for (let s = 1; s <= steps; s++) {
+            const px = p.x + (target.x - p.x) * (s / steps);
+            const py = p.y + (target.y - p.y) * (s / steps);
+            const rr = Math.floor(py / TILE), cc = Math.floor(px / TILE);
+            const cell = st.grid[rr] && st.grid[rr][cc];
+            if (cell && cell.type !== B_EMPTY && cell.type !== B_WALL) {
+              cell.hp -= p.drillDps * 0.55;
+              if (cell.hp <= 0) this.onBlockBroken(rr, cc, cell, true);
+            }
+          }
+        }
+      }
+    }
+
+    // Авто-мортира (mortar): навісом кидає фугасні снаряди крізь стіни по скупченню жуків (LV.4+: 2 снаряди)
+    if (p.mortarCd > 0) p.mortarCd -= dt;
+    if (p.perks.mortar > 0 && p.mortarCd <= 0 && st.enemies.length > 0) {
+      const pwr = this.getPerkPower('mortar');
+      const shells = p.perks.mortar >= 4 ? 2 : 1;
+      const candidates = st.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) <= 420);
+      if (candidates.length > 0) {
+        p.mortarCd = Math.max(1.9, 4.4 - pwr * 0.48);
+        for (let si = 0; si < shells; si++) {
+          const tgt = candidates[Math.floor(Math.random() * candidates.length)];
+          const ang = Math.atan2(tgt.y - p.y, tgt.x - p.x) + (si > 0 ? (Math.random() - 0.5) * 0.25 : 0);
+          const dist = Math.max(60, Math.hypot(tgt.x - p.x, tgt.y - p.y));
+          const spd = 390;
+          st.bullets.push({
+            x: p.x, y: p.y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            dmg: p.baseTurretDmg * (1.6 + pwr * 0.55),
+            r: 8.5,
+            color: '#f97316',
+            life: Math.min(1.15, dist / spd),
+            bouncesLeft: 0,
+            bounces: 0,
+            isMortar: true,
+            lobOverWalls: true,
+            isCryo: p.perks.cryo > 0
+          });
+        }
+        this.beep(140, 0.14, 'sawtooth', 0.05, -60);
+      }
+    }
+
+    // Кріо-пульс (cryo_nova): періодична крижана хвиля навколо бура
+    if (p.cryoNovaCd > 0) p.cryoNovaCd -= dt;
+    if (p.perks.cryo_nova > 0 && p.cryoNovaCd <= 0 && st.enemies.length > 0) {
+      const pwr = this.getPerkPower('cryo_nova');
+      const novaR = 125 + pwr * 18;
+      let anyNear = false;
+      for (const e of st.enemies) {
+        if (e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) <= novaR + e.r) { anyNear = true; break; }
+      }
+      if (anyNear) {
+        p.cryoNovaCd = Math.max(2.6, 5.8 - pwr * 0.6);
+        st.rings.push({ x: p.x, y: p.y, r: 12, maxR: novaR, color: '#67e8f9', life: 0.34, maxLife: 0.34, width: 6 });
+        this.spawnParticles(p.x, p.y, '#bae6fd', 14, 190, 3.8, 'spark');
+        this.beep(560, 0.16, 'sine', 0.05, -240);
+        for (const e of st.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - p.x, e.y - p.y) <= novaR + e.r) {
+            this.damageEnemy(e, p.baseTurretDmg * (0.75 + pwr * 0.28), { isExplosion: true, cryo: true, cryoDuration: 2.5 + pwr * 0.4 });
+          }
+        }
+      }
+    }
+
+    // ЕМІ-розрядник (emp_pulse): знищує ворожі снаряди в повітрі та оглушає жуків
+    if (p.empCd > 0) p.empCd -= dt;
+    if (p.perks.emp_pulse > 0 && p.empCd <= 0) {
+      const pwr = this.getPerkPower('emp_pulse');
+      const empR = 165 + pwr * 20;
+      const hasThreat = st.enemyBullets.some(eb => Math.hypot(eb.x - p.x, eb.y - p.y) <= empR)
+        || st.enemies.some(e => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) <= empR);
+      if (hasThreat) {
+        p.empCd = Math.max(3.0, 6.5 - pwr * 0.65);
+        st.rings.push({ x: p.x, y: p.y, r: 14, maxR: empR, color: '#818cf8', life: 0.32, maxLife: 0.32, width: 6 });
+        this.spawnParticles(p.x, p.y, '#a5b4fc', 14, 210, 3.2, 'spark');
+        this.beep(380, 0.15, 'triangle', 0.05, 220);
+        for (let bi = st.enemyBullets.length - 1; bi >= 0; bi--) {
+          const eb = st.enemyBullets[bi];
+          if (Math.hypot(eb.x - p.x, eb.y - p.y) <= empR) {
+            this.spawnParticles(eb.x, eb.y, '#818cf8', 4, 110, 2.5, 'spark');
+            st.enemyBullets.splice(bi, 1);
+          }
+        }
+        for (const e of st.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - p.x, e.y - p.y) <= empR + e.r) {
+            this.damageEnemy(e, p.baseTurretDmg * (0.60 + pwr * 0.22), { isExplosion: true, stun: 0.8 + pwr * 0.2 });
+          }
+        }
+      }
+    }
+
+    // Вихровий шнек (drill_vortex): під час буріння випускає вперед ударний конус по блоках і жуках
+    if (p.vortexCd > 0) p.vortexCd -= dt;
+    if (p.perks.drill_vortex > 0 && p.drillingBlock && p.vortexCd <= 0) {
+      const pwr = this.getPerkPower('drill_vortex');
+      p.vortexCd = Math.max(0.7, 1.5 - pwr * 0.15);
+      const vx = p.x + Math.cos(p.angle) * 54;
+      const vy = p.y + Math.sin(p.angle) * 54;
+      const vr = 68 + pwr * 9;
+      st.rings.push({ x: vx, y: vy, r: 10, maxR: vr, color: '#fb923c', life: 0.24, maxLife: 0.24, width: 4.5 });
+      this.spawnParticles(vx, vy, '#fdba74', 8, 160, 3.4, 'spark');
+      const bDmg = p.drillDps * (0.45 + pwr * 0.16);
+      const r0 = Math.max(1, Math.floor((vy - vr) / TILE)), r1 = Math.min(st.totalRows - 2, Math.floor((vy + vr) / TILE));
+      const c0 = Math.max(1, Math.floor((vx - vr) / TILE)), c1 = Math.min(st.totalCols - 2, Math.floor((vx + vr) / TILE));
+      for (let rr = r0; rr <= r1; rr++) {
+        for (let cc = c0; cc <= c1; cc++) {
+          const cell = st.grid[rr][cc];
+          if (!cell || cell.type === B_EMPTY || cell.type === B_WALL) continue;
+          if (Math.hypot(cc * TILE + TILE / 2 - vx, rr * TILE + TILE / 2 - vy) <= vr) {
+            cell.hp -= bDmg;
+            if (cell.hp <= 0) this.onBlockBroken(rr, cc, cell, true);
+          }
+        }
+      }
+      for (const e of st.enemies) {
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - vx, e.y - vy) <= vr + e.r) {
+          this.damageEnemy(e, p.baseTurretDmg * (0.75 + pwr * 0.25), { isDrill: true, stun: 0.35 });
+        }
+      }
+    }
+
+    // Нано-регенерація (nano_shield): плавно лагодить корпус під час руху та буріння
+    if (p.perks.nano_shield > 0 && (hasInput || p.drillingBlock) && p.hp > 0 && p.hp < p.maxHp) {
+      const pwr = this.getPerkPower('nano_shield');
+      const regenRate = p.maxHp * (0.01 + pwr * 0.0045);
+      p.hp = Math.min(p.maxHp, p.hp + regenRate * dt);
+    }
+
+    // Касетні заряди (cluster_bomb): резервний таймер у бою (працює навіть проти одинокого боса!)
+    if (p.clusterCd > 0) p.clusterCd -= dt;
+    if (p.perks.cluster_bomb > 0 && p.clusterCd <= 0 && st.enemies.length > 0) {
+      const pwr = this.getPerkPower('cluster_bomb');
+      const nearBug = st.enemies.find(e => e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) <= 230);
+      if (nearBug) {
+        p.clusterCd = Math.max(2.8, 5.5 - pwr * 0.55);
+        const cnt = 2 + p.perks.cluster_bomb;
+        for (let ci = 0; ci < cnt; ci++) {
+          const ang = (ci / cnt) * Math.PI * 2 + Math.random() * 0.6;
+          const rad = 26 + Math.random() * 30;
+          st.dynamites.push({
+            x: nearBug.x + Math.cos(ang) * rad,
+            y: nearBug.y + Math.sin(ang) * rad,
+            fuse: 0.45 + Math.random() * 0.25,
+            maxFuse: 0.65,
+            blastR: 62 + pwr * 6,
+            dmg: p.baseTurretDmg * (0.85 + pwr * 0.25),
+            isCluster: true
+          });
+        }
+      }
+    }
+
+    // Динамітні заряди (dynamite / cluster_bomb): розносять породу і б'ють жуків!
     for (let i = st.dynamites.length - 1; i >= 0; i--) {
       const dy = st.dynamites[i];
       dy.fuse -= dt;
       if (dy.fuse <= 0) {
-        st.rings.push({ x: dy.x, y: dy.y, r: 10, maxR: dy.blastR, color: '#ef4444', life: 0.34, maxLife: 0.34, width: 7 });
-        this.spawnParticles(dy.x, dy.y, '#fb923c', 22, 220, 5);
-        st.shake = Math.max(st.shake, 7);
+        st.rings.push({ x: dy.x, y: dy.y, r: 10, maxR: dy.blastR, color: dy.isCluster ? '#f59e0b' : '#ef4444', life: 0.34, maxLife: 0.34, width: 7 });
+        this.spawnParticles(dy.x, dy.y, '#fb923c', dy.isCluster ? 14 : 22, 220, 5);
+        st.shake = Math.max(st.shake, dy.isCluster ? 4 : 7);
         this.beep(100, 0.2, 'sawtooth', 0.07, -60);
         const r0 = Math.max(1, Math.floor((dy.y - dy.blastR * 0.85) / TILE));
         const r1 = Math.min(st.totalRows - 2, Math.floor((dy.y + dy.blastR * 0.85) / TILE));
@@ -3331,7 +3600,7 @@ window.MineGame = {
         for (const e of st.enemies) {
           if (e.hp <= 0) continue;
           if (Math.hypot(e.x - dy.x, e.y - dy.y) <= dy.blastR) {
-            this.damageEnemy(e, dy.dmg, { isExplosion: true, isFire: true, stun: 0.8 });
+            this.damageEnemy(e, dy.dmg, { isExplosion: true, isFire: true, isCluster: !!dy.isCluster, stun: dy.isCluster ? 0.45 : 0.8 });
           }
         }
         if (this.hasSynergy('demolition_king')) {
@@ -3750,7 +4019,11 @@ window.MineGame = {
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.life -= dt;
-      if (b.life <= 0) { st.bullets.splice(i, 1); continue; }
+      if (b.life <= 0) {
+        if (b.isMortar) this.detonateRigMortar(b.x, b.y, b.dmg);
+        st.bullets.splice(i, 1);
+        continue;
+      }
 
       let hitEnemy = null;
       for (const e of st.enemies) {
@@ -3759,7 +4032,7 @@ window.MineGame = {
           this.damageEnemy(e, b.dmg, {
             isBullet: true,
             cryo: b.isCryo,
-            cryoDuration: this.hasSynergy('frost_shatter') ? 3.8 : 2.5,
+            cryoDuration: this.hasSynergy('frost_shatter') ? (3.6 + this.getPerkPower('cryo') * 0.55) : undefined,
             isRicochet: (b.bounces || 0) > 0
           });
           e.flash = 0.1;
@@ -3852,7 +4125,7 @@ window.MineGame = {
       const hitRock = st.subHp
         ? (bSr < 0 || bSr >= st.subRows || bSc < 0 || bSc >= st.subCols || st.subHp[bSr * st.subCols + bSc] > 0)
         : (st.grid[Math.floor(b.y / TILE)] && st.grid[Math.floor(b.y / TILE)][Math.floor(b.x / TILE)] && st.grid[Math.floor(b.y / TILE)][Math.floor(b.x / TILE)].type !== B_EMPTY);
-      if (hitRock) {
+      if (hitRock && !b.lobOverWalls) {
         if (b.isMortar) {
           this.detonateRigMortar(b.x, b.y, b.dmg);
           st.bullets.splice(i, 1);
@@ -4209,6 +4482,14 @@ window.MineGame = {
         e.burnTimer -= dt;
         const bDps = e.burnDps || 12;
         e.hp -= bDps * dt;
+      }
+      if (e.acidTimer > 0) {
+        e.acidTimer -= dt;
+        const aDps = e.acidDps || (p.baseTurretDmg * 0.3);
+        e.hp -= aDps * dt;
+        if (Math.random() < dt * 5.0) {
+          this.spawnParticles(e.x + (Math.random() - 0.5) * e.r, e.y + (Math.random() - 0.5) * e.r, '#84cc16', 1, 55, 2.8);
+        }
       }
 
       if (e.hp <= 0) {
@@ -4608,7 +4889,10 @@ window.MineGame = {
       const dy = bossDash ? Math.sin(e.bossAng) : (ramDash ? Math.sin(e.ramAng) : (kiteBack ? (e.y - p.y) : (targetY - e.y)));
       const d = Math.hypot(dx, dy) || 1;
       let spdMult = e.stunTimer > 0 ? 0.15 : (e.patrol ? 0.52 : (isStalling ? 1.32 : 1.0));
-      if (e.cryoTimer > 0 && !e.cryoImmune) spdMult *= 0.60; // Кріо сповільнення -40%
+      if (e.cryoTimer > 0 && !e.cryoImmune) {
+        const cryoSlow = p.perks.cryo > 0 ? Math.max(0.32, 0.64 - this.getPerkPower('cryo') * 0.06) : 0.60;
+        spdMult *= cryoSlow;
+      }
       if (e.inMagma && e.fireResist) spdMult *= 1.25;        // Вогнежук прискорюється в магмі!
       if (e.lungeTimer > 0) spdMult *= 1.85;
       if (e.armed) spdMult *= 1.38;
@@ -4823,9 +5107,26 @@ window.MineGame = {
           const bDef = (st.bestiarySave && window.getBestiaryBonuses)
             ? window.getBestiaryBonuses(st.bestiarySave, e.type).defMult
             : 1.0;
-          const hitDmg = e.dmg * bDef;
+          const thornsPwr = p.perks.thorns > 0 ? this.getPerkPower('thorns') : 0;
+          const thornsDef = thornsPwr > 0 ? (1 - Math.min(0.35, 0.08 + thornsPwr * 0.05)) : 1.0;
+          const hitDmg = e.dmg * bDef * thornsDef;
           p.hp -= hitDmg;
           p.invuln = 0.65;
+          if (thornsPwr > 0) {
+            const refMult = this.hasSynergy('iron_fortress') ? 1.5 : 1.0;
+            const refDmg = p.baseTurretDmg * (0.80 + thornsPwr * 0.45) * refMult;
+            this.damageEnemy(e, refDmg, { isDrill: true, stun: 0.45 });
+            e.knockVx = dirToBugX * 310;
+            e.knockVy = dirToBugY * 310;
+            st.rings.push({ x: p.x, y: p.y, r: 12, maxR: 58, color: '#cbd5e1', life: 0.22, maxLife: 0.22, width: 4 });
+            this.spawnParticles(e.x, e.y, '#e2e8f0', 7, 160, 3.0, 'spark');
+            if (this.hasSynergy('iron_fortress') && (p.thornsHealCd || 0) <= 0 && p.hp > 0) {
+              p.thornsHealCd = 2.0;
+              const heal = Math.max(3, Math.round(p.maxHp * 0.03));
+              p.hp = Math.min(p.maxHp, p.hp + heal);
+              this.addFloater(p.x, p.y - 34, `+${heal} HP`, '#34d399', 12);
+            }
+          }
           p.recoilOffset = Math.min(7, (p.recoilOffset || 0) + 4.5);
           this.triggerImpact(7, 0.022, 0.65, -dirToBugX * 7, -dirToBugY * 7);
           if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.playerHit();

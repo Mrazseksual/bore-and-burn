@@ -159,7 +159,7 @@ window.ASSET_PATHS = {
 
 window.IMAGES = {};
 
-window.ASSET_VER = '20261228z';
+window.ASSET_VER = '20261229a';
 
 window.loadConfiguredAssets = function loadConfiguredAssets() {
   function walk(group, prefix) {
@@ -217,7 +217,9 @@ window.ICON_SPRITES = {
   cryo: 'cryo', laser: 'laser', aegis: 'aegis', phase_dash: 'phase_dash', gravity: 'gravity',
   sonic: 'sonic', overload: 'overload', drone: 'drone', boomerang: 'boomerang',
   missiles: 'missiles', dynamite: 'dynamite', mines: 'mines', shrapnel: 'shrapnel',
-  ricochet: 'ricochet', sentry: 'sentry', greed_engine: 'greed_engine', gold_armor: 'gold_armor', leech: 'leech'
+  ricochet: 'ricochet', sentry: 'sentry', greed_engine: 'greed_engine', gold_armor: 'gold_armor', leech: 'leech',
+  acid_gel: 'acid_gel', harpoon: 'harpoon', mortar: 'mortar', thorns: 'thorns', cryo_nova: 'cryo_nova',
+  cluster_bomb: 'cluster_bomb', emp_pulse: 'emp_pulse', drill_vortex: 'drill_vortex', nano_shield: 'nano_shield', crit_core: 'crit_core'
 };
 
 window.getIconSVG = function getIconSVG(id, sizeClass = 'w-4 h-4') {

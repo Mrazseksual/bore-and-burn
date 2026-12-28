@@ -32,7 +32,17 @@ window.PERK_DEFS = [
   { id: 'aegis',        icon: 'aegis', maxLvl: 5 },
   { id: 'greed_engine', icon: 'greed_engine', maxLvl: 5 },
   { id: 'gold_armor',   icon: 'gold_armor', maxLvl: 5 },
-  { id: 'berserk',      icon: 'berserk', maxLvl: 5 }
+  { id: 'berserk',      icon: 'berserk', maxLvl: 5 },
+  { id: 'acid_gel',     icon: 'acid_gel', maxLvl: 5 },
+  { id: 'harpoon',      icon: 'harpoon', maxLvl: 5 },
+  { id: 'mortar',       icon: 'mortar', maxLvl: 5 },
+  { id: 'thorns',       icon: 'thorns', maxLvl: 5 },
+  { id: 'cryo_nova',    icon: 'cryo_nova', maxLvl: 5 },
+  { id: 'cluster_bomb', icon: 'cluster_bomb', maxLvl: 5 },
+  { id: 'emp_pulse',    icon: 'emp_pulse', maxLvl: 5 },
+  { id: 'drill_vortex', icon: 'drill_vortex', maxLvl: 5 },
+  { id: 'nano_shield',  icon: 'nano_shield', maxLvl: 5 },
+  { id: 'crit_core',    icon: 'crit_core', maxLvl: 5 }
 ];
 
 window.SYNERGY_DEFS = [
@@ -45,7 +55,12 @@ window.SYNERGY_DEFS = [
   { id: 'void_shredder',   pair: ['gravity', 'boomerang'] },
   { id: 'rail_barrage',    pair: ['laser', 'missiles'] },
   { id: 'demolition_king', pair: ['dynamite', 'mines'] },
-  { id: 'midas_fury',      pair: ['greed_engine', 'gold_armor'] }
+  { id: 'midas_fury',      pair: ['greed_engine', 'gold_armor'] },
+  { id: 'toxic_rain',      pair: ['acid_gel', 'mortar'] },
+  { id: 'shatter_storm',   pair: ['cryo_nova', 'cluster_bomb'] },
+  { id: 'iron_fortress',   pair: ['thorns', 'nano_shield'] },
+  { id: 'rail_vortex',     pair: ['drill_vortex', 'harpoon'] },
+  { id: 'overclock_crit',  pair: ['emp_pulse', 'crit_core'] }
 ];
 
 window.getActiveSynergies = function(perks) {
