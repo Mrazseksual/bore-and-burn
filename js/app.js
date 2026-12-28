@@ -2227,7 +2227,7 @@ window.AppUI = {
           class="town-building-btn absolute flex flex-col items-center group transition-transform duration-150 select-none cursor-pointer ${dimClass}">
           ${bubbleHTML}
           <img
-            src="${b.sprite}"
+            src="${b.sprite}?v=${window.ASSET_VER || '1'}"
             alt="${b.title}"
             draggable="false"
             class="w-full h-auto pointer-events-none ${glowClass}" />
