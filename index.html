@@ -115,6 +115,19 @@
     .bscreen-arsenal   { --b-glow: rgba(239,68,68,0.22);  --b-top: #201110; --b-accent: rgba(249,115,22,0.48); background-image: linear-gradient(180deg, rgba(14,10,10,0.50), rgba(14,10,10,0.68) 55%, rgba(14,10,10,0.82)), url('assets/ui/bg_arsenal.webp?v=20261228i'); background-size: cover; background-position: center; }
     .bscreen-guild     { --b-glow: rgba(251,191,36,0.20); --b-top: #1d160e; --b-accent: rgba(251,191,36,0.48); background-image: linear-gradient(180deg, rgba(12,10,8,0.50), rgba(12,10,8,0.68) 55%, rgba(12,10,8,0.82)), url('assets/ui/bg_guild.webp?v=20261228i'); background-size: cover; background-position: center; }
     .bscreen-mine      { --b-glow: rgba(245,158,11,0.26); --b-top: #1c130b; --b-accent: rgba(251,191,36,0.55); background-image: linear-gradient(180deg, rgba(12,10,8,0.48), rgba(12,10,8,0.68) 55%, rgba(12,10,8,0.80)), url('assets/ui/bg_mine.webp?v=20261228k'); background-size: cover; background-position: center; }
+    .bscreen > div {
+      padding-top: max(22px, calc(env(safe-area-inset-top, 0px) + 14px)) !important;
+      padding-bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 12px)) !important;
+    }
+    .bscreen > div > div:first-child {
+      border-style: solid;
+      border-color: transparent;
+      border-width: 9px 14px;
+      border-image: url('assets/ui/header_plate.webp?v=20261228m') 36 82 36 82 fill / 9px 14px stretch;
+      padding: 3px 4px;
+      min-width: 0;
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.65));
+    }
     .bscreen-header {
       flex-shrink: 0;
       padding: calc(10px + env(safe-area-inset-top)) 12px 10px 12px;
@@ -135,26 +148,67 @@
       border-top: 1px solid rgba(120,113,108,0.35);
     }
     .bcard {
-      background: linear-gradient(180deg, rgba(34,29,25,0.90), rgba(18,15,13,0.94));
-      border: 1px solid rgba(168,162,158,0.26);
-      border-radius: 12px;
-      padding: 11px 12px;
-      box-shadow: inset 0 1px 0 rgba(255,228,180,0.08), 0 4px 12px rgba(0,0,0,0.45);
+      background: rgba(18,16,14,0.88);
+      border-style: solid;
+      border-color: transparent;
+      border-width: 11px;
+      border-image: url('assets/ui/plate_common.webp?v=20261228m') 42 fill / 11px stretch;
+      border-radius: 6px;
+      padding: 4px 6px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.55);
     }
     .bcard-active {
-      background: linear-gradient(180deg, rgba(19,38,52,0.90), rgba(13,21,29,0.95));
-      border: 1px solid rgba(56,189,248,0.48);
-      box-shadow: inset 0 1px 0 rgba(186,230,253,0.14), 0 4px 14px rgba(14,165,233,0.15);
+      background: rgba(14,20,26,0.90);
+      border-style: solid;
+      border-color: transparent;
+      border-width: 12px;
+      border-image: url('assets/ui/plate_active.webp?v=20261228m') 48 fill / 12px stretch;
+      box-shadow: 0 4px 16px rgba(245,158,11,0.20), 0 4px 14px rgba(0,0,0,0.55);
     }
     .bcard-gold {
-      background: linear-gradient(180deg, rgba(48,34,14,0.90), rgba(22,16,9,0.95));
-      border: 1px solid rgba(251,191,36,0.52);
-      box-shadow: inset 0 1px 0 rgba(254,243,199,0.16), 0 4px 14px rgba(245,158,11,0.15);
+      background: rgba(24,18,10,0.90);
+      border-style: solid;
+      border-color: transparent;
+      border-width: 12px;
+      border-image: url('assets/ui/plate_active.webp?v=20261228m') 48 fill / 12px stretch;
+      box-shadow: 0 4px 18px rgba(245,158,11,0.26), 0 4px 14px rgba(0,0,0,0.55);
     }
     .bcard-epic {
-      background: linear-gradient(180deg, rgba(44,18,52,0.90), rgba(20,11,24,0.95));
-      border: 1px solid rgba(217,70,239,0.48);
-      box-shadow: inset 0 1px 0 rgba(245,208,254,0.14), 0 4px 14px rgba(192,132,252,0.16);
+      background: rgba(26,14,32,0.90);
+      border-style: solid;
+      border-color: transparent;
+      border-width: 12px;
+      border-image: url('assets/ui/plate_active.webp?v=20261228m') 48 fill / 12px stretch;
+      box-shadow: 0 4px 16px rgba(192,132,252,0.28), 0 4px 14px rgba(0,0,0,0.55);
+    }
+    /* 9-slice металеві кнопки для екранів будівель */
+    .ui-btn-primary,
+    .bscreen button[class*="from-amber-400"] {
+      background: transparent !important;
+      border-style: solid !important;
+      border-color: transparent !important;
+      border-width: 8px 14px !important;
+      border-image: url('assets/ui/btn_primary.webp?v=20261228m') 52 62 52 62 fill / 8px 14px stretch !important;
+      color: #1c1006 !important;
+      text-shadow: 0 1px 0 rgba(255,235,175,0.45);
+      box-shadow: none !important;
+      filter: drop-shadow(0 3px 8px rgba(0,0,0,0.55));
+      padding-top: 2px !important;
+      padding-bottom: 2px !important;
+    }
+    .ui-btn-secondary,
+    .bscreen button[onclick="AppUI.closeModal()"]:not(.w-7) {
+      background: transparent !important;
+      border-style: solid !important;
+      border-color: transparent !important;
+      border-width: 8px 14px !important;
+      border-image: url('assets/ui/btn_secondary.webp?v=20261228m') 50 60 50 60 fill / 8px 14px stretch !important;
+      color: #f5efe4 !important;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.85);
+      box-shadow: none !important;
+      filter: drop-shadow(0 3px 8px rgba(0,0,0,0.55));
+      padding-top: 2px !important;
+      padding-bottom: 2px !important;
     }
     /* Нативні ігрові підписи будівель у стилі Clash of Clans (без прямокутних веб-плашок) */
     .town-label-text {
@@ -221,16 +275,16 @@
     <div id="toastBox" style="bottom: calc(20px + env(safe-area-inset-bottom));" class="hidden fixed left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-stone-900/95 border border-amber-400/60 text-amber-200 text-xs font-bold shadow-2xl pointer-events-none"></div>
   </div>
 
-  <script src="js/vendor/pixi.min.js?v=20261228l"></script>
-  <script src="js/i18n.js?v=20261228l"></script>
-  <script src="js/assets.js?v=20261228l"></script>
-  <script src="js/rig.js?v=20261228l"></script>
-  <script src="js/meta.js?v=20261228l"></script>
-  <script src="js/perks.js?v=20261228l"></script>
-  <script src="js/audio_haptics.js?v=20261228l"></script>
-  <script src="js/pixi_engine.js?v=20261228l"></script>
-  <script src="js/mine.js?v=20261228l"></script>
-  <script src="js/app.js?v=20261228l"></script>
+  <script src="js/vendor/pixi.min.js?v=20261228m"></script>
+  <script src="js/i18n.js?v=20261228m"></script>
+  <script src="js/assets.js?v=20261228m"></script>
+  <script src="js/rig.js?v=20261228m"></script>
+  <script src="js/meta.js?v=20261228m"></script>
+  <script src="js/perks.js?v=20261228m"></script>
+  <script src="js/audio_haptics.js?v=20261228m"></script>
+  <script src="js/pixi_engine.js?v=20261228m"></script>
+  <script src="js/mine.js?v=20261228m"></script>
+  <script src="js/app.js?v=20261228m"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {
