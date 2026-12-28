@@ -4257,14 +4257,26 @@ window.AppUI = {
 
       const rerollsLeft = window.MineGame.state ? (window.MineGame.state.rerollsLeft || 0) : 0;
       const rerollsMax = (save && save.lab && save.lab.reroll) ? save.lab.reroll : 0;
-      const ownedPerksCount = window.MineGame.state
-        ? Object.values(window.MineGame.state.player.perks || {}).filter(v => v > 0).length
-        : 0;
+      const perkMap = (window.MineGame.state && window.MineGame.state.player && window.MineGame.state.player.perks) || {};
+      const ownedEntries = Object.entries(perkMap).filter(([, v]) => v > 0);
+      const ownedPerksCount = ownedEntries.length;
       const maxPerkSlots = window.MAX_ACTIVE_PERKS || 6;
       const isUkP = window.I18N.lang !== 'en';
       const slotsLabel = ownedPerksCount >= maxPerkSlots
         ? (isUkP ? `Слоти: ${ownedPerksCount}/${maxPerkSlots} · Тільки покращення` : `Slots: ${ownedPerksCount}/${maxPerkSlots} · Upgrades only`)
         : (isUkP ? `Слоти перків: ${ownedPerksCount}/${maxPerkSlots}` : `Perk Slots: ${ownedPerksCount}/${maxPerkSlots}`);
+      const buildSlotsHTML = Array.from({ length: maxPerkSlots }, (_, si) => {
+        const entry = ownedEntries[si];
+        if (!entry) {
+          return `<div class="h-8 rounded-lg border border-dashed border-stone-700/70 bg-stone-950/50 flex items-center justify-center text-[9px] font-mono text-stone-600">${si + 1}</div>`;
+        }
+        const [pid, plvl] = entry;
+        return `
+          <div class="relative h-8 rounded-lg border border-amber-500/55 bg-stone-950/90 flex items-center justify-center" title="${t(`perk.${pid}.name`)} LV.${plvl}">
+            ${window.getIconSVG(pid, 'w-5 h-5')}
+            <span class="absolute -bottom-1 -right-1 px-1 rounded bg-stone-950 border border-amber-400/70 text-[8px] font-mono font-black text-amber-200 leading-tight">${plvl}</span>
+          </div>`;
+      }).join('');
 
       let rerollBtnHTML = '';
       if (rerollsMax <= 0) {
@@ -4303,6 +4315,9 @@ window.AppUI = {
               <p class="text-[11px] text-stone-300/85 mt-0.5">${window.AppState.perkFromChest ? t('perk.chest_sub') : t('perk.modal_sub')}</p>
               <div class="inline-block mt-1 px-2 py-0.5 rounded bg-stone-950/90 border ${ownedPerksCount >= maxPerkSlots ? 'border-amber-400/70 text-amber-200' : 'border-stone-700 text-stone-300'} text-[10px] font-mono font-bold">
                 ${slotsLabel}
+              </div>
+              <div class="grid grid-cols-6 gap-1.5 mt-1.5 px-1">
+                ${buildSlotsHTML}
               </div>
             </div>
             <div class="space-y-1.5">${cards}</div>

@@ -1517,6 +1517,136 @@
         }
       }
 
+      // Interactive Rock Micro-Objects: Gas Pockets, Magnet Crystals, Heal Crystals
+      if (st.pocketNodes && st.pocketNodes.length > 0) {
+        const tNow = st.elapsed || 0;
+        for (let i = 0; i < st.pocketNodes.length; i++) {
+          const pn = st.pocketNodes[i];
+          if (pn.collected) continue;
+          if (pn.x < minX - 130 || pn.x > maxX + 130 || pn.y < minY - 130 || pn.y > maxY + 130) continue;
+          const pulse = 0.85 + Math.sin(tNow * (pn.armed ? 22 : 5.5) + i * 1.7) * 0.15;
+          if (pn.kind === 'gas_pocket') {
+            if (pn.armed) {
+              const prog = 1 - Math.max(0, Math.min(1, (pn.fuse || 0) / 0.65));
+              bg.lineStyle(2.2, 0xef4444, 0.55 + prog * 0.4);
+              bg.beginFill(0xef4444, 0.08 + prog * 0.12);
+              bg.drawCircle(pn.x, pn.y, 120 * (0.35 + prog * 0.65));
+              bg.endFill();
+              bg.lineStyle(1.5, 0xfb923c, 0.5);
+              bg.drawCircle(pn.x, pn.y, 120);
+              bg.lineStyle(0);
+            }
+            bg.beginFill(0x431407, 0.85);
+            bg.drawCircle(pn.x, pn.y, pn.r * 0.92);
+            bg.endFill();
+            bg.lineStyle(2, pn.armed ? 0xfef08a : 0xf97316, 0.9 * pulse);
+            bg.beginFill(pn.armed ? 0xef4444 : 0xea580c, 0.78);
+            bg.drawPolygon([
+              pn.x, pn.y - pn.r * 0.78 * pulse,
+              pn.x + pn.r * 0.68 * pulse, pn.y - pn.r * 0.15,
+              pn.x + pn.r * 0.45 * pulse, pn.y + pn.r * 0.72 * pulse,
+              pn.x - pn.r * 0.58 * pulse, pn.y + pn.r * 0.55 * pulse,
+              pn.x - pn.r * 0.72 * pulse, pn.y - pn.r * 0.25
+            ]);
+            bg.endFill();
+            bg.lineStyle(0);
+            bg.beginFill(0xfef08a, 0.9 * pulse);
+            bg.drawCircle(pn.x, pn.y, pn.r * 0.28);
+            bg.endFill();
+            this._addLight(pn.x, pn.y, pn.armed ? 115 : 68, pn.armed ? 0xef4444 : 0xf97316, pn.armed ? 0.5 : 0.3);
+          } else if (pn.kind === 'magnet_crystal') {
+            bg.lineStyle(1.8, 0xc084fc, 0.45 * pulse);
+            bg.drawCircle(pn.x, pn.y, pn.r * (1.15 + Math.sin(tNow * 4 + i) * 0.12));
+            bg.lineStyle(2, 0xe9d5ff, 0.9);
+            bg.beginFill(0x9333ea, 0.88);
+            bg.drawPolygon([
+              pn.x, pn.y - pn.r * 0.95,
+              pn.x + pn.r * 0.72, pn.y,
+              pn.x, pn.y + pn.r * 0.95,
+              pn.x - pn.r * 0.72, pn.y
+            ]);
+            bg.endFill();
+            bg.lineStyle(0);
+            bg.beginFill(0xf3e8ff, 0.85);
+            bg.drawPolygon([
+              pn.x, pn.y - pn.r * 0.45,
+              pn.x + pn.r * 0.3, pn.y,
+              pn.x, pn.y + pn.r * 0.45,
+              pn.x - pn.r * 0.3, pn.y
+            ]);
+            bg.endFill();
+            this._addLight(pn.x, pn.y, 75, 0xa855f7, 0.36);
+          } else if (pn.kind === 'heal_crystal') {
+            bg.lineStyle(1.8, 0x6ee7b7, 0.45 * pulse);
+            bg.drawCircle(pn.x, pn.y, pn.r * (1.15 + Math.sin(tNow * 4 + i) * 0.12));
+            bg.lineStyle(2, 0xa7f3d0, 0.92);
+            bg.beginFill(0x059669, 0.9);
+            bg.drawPolygon([
+              pn.x, pn.y - pn.r * 0.92,
+              pn.x + pn.r * 0.75, pn.y - pn.r * 0.25,
+              pn.x + pn.r * 0.55, pn.y + pn.r * 0.82,
+              pn.x - pn.r * 0.55, pn.y + pn.r * 0.82,
+              pn.x - pn.r * 0.75, pn.y - pn.r * 0.25
+            ]);
+            bg.endFill();
+            bg.lineStyle(0);
+            bg.beginFill(0xecfdf5, 0.95);
+            bg.drawRect(pn.x - 2.2, pn.y - 6.5, 4.4, 13);
+            bg.drawRect(pn.x - 6.5, pn.y - 2.2, 13, 4.4);
+            bg.endFill();
+            this._addLight(pn.x, pn.y, 75, 0x34d399, 0.36);
+          }
+        }
+      }
+
+      // Depth Core Crystal at the bottom of the mine
+      if (st.coreCrystal && !st.coreCrystal.broken) {
+        const cc = st.coreCrystal;
+        if (cc.x > minX - 160 && cc.x < maxX + 160 && cc.y > minY - 160 && cc.y < maxY + 160) {
+          const tNow = st.elapsed || 0;
+          const pulse = 0.9 + Math.sin(tNow * 5) * 0.1;
+          const isFlash = (cc.flash || 0) > 0;
+          bg.lineStyle(2.5, 0xfacc15, 0.55 * pulse);
+          bg.drawCircle(cc.x, cc.y, cc.r * (1.42 + Math.sin(tNow * 3.5) * 0.1));
+          bg.lineStyle(1.8, 0x38bdf8, 0.45);
+          bg.drawCircle(cc.x, cc.y, cc.r * 1.15);
+          bg.lineStyle(2.5, isFlash ? 0xffffff : 0xfef08a, 0.98);
+          bg.beginFill(isFlash ? 0xffffff : 0xf59e0b, 0.92);
+          bg.drawPolygon([
+            cc.x, cc.y - cc.r * 1.15 * pulse,
+            cc.x + cc.r * 0.88 * pulse, cc.y - cc.r * 0.25,
+            cc.x + cc.r * 0.55 * pulse, cc.y + cc.r * 0.98 * pulse,
+            cc.x - cc.r * 0.55 * pulse, cc.y + cc.r * 0.98 * pulse,
+            cc.x - cc.r * 0.88 * pulse, cc.y - cc.r * 0.25
+          ]);
+          bg.endFill();
+          bg.lineStyle(0);
+          bg.beginFill(0x38bdf8, 0.78);
+          bg.drawPolygon([
+            cc.x, cc.y - cc.r * 0.62,
+            cc.x + cc.r * 0.42, cc.y,
+            cc.x, cc.y + cc.r * 0.55,
+            cc.x - cc.r * 0.42, cc.y
+          ]);
+          bg.endFill();
+          bg.beginFill(0xffffff, 0.92);
+          bg.drawCircle(cc.x, cc.y - 3, 6);
+          bg.endFill();
+          if (cc.hp < cc.maxHp) {
+            const bw = 56, bh = 6;
+            const bx = cc.x - bw / 2, by = cc.y - cc.r - 18;
+            const pct = Math.max(0, Math.min(1, cc.hp / Math.max(1, cc.maxHp)));
+            bg.beginFill(0x0c0a09, 0.85);
+            bg.drawRect(bx - 1, by - 1, bw + 2, bh + 2);
+            bg.endFill();
+            bg.beginFill(0xfacc15, 0.98);
+            bg.drawRect(bx, by, bw * pct, bh);
+            bg.endFill();
+          }
+          this._addLight(cc.x, cc.y, 175, 0xfacc15, 0.55);
+        }
+      }
+
       // Enemy ground hazards: acid puddles, lava pools, cryo ice-spike telegraphs
       if (st.enemyHazards && st.enemyHazards.length > 0) {
         const acidTex = this.getAssetTexture('props.hazardAcid');
@@ -2927,6 +3057,60 @@
         g.endFill();
       }
 
+      // Overdrive fiery golden screen edge glow
+      if ((p.overdriveBurstTimer || 0) > 0) {
+        const odPulse = 0.24 + Math.sin((st.elapsed || 0) * 10) * 0.10;
+        const odFade = Math.min(1, p.overdriveBurstTimer / 1.0);
+        g.lineStyle(8, 0xf59e0b, odPulse * odFade);
+        g.drawRect(4, 4, w - 8, h - 8);
+        g.lineStyle(2.5, 0xfef08a, odPulse * 1.3 * odFade);
+        g.drawRect(2, 2, w - 4, h - 4);
+        g.lineStyle(0);
+      }
+
+      // Directional Edge Arrows around the rig for key world objectives
+      const rigSx = p.x + this.world.position.x;
+      const rigSy = p.y + this.world.position.y;
+      const drawRigArrow = (tx, ty, fillCol, strokeCol, distMin, radiusPx) => {
+        const d = Math.hypot(tx - p.x, ty - p.y);
+        if (d < distMin) return;
+        const ang = Math.atan2(ty - p.y, tx - p.x);
+        const r = radiusPx || 76;
+        const ax = rigSx + Math.cos(ang) * r;
+        const ay = rigSy + Math.sin(ang) * r;
+        if (ax < 14 || ax > w - 14 || ay < 64 || ay > h - 14) return;
+        g.beginFill(fillCol, 0.92);
+        g.lineStyle(1.6, strokeCol, 0.95);
+        g.drawPolygon([
+          ax + Math.cos(ang) * 10, ay + Math.sin(ang) * 10,
+          ax + Math.cos(ang + 2.35) * 7.5, ay + Math.sin(ang + 2.35) * 7.5,
+          ax + Math.cos(ang - 2.35) * 7.5, ay + Math.sin(ang - 2.35) * 7.5
+        ]);
+        g.endFill();
+        g.lineStyle(0);
+      };
+      if (st.extraction) {
+        drawRigArrow(st.extraction.x, st.extraction.y, 0x10b981, 0xd1fae5, 140, 74);
+      }
+      if (st.supplyPod && !st.supplyPod.collected) {
+        drawRigArrow(st.supplyPod.x, st.supplyPod.y, 0x38bdf8, 0xe0f2fe, 150, 82);
+      }
+      if (st.coreCrystal && !st.coreCrystal.broken) {
+        const dCore = Math.hypot(st.coreCrystal.x - p.x, st.coreCrystal.y - p.y);
+        if (dCore < TILE * 26) {
+          drawRigArrow(st.coreCrystal.x, st.coreCrystal.y, 0xfacc15, 0xfef9c3, 140, 86);
+        }
+      }
+      if (st.enemies && st.enemies.length) {
+        for (let i = 0; i < st.enemies.length; i++) {
+          const e = st.enemies[i];
+          if (e.boss && e.hp > 0) {
+            drawRigArrow(e.x, e.y, 0xef4444, 0xfecaca, 210, 78);
+            break;
+          }
+        }
+      }
+
       // Off-screen Extraction Pod compass arrow + distance in meters
       let showExtDist = false;
       if (st.extraction) {
@@ -3018,6 +3202,20 @@
         g.beginFill(0x34d399, pulse);
         g.drawCircle(px, py, 3.6);
         g.endFill();
+      }
+      if (st.coreCrystal && !st.coreCrystal.broken) {
+        const cdx = (st.coreCrystal.x - st.player.x) / range;
+        const cdy = (st.coreCrystal.y - st.player.y) / range;
+        const cdist = Math.hypot(cdx, cdy);
+        if (cdist < 2.2) {
+          const clamped = cdist > 0.92 ? 0.92 / cdist : 1;
+          const cx = rx + cdx * clamped * (rad - 5);
+          const cy = ry + cdy * clamped * (rad - 5);
+          const pulse = 0.72 + Math.sin((st.elapsed || 0) * 5.5) * 0.28;
+          g.beginFill(0xfacc15, pulse);
+          g.drawPolygon([cx, cy - 4, cx + 3.5, cy, cx, cy + 4, cx - 3.5, cy]);
+          g.endFill();
+        }
       }
       g.lineStyle(1.5, 0xfbbf24, 0.7);
       for (let i = 0; i < 4; i++) {

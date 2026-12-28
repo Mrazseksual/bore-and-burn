@@ -630,6 +630,7 @@ window.MineGame = {
       const depthFactor = Math.max(0, Math.min(1, (vr - surfaceOffset) / Math.max(1, playRows)));
       const isAmber = Math.random() < 0.22;
       const vHp = Math.max(14, cell.maxHp * (isAmber ? 0.95 : 0.65));
+      const depthRichMult = 1 + depthFactor * 0.65;
       veins.push({
         x: vx,
         y: vy,
@@ -637,12 +638,67 @@ window.MineGame = {
         type: isAmber ? 'amber' : 'gold',
         hp: vHp,
         maxHp: vHp,
-        gold: Math.round((isAmber ? (18 + depthFactor * 16) : (9 + depthFactor * 10)) * veinLvlMult),
+        gold: Math.round((isAmber ? (18 + depthFactor * 16) : (9 + depthFactor * 10)) * veinLvlMult * depthRichMult),
         rot: Math.random() * Math.PI * 2,
         flash: 0,
         collected: false
       });
     }
+
+    // Інтерактивні мікро-об'єкти в породі: газові кишені, магніти досвіду та термальні рем-кристали!
+    const pocketNodes = [];
+    const pocketSpecs = [
+      { kind: 'gas_pocket', count: 6, rMin: 0.12, rMax: 0.88 },
+      { kind: 'magnet_crystal', count: 3, rMin: 0.18, rMax: 0.82 },
+      { kind: 'heal_crystal', count: 2, rMin: 0.35, rMax: 0.84 }
+    ];
+    for (const sp of pocketSpecs) {
+      let placed = 0;
+      for (let tries = 0; tries < sp.count * 12 && placed < sp.count; tries++) {
+        const pr = surfaceOffset + Math.floor(playRows * (sp.rMin + Math.random() * (sp.rMax - sp.rMin)));
+        const pc = 3 + Math.floor(Math.random() * Math.max(1, playCols - 6));
+        const cell = grid[pr] && grid[pr][pc];
+        if (!cell || cell.type === B_EMPTY || cell.type === B_WALL || cell.artifact) continue;
+        const px = pc * TILE + TILE / 2;
+        const py = pr * TILE + TILE / 2;
+        if (pocketNodes.some(n => Math.hypot(n.x - px, n.y - py) < TILE * 4.5)) continue;
+        pocketNodes.push({
+          kind: sp.kind,
+          x: px, y: py,
+          r: sp.kind === 'gas_pocket' ? 20 : 18,
+          armed: false,
+          fuse: 0.65,
+          collected: false
+        });
+        placed++;
+      }
+    }
+
+    // Кристал Ядра на самому дні шахти: розбий його для джекпоту (+1 злиток + золото) і миттєвої евакуації!
+    const coreR = Math.min(totalRows - 4, surfaceOffset + playRows - 6);
+    const coreC = Math.ceil(playCols / 2);
+    for (let rr = coreR - 2; rr <= coreR + 2; rr++) {
+      for (let cc = coreC - 2; cc <= coreC + 2; cc++) {
+        if (grid[rr] && grid[rr][cc] && grid[rr][cc].type !== B_WALL) {
+          grid[rr][cc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
+          for (let sr = rr * SUB; sr < (rr + 1) * SUB; sr++) {
+            for (let sc = cc * SUB; sc < (cc + 1) * SUB; sc++) {
+              if (sr >= 0 && sr < subRows && sc >= 0 && sc < subCols) subHp[sr * subCols + sc] = 0;
+            }
+          }
+        }
+      }
+    }
+    const coreMaxHp = Math.round(Math.max(90, baseDrillDps * 4.5 + 80 * (params.enemyScale || 1)));
+    const coreCrystal = {
+      x: coreC * TILE + TILE / 2,
+      y: coreR * TILE + TILE / 2,
+      r: 30,
+      hp: coreMaxHp,
+      maxHp: coreMaxHp,
+      flash: 0,
+      broken: false
+    };
 
     const startX = Math.ceil(playCols / 2) * TILE + TILE / 2;
     const introStartY = 0.55 * TILE;
@@ -655,6 +711,8 @@ window.MineGame = {
       subRows,
       subHp,
       veins,
+      pocketNodes,
+      coreCrystal,
       chunks: new Map(),
       radarLvl: (save && save.radarLvl) || 0,
       consumables: (() => {
@@ -1425,7 +1483,8 @@ window.MineGame = {
     const greed = p.perks.greed_engine > 0 ? 1 + Math.min(1.25, 0.25 * this.getPerkPower('greed_engine')) : 1;
     const mutGold = st.mutator ? (st.mutator.goldMult || 1) : 1;
     const magnetMult = (st.consumables && st.consumables.includes('gold_magnet')) ? 1.3 : 1;
-    return greed * (st.depthScale || 1) * mutGold * magnetMult * (p.achGoldMult || 1);
+    const odGold = (p.overdriveBurstTimer || 0) > 0 ? 1.5 : 1.0;
+    return greed * (st.depthScale || 1) * mutGold * magnetMult * (p.achGoldMult || 1) * odGold;
   },
 
   getDamageMult() {
@@ -2392,17 +2451,18 @@ window.MineGame = {
 
   checkTimedWaves() {
     const st = this.state;
-    const p = st.player;
-    // 1:00 — Набіг зграї
-    if (st.waveIndex < 1 && st.elapsed >= 60) {
+    const total = Math.max(120, st.totalDuration || 180);
+    const ratio = st.elapsed / total;
+    // 22% — Набіг зграї
+    if (st.waveIndex < 1 && ratio >= 0.22) {
       st.waveIndex = 1;
       this.showEventBanner(window.I18N.t('event.wave1'), '#f97316');
       st.shake = Math.max(st.shake, 7);
       this.beep(180, 0.25, 'sawtooth', 0.07, -80);
       for (let i = 0; i < 6; i++) this.spawnMonster(true, { type: i % 2 === 0 ? 'kamikaze' : 'rusher' });
     }
-    // 2:00 — Штурм Копачів (прогризають стіни напряму!)
-    if (st.waveIndex < 2 && st.elapsed >= 120) {
+    // 46% — Штурм Копачів + Міні-Бос
+    if (st.waveIndex < 2 && ratio >= 0.46) {
       st.waveIndex = 2;
       this.showEventBanner(window.I18N.t('event.wave2'), '#facc15');
       st.shake = Math.max(st.shake, 9);
@@ -2413,24 +2473,24 @@ window.MineGame = {
         boss: true
       });
     }
-    // 3:00 — Пробудження нір
-    if (st.waveIndex < 3 && st.elapsed >= 180) {
+    // 70% — Пробудження нір
+    if (st.waveIndex < 3 && ratio >= 0.70) {
       st.waveIndex = 3;
       st.hiveFrenzy = true;
       this.showEventBanner(window.I18N.t('event.wave3'), '#c084fc');
       st.shake = Math.max(st.shake, 9);
       for (let i = 0; i < 4; i++) this.spawnMonster(true, { type: i === 0 ? 'brood' : 'spitter' });
     }
-    // 4:00 — Королева рою (бос!)
-    if (st.waveIndex < 4 && st.elapsed >= 240) {
+    // 88% — Королева рою (фінальний бос!)
+    if (st.waveIndex < 4 && ratio >= 0.88) {
       st.waveIndex = 4;
       this.showEventBanner(window.I18N.t('event.wave4'), '#e879f9');
       st.shake = Math.max(st.shake, 11);
       this.spawnMonster(true, { type: 'brood', boss: true });
       for (let i = 0; i < 4; i++) this.spawnMonster(true, { type: i % 2 === 0 ? 'kamikaze' : 'digger' });
     }
-    // За 45 сек до фінішу — скидання Капсули Евакуації!
-    if (!st.extraction && st.timeRemaining <= 45) {
+    // За 40 сек до фінішу — скидання Капсули Евакуації!
+    if (!st.extraction && st.timeRemaining <= 40) {
       this.spawnExtractionPod();
     }
   },
@@ -2691,9 +2751,10 @@ window.MineGame = {
 
     const isBoosting = p.boostTimer > 0;
     const chillMult = (p.chillTimer > 0 && !isBoosting) ? 0.65 : 1.0;
+    const speedSurgeMult = (p.speedSurgeTimer || 0) > 0 ? 1.25 : 1.0;
     const targetSpeed = isBoosting
       ? p.moveSpeedPx * 2.35
-      : (hasInput ? p.moveSpeedPx * throttle * chillMult : 0);
+      : (hasInput ? p.moveSpeedPx * throttle * chillMult * speedSurgeMult : 0);
     const targetVx = Math.cos(p.angle) * targetSpeed;
     const targetVy = Math.sin(p.angle) * targetSpeed;
     const accelRate = isBoosting ? 18 : (hasInput ? 13.5 : 12.0);
@@ -2749,7 +2810,9 @@ window.MineGame = {
         ? 1 + Math.min(1, p.continuousDrillSec / 2.5) * (0.25 * p.perks.overdrive)
         : 1;
       const rigDrillBonus = p.rigId === 'cryo' ? 1.20 : (p.rigId === 'pyro' ? 1.0 + (p.heat || 0) * 0.25 : (p.rigId === 'seismo' ? 1.15 : 1.0));
-      const dps = p.baseDrillDps * overdriveMult * rigDrillBonus * (isBoosting ? 2.2 : 1) * this.getBerserkMult();
+      const odDrill = (p.overdriveBurstTimer || 0) > 0 ? 1.6 : 1;
+      const surgeDrill = (p.speedSurgeTimer || 0) > 0 ? 1.25 : 1;
+      const dps = p.baseDrillDps * overdriveMult * rigDrillBonus * (isBoosting ? 2.2 : 1) * this.getBerserkMult() * odDrill * surgeDrill;
 
       const subHp = st.subHp;
       const subCols = st.subCols;
@@ -2989,8 +3052,28 @@ window.MineGame = {
     } else {
       p.momentumHold = Math.max(0, (p.momentumHold || 0) - dt * 1.4);
     }
-    if ((p.momentumHold || 0) <= 0) {
+    if ((p.momentumHold || 0) <= 0 && (p.overdriveBurstTimer || 0) <= 0) {
       p.momentum = Math.max(0, (p.momentum || 0) - dt * (hasInput ? 8 : 20));
+    }
+    if ((p.speedSurgeTimer || 0) > 0) p.speedSurgeTimer = Math.max(0, p.speedSurgeTimer - dt);
+    if ((p.overdriveBurstTimer || 0) > 0) {
+      p.overdriveBurstTimer -= dt;
+      p.momentum = Math.max(0, (p.overdriveBurstTimer / 8.0) * 100);
+      if (Math.random() < dt * 8) {
+        this.spawnParticles(p.x + (Math.random() - 0.5) * 26, p.y + (Math.random() - 0.5) * 26, '#fb923c', 1, 95, 3.2, 'spark');
+      }
+      if (p.overdriveBurstTimer <= 0) {
+        p.overdriveBurstTimer = 0;
+        p.momentum = 0;
+      }
+    } else if ((p.momentum || 0) >= 100) {
+      p.overdriveBurstTimer = 8.0;
+      this.triggerShockwave(p.x, p.y, 0.85);
+      st.rings.push({ x: p.x, y: p.y, r: 16, maxR: 150, color: '#f59e0b', life: 0.36, maxLife: 0.36, width: 7 });
+      this.spawnParticles(p.x, p.y, '#fde047', 18, 220, 4.2, 'spark');
+      this.beep(520, 0.22, 'sawtooth', 0.07, 260);
+      const isUkOd = !window.I18N || window.I18N.lang !== 'en';
+      this.showEventBanner(isUkOd ? 'ПЕРЕГРІВ! ×1.6 БУР · ×1.5 ЗОЛОТО' : 'OVERDRIVE! ×1.6 DRILL · ×1.5 GOLD', '#fbbf24');
     }
 
     // Вогнемет: б'є полум'ям по жуках поруч із корпусом (з кожним рівнем ширший і частіший)
@@ -3748,7 +3831,7 @@ window.MineGame = {
     }
 
     const rapidMult = 1 + p.perks.rapid * 0.30;
-    const rateMult = rapidMult * this.getBerserkMult();
+    const rateMult = rapidMult * this.getBerserkMult() * ((p.overdriveBurstTimer || 0) > 0 ? 1.4 : 1);
 
     if (p.weapon === 'flamethrower') {
       // Піроман: спрямований вогнеметний конус (178px, 60°) з живим WebGL-струменем полум'я та підпалом!
@@ -4105,6 +4188,39 @@ window.MineGame = {
           st.bullets.splice(i, 1);
           continue;
         }
+        // Кулі можуть підпалити газову кишеню або пошкодити Кристал Ядра
+        if (st.pocketNodes && st.pocketNodes.length) {
+          let hitPocket = false;
+          for (const pn of st.pocketNodes) {
+            if (pn.collected || pn.kind !== 'gas_pocket' || pn.armed) continue;
+            if (Math.hypot(pn.x - b.x, pn.y - b.y) <= pn.r + b.r + 4) {
+              pn.armed = true;
+              pn.fuse = Math.min(pn.fuse || 0.65, 0.45);
+              this.spawnParticles(pn.x, pn.y, '#fb923c', 8, 120, 3);
+              this.beep(480, 0.12, 'sawtooth', 0.05, 160);
+              hitPocket = true;
+              break;
+            }
+          }
+          if (hitPocket) {
+            if (b.isMortar) this.detonateRigMortar(b.x, b.y, b.dmg);
+            else if (b.isGravOrb) this.spawnRigGravWell(b.x, b.y, b.dmg);
+            st.bullets.splice(i, 1);
+            continue;
+          }
+        }
+        if (st.coreCrystal && !st.coreCrystal.broken) {
+          const cc = st.coreCrystal;
+          if (Math.hypot(cc.x - b.x, cc.y - b.y) <= cc.r + b.r + 4) {
+            cc.hp -= b.dmg;
+            cc.flash = 0.1;
+            this.spawnParticles(b.x, b.y, '#fde047', 6, 110, 2.8);
+            if (b.isMortar) this.detonateRigMortar(b.x, b.y, b.dmg);
+            else if (b.isGravOrb) this.spawnRigGravWell(b.x, b.y, b.dmg);
+            st.bullets.splice(i, 1);
+            continue;
+          }
+        }
       }
       if (hitEnemy) {
         if (b.isMortar) {
@@ -4186,6 +4302,13 @@ window.MineGame = {
       eb.x += eb.vx * dt;
       eb.y += eb.vy * dt;
       eb.life -= dt;
+      // Таранний ривок (Boost) збиває ворожі снаряди на підльоті!
+      if (p.boostTimer > 0 && Math.hypot(eb.x - p.x, eb.y - p.y) <= 44) {
+        this.spawnParticles(eb.x, eb.y, '#38bdf8', 7, 135, 3.0, 'spark');
+        this.beep(520, 0.05, 'triangle', 0.035, 180);
+        st.enemyBullets.splice(i, 1);
+        continue;
+      }
       if (eb.life <= 0) {
         if (eb.isLavaBomb && st.enemyHazards.length < 32) {
           st.enemyHazards.push({ kind: 'lava', x: eb.x, y: eb.y, r: 44, life: 4.8, maxLife: 4.8, dmg: eb.dmg * 0.45, tickCd: 0 });
@@ -4418,6 +4541,114 @@ window.MineGame = {
       }
     }
     if (st.overdriveTimer > 0) st.overdriveTimer = Math.max(0, st.overdriveTimer - dt);
+
+    // Інтерактивні мікро-об'єкти в породі: газові кишені, магніти драйву/досвіду, термальні рем-кристали
+    if (st.pocketNodes && st.pocketNodes.length) {
+      for (let i = 0; i < st.pocketNodes.length; i++) {
+        const pn = st.pocketNodes[i];
+        if (pn.collected) continue;
+        const dToP = Math.hypot(pn.x - p.x, pn.y - p.y);
+        if (pn.kind === 'gas_pocket') {
+          if (!pn.armed && dToP <= bodyRadius + pn.r + 14) {
+            pn.armed = true;
+            pn.fuse = 0.65;
+            this.spawnParticles(pn.x, pn.y, '#fb923c', 10, 120, 3.2);
+            this.beep(480, 0.14, 'sawtooth', 0.06, 180);
+            this.addFloater(pn.x, pn.y - 18, window.I18N && window.I18N.lang === 'en' ? 'GAS IGNITED!' : 'ГАЗ ЗАПАЛЕНО!', '#fb923c', 13);
+          }
+          if (pn.armed) {
+            pn.fuse -= dt;
+            if (Math.random() < 0.45) {
+              this.spawnParticles(pn.x, pn.y, '#f97316', 1, 90, 3.0, 'spark');
+            }
+            if (pn.fuse <= 0) {
+              pn.collected = true;
+              const blastR = 120;
+              this.carveSubCircle(pn.x, pn.y, blastR * 0.78);
+              st.rings.push({ x: pn.x, y: pn.y, r: 12, maxR: blastR, color: '#f97316', life: 0.36, maxLife: 0.36, width: 7 });
+              this.spawnParticles(pn.x, pn.y, '#fb923c', 26, 230, 5.2, 'spark');
+              this.spawnParticles(pn.x, pn.y, '#78716c', 10, 110, 9.0, 'smoke');
+              st.shake = Math.max(st.shake, 8);
+              this.beep(95, 0.24, 'sawtooth', 0.1, -60);
+              const gasDmg = p.baseTurretDmg * 3.5;
+              for (let ei = st.enemies.length - 1; ei >= 0; ei--) {
+                const e = st.enemies[ei];
+                if (!e || e.hp <= 0) continue;
+                const ed = Math.hypot(e.x - pn.x, e.y - pn.y);
+                if (ed <= blastR + e.r) {
+                  this.damageEnemy(e, gasDmg * (1 - 0.3 * (ed / (blastR + e.r))), { isExplosion: true, isFire: true, stun: 0.9 });
+                }
+              }
+            }
+          }
+        } else if (pn.kind === 'magnet_crystal') {
+          if (dToP <= bodyRadius + pn.r + 12) {
+            pn.collected = true;
+            this.carveSubCircle(pn.x, pn.y, pn.r + 10);
+            this.addMomentum(45);
+            this.gainRunXp(24);
+            st.rings.push({ x: pn.x, y: pn.y, r: 10, maxR: 96, color: '#a855f7', life: 0.34, maxLife: 0.34, width: 5.5 });
+            this.spawnParticles(pn.x, pn.y, '#c084fc', 20, 190, 4.2, 'spark');
+            this.beep(740, 0.18, 'triangle', 0.08, 320);
+            this.addFloater(pn.x, pn.y - 16, '+45% DRIVE · +24 XP', '#e879f9', 14);
+          }
+        } else if (pn.kind === 'heal_crystal') {
+          if (dToP <= bodyRadius + pn.r + 12) {
+            pn.collected = true;
+            this.carveSubCircle(pn.x, pn.y, pn.r + 10);
+            const healAmt = Math.max(15, Math.round(p.maxHp * 0.25));
+            p.hp = Math.min(p.maxHp, p.hp + healAmt);
+            p.speedSurgeTimer = Math.max(p.speedSurgeTimer || 0, 6.0);
+            st.rings.push({ x: pn.x, y: pn.y, r: 10, maxR: 92, color: '#34d399', life: 0.34, maxLife: 0.34, width: 5.5 });
+            this.spawnParticles(pn.x, pn.y, '#34d399', 22, 195, 4.4, 'spark');
+            this.beep(680, 0.2, 'sine', 0.08, 360);
+            const surgeLbl = window.I18N && window.I18N.lang === 'en' ? `+${healAmt} HP · SPEED!` : `+${healAmt} HP · ПРИСКОРЕННЯ!`;
+            this.addFloater(pn.x, pn.y - 16, surgeLbl, '#6ee7b7', 14);
+          }
+        }
+      }
+    }
+
+    // Кристал Ядра на самому дні шахти: розбивається буром або кулями -> джекпот +1 злиток + миттєва евакуація!
+    if (st.coreCrystal && !st.coreCrystal.broken) {
+      const cc = st.coreCrystal;
+      if (cc.flash > 0) cc.flash = Math.max(0, cc.flash - dt);
+      const dCore = Math.hypot(cc.x - p.x, cc.y - p.y);
+      if (dCore <= bodyRadius + cc.r + 18) {
+        const odDrill = (p.overdriveBurstTimer || 0) > 0 ? 1.6 : 1.0;
+        cc.hp -= p.baseDrillDps * dt * 1.45 * odDrill;
+        cc.flash = 0.12;
+        if (Math.random() < 0.65) {
+          this.spawnParticles(cc.x + (Math.random() - 0.5) * 26, cc.y + (Math.random() - 0.5) * 26, '#fde047', 2, 130, 3.2, 'spark');
+        }
+      }
+      if (cc.hp <= 0) {
+        cc.broken = true;
+        const coreGold = Math.round(120 * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel || 1) : 1));
+        st.runGold += coreGold;
+        if (st.goldStats) st.goldStats.chests = (st.goldStats.chests || 0) + coreGold;
+        st.runIngots = (st.runIngots || 0) + 1;
+        this.gainRunXp(40);
+        this.carveSubCircle(cc.x, cc.y, 88);
+        st.rings.push({ x: cc.x, y: cc.y, r: 16, maxR: 165, color: '#facc15', life: 0.45, maxLife: 0.45, width: 8 });
+        st.rings.push({ x: cc.x, y: cc.y, r: 10, maxR: 120, color: '#38bdf8', life: 0.36, maxLife: 0.36, width: 5 });
+        this.spawnParticles(cc.x, cc.y, '#fde047', 36, 260, 5.6, 'spark');
+        this.spawnParticles(cc.x, cc.y, '#38bdf8', 22, 210, 4.4, 'spark');
+        st.shake = Math.max(st.shake, 12);
+        this.beep(880, 0.28, 'triangle', 0.12, 440);
+        this.addFloater(cc.x, cc.y - 24, `+${coreGold} G · +1 INGOT`, '#fde047', 16);
+        st.eventBanner = {
+          text: window.I18N && window.I18N.lang === 'en'
+            ? 'CORE SHATTERED! +1 INGOT · EXTRACTION READY!'
+            : 'ЯДРО ПРОБИТО! +1 ЗЛИТОК · КАПСУЛА СКИНУТА!',
+          color: '#fde047',
+          life: 4.0
+        };
+        if (!st.extraction) {
+          this.spawnExtractionPod();
+        }
+      }
+    }
     for (const ch of st.chests) {
       if (ch.opened) continue;
       if (Math.hypot(ch.x - p.x, ch.y - p.y) <= bodyRadius + 24) {
@@ -6634,6 +6865,61 @@ window.MineGame = {
         }
         ctx.restore();
       }
+    }
+
+    if (st.pocketNodes && st.pocketNodes.length) {
+      for (const pn of st.pocketNodes) {
+        if (pn.collected) continue;
+        ctx.save();
+        if (pn.kind === 'gas_pocket') {
+          if (pn.armed) {
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(pn.x, pn.y, 120, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.fillStyle = pn.armed ? '#ef4444' : '#ea580c';
+          ctx.beginPath();
+          ctx.arc(pn.x, pn.y, pn.r * 0.82, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pn.kind === 'magnet_crystal') {
+          ctx.fillStyle = '#9333ea';
+          ctx.beginPath();
+          ctx.moveTo(pn.x, pn.y - pn.r);
+          ctx.lineTo(pn.x + pn.r * 0.7, pn.y);
+          ctx.lineTo(pn.x, pn.y + pn.r);
+          ctx.lineTo(pn.x - pn.r * 0.7, pn.y);
+          ctx.closePath();
+          ctx.fill();
+        } else if (pn.kind === 'heal_crystal') {
+          ctx.fillStyle = '#059669';
+          ctx.beginPath();
+          ctx.arc(pn.x, pn.y, pn.r * 0.85, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ecfdf5';
+          ctx.fillRect(pn.x - 2, pn.y - 6, 4, 12);
+          ctx.fillRect(pn.x - 6, pn.y - 2, 12, 4);
+        }
+        ctx.restore();
+      }
+    }
+
+    if (st.coreCrystal && !st.coreCrystal.broken) {
+      const cc = st.coreCrystal;
+      ctx.save();
+      ctx.fillStyle = cc.flash > 0 ? '#ffffff' : '#f59e0b';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(cc.x, cc.y - cc.r);
+      ctx.lineTo(cc.x + cc.r * 0.85, cc.y);
+      ctx.lineTo(cc.x, cc.y + cc.r);
+      ctx.lineTo(cc.x - cc.r * 0.85, cc.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Капсула Евакуації (зелена зона утримання + промінь + навігаційна стрілка з будь-якої точки карти!)

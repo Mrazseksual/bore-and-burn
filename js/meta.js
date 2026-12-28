@@ -584,6 +584,63 @@ window.createDefaultSave = function createDefaultSave() {
 // Журнал оновлень гри (українською та англійською). Нові записи додаються зверху!
 window.GAME_UPDATES = [
   {
+    id: '2026-12-28-gameplay-2',
+    date: '28.12.2026',
+    time: '21:25',
+    ts: Date.UTC(2026, 11, 28, 21, 25),
+    category: 'major',
+    uk: {
+      title: 'Геймплей 2.0 і Новий Хаб Міста',
+      tags: 'Геймплей · Інтерфейс · Баланс',
+      summary: 'Нижня панель швидкого доступу в місті, Кристал Ядра на дні шахти, інтерактивні кишені в породі, режим OVERDRIVE, покращений таранний ривок і навігаційні стрілки.',
+      sections: [
+        {
+          heading: 'Оновлений екран міста',
+          items: [
+            'Додано нижній 5-слотовий док: Гараж · Завод · [СПУСК LV.X] · Перки · Гільдія — перехід у будь-який розділ в 1 дотик.',
+            'Усередині згрупованих будівель працюють миттєві вкладки без повернення в місто.',
+            'Кнопки «Оновлення» та «Налаштування» винесено у правий верхній кут із живими лічильниками.'
+          ]
+        },
+        {
+          heading: 'Динаміка та об’єкти в шахті',
+          items: [
+            'Таймер заїзду стиснуто до 3:00–4:30 хв, а хвилі ворогів прив’язано до відсотків часу (22% / 46% / 70% / 88%) — без просідань темпу.',
+            'Кристал Ядра на дні шахти: розбий його буром чи туреллю, щоб зірвати джекпот золота, +1 злиток і достроково викликати капсулу евакуації.',
+            '3 типи мікро-об’єктів у породі: Газові кишені (підривають породу й оглушують жуків), Магнітні кристали (+45% Драйву і +24 XP) та Термальні рем-кристали (+25% HP і 6 с прискорення).',
+            'Режим OVERDRIVE на 100% Драйву (8 с): ×1.6 швидкості буріння, ×1.4 темпу турелі та ×1.5 золота з жил.',
+            'Таранний ривок тепер збиває ворожі снаряди на підльоті, додано навігаційні стрілки навколо бура та смужку 6 слотів білду при виборі перків.'
+          ]
+        }
+      ]
+    },
+    en: {
+      title: 'Gameplay 2.0 & Town Hub Redesign',
+      tags: 'Gameplay · UI · Balance',
+      summary: '1-tap Town Hub dock, Depth Core Crystal at mine bottom, interactive rock pockets, OVERDRIVE mode, projectile-deflecting Boost, and directional edge arrows.',
+      sections: [
+        {
+          heading: 'Streamlined Town Hub',
+          items: [
+            'New 5-slot bottom dock: Garage · Foundry · [LAUNCH LV.X] · Perks · Guild for instant 1-tap access.',
+            'Grouped building screens now have instant tab switchers without returning to the town map.',
+            'Updates and Settings pills moved to the top-right corner with live notification badges.'
+          ]
+        },
+        {
+          heading: 'Mine Pacing & World Interactives',
+          items: [
+            'Tighter 3:00–4:30 run timer with percentage-based enemy waves (22% / 46% / 70% / 88%) and richer deep veins.',
+            'Depth Core Crystal at the bottom of the mine: shatter it for jackpot gold, +1 bonus ingot, and instant early Extraction Pod.',
+            '3 interactive rock pockets: Gas Pockets (shatter rock & stun bugs), Magnet Crystals (+45% Drive & +24 XP), and Heal Crystals (+25% HP & 6s Speed Surge).',
+            'OVERDRIVE mode at 100% Drive (8s): ×1.6 drill speed, ×1.4 turret fire rate, and ×1.5 vein gold.',
+            'Ramming Boost now destroys incoming enemy projectiles, plus directional objective arrows around the rig and a 6-slot perk build strip.'
+          ]
+        }
+      ]
+    }
+  },
+  {
     id: '2026-12-28-economy-2',
     date: '28.12.2026',
     time: '20:55',
@@ -1265,10 +1322,10 @@ window.getMineParams = function getMineParams(save, overrideLevel) {
     : ((save && save.selectedMineLevel) ? save.selectedMineLevel : maxUnlocked);
   const level = Math.max(1, Math.min(maxUnlocked, Math.floor(rawSel || maxUnlocked)));
   const cols = 25;
-  // Чесна формула рівнів: +50м глибини (макс. 450м і у виборі рівня, і в шахті), +30с часу (стеля 8:00)
+  // Чесна формула рівнів: +50м глибини (макс. 450м), динамічний таймер 3:00 -> 4:30 макс.
   const rows = Math.min(450, 150 + (level - 1) * 50);
   const displayDepth = rows;
-  const surviveSec = Math.min(480, 300 + (level - 1) * 30);
+  const surviveSec = Math.min(270, 180 + (level - 1) * 15);
   const depthScale = Math.min(1.5, 1 + Math.max(0, level - 5) * 0.025);
   // Геометричне посилення ворогів за рівнем шахти: +5 рівнів машини або нова машина кожні ~3 рівні
   const enemyScale = Number(Math.pow(1.48, level - 1).toFixed(2));
