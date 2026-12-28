@@ -62,9 +62,9 @@
       base.b = texture2D(uSampler, uv - caOff).b;
       base.a = 1.0;
 
-      // Dual-radius 8-tap GPU emissive bloom (tight core + soft atmospheric halo)
-      vec2 px1 = vec2(2.4) / max(uRes, vec2(1.0));
-      vec2 px2 = vec2(6.2) / max(uRes, vec2(1.0));
+      // Tight 8-tap GPU emissive bloom (triggers ONLY on bright fire, sparks, plasma & veins — never washes out rock)
+      vec2 px1 = vec2(1.8) / max(uRes, vec2(1.0));
+      vec2 px2 = vec2(3.8) / max(uRes, vec2(1.0));
       vec3 innerB = (
         texture2D(uSampler, uv + vec2( px1.x,  px1.y)).rgb +
         texture2D(uSampler, uv + vec2(-px1.x,  px1.y)).rgb +
@@ -77,52 +77,51 @@
         texture2D(uSampler, uv + vec2(0.0,  px2.y)).rgb +
         texture2D(uSampler, uv + vec2(0.0, -px2.y)).rgb
       ) * 0.25;
-      float bIn  = smoothstep(0.60, 0.96, luma(innerB));
-      float bOut = smoothstep(0.54, 0.94, luma(outerB));
-      vec3 col = base.rgb + innerB * bIn * 0.24 + outerB * bOut * 0.18;
+      float bIn  = smoothstep(0.76, 0.99, luma(innerB));
+      float bOut = smoothstep(0.72, 0.98, luma(outerB));
+      vec3 col = base.rgb + innerB * bIn * 0.16 + outerB * bOut * 0.09;
 
-      // Volumetric dusty headlight beam projecting ahead of the drill rig
+      // Subtle volumetric dust shimmer inside the headlight beam (does not overexpose rock)
       vec2 toHL = (screenPos - uHeadlight.xy) * aspect;
       float hlDist = length(toHL);
       vec2 hlDir = normalize(uHeadlight.zw + vec2(0.0001, 0.0));
       float hlFwd = dot(toHL / max(hlDist, 0.0001), hlDir);
-      float cone = smoothstep(0.72, 0.985, hlFwd) * (1.0 - smoothstep(0.04, 0.44, hlDist)) * smoothstep(0.015, 0.075, hlDist);
+      float cone = smoothstep(0.76, 0.985, hlFwd) * (1.0 - smoothstep(0.05, 0.40, hlDist)) * smoothstep(0.02, 0.08, hlDist);
       if (cone > 0.002) {
-        // Soft animated air-dust shimmer inside the headlight beam
-        float dustWave = 0.84 + 0.16 * sin(toHL.x * 38.0 + uTime * 1.4) * cos(toHL.y * 34.0 - uTime * 1.1);
-        vec3 beamCol = mix(vec3(1.0, 0.88, 0.66), vec3(1.0, 0.76, 0.48), uDepth);
-        col += beamCol * cone * dustWave * 0.115;
+        float dustWave = 0.86 + 0.14 * sin(toHL.x * 38.0 + uTime * 1.4) * cos(toHL.y * 34.0 - uTime * 1.1);
+        vec3 beamCol = mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.74, 0.46), uDepth);
+        col += beamCol * cone * dustWave * 0.038;
       }
 
       // Underground cave depth vignette + atmospheric shadow grading
       float vig = smoothstep(0.36, 1.04, distCenter);
-      vec3 caveTint = mix(vec3(0.06, 0.045, 0.035), vec3(0.04, 0.045, 0.095), uDepth);
-      col = mix(col, col * 0.66 + caveTint * 0.18, vig * 0.46);
+      vec3 caveTint = mix(vec3(0.05, 0.038, 0.030), vec3(0.03, 0.040, 0.085), uDepth);
+      col = mix(col, col * 0.62 + caveTint * 0.14, vig * 0.48);
 
       // Low-HP danger heartbeat pulse along screen edges
       if (uLowHp > 0.01) {
         float beat = 0.55 + 0.45 * sin(uTime * 6.5);
-        col += vec3(0.88, 0.08, 0.06) * vig * uLowHp * beat * 0.44;
+        col += vec3(0.88, 0.08, 0.06) * vig * uLowHp * beat * 0.42;
       }
 
       // Warm rim glow during boost or high drill heat
-      float rimEnergy = max(uBoost * 0.78, max(0.0, uHeat - 0.52) * 0.92);
+      float rimEnergy = max(uBoost * 0.72, max(0.0, uHeat - 0.55) * 0.85);
       if (rimEnergy > 0.01) {
-        col += vec3(1.0, 0.44, 0.12) * vig * rimEnergy * 0.26;
+        col += vec3(1.0, 0.42, 0.12) * vig * rimEnergy * 0.22;
       }
 
       // Shockwave ring gleam + brief radial impact flash
       if (shockGlow > 0.005) {
-        col += vec3(1.0, 0.88, 0.64) * shockGlow * 0.30;
+        col += vec3(1.0, 0.88, 0.64) * shockGlow * 0.26;
       }
       if (uPulse > 0.01) {
-        col += vec3(1.0, 0.80, 0.48) * uPulse * (0.09 + (1.0 - vig) * 0.07);
+        col += vec3(1.0, 0.80, 0.48) * uPulse * (0.07 + (1.0 - vig) * 0.05);
       }
 
-      // Filmic contrast + gentle vibrance lift so rock textures & sprites look rich
-      vec3 toned = filmicTone(col * 1.14);
+      // Balanced dieselpunk contrast without blowing out midtones
+      vec3 toned = filmicTone(col * 0.94);
       float lum = luma(toned);
-      toned = clamp(mix(vec3(lum), toned, 1.08), 0.0, 1.0);
+      toned = clamp(mix(vec3(lum), toned, 1.07), 0.0, 1.0);
       gl_FragColor = vec4(toned, 1.0);
     }
   `;
@@ -630,6 +629,7 @@
           uShock: [0.5, 0.5, 0.0, 0.0],
           uLowHp: 0
         });
+        this.filter.resolution = this.app.renderer.resolution || Math.min(window.devicePixelRatio || 1, 2);
         this.world.filters = [this.filter];
       } catch (e) {
         console.warn('Atmosphere shader unavailable, running without post-filter:', e);
@@ -753,8 +753,9 @@
       const sy = st.shake > 0 ? (Math.random() - 0.5) * st.shake * 1.9 : 0;
       const kickX = st.camKickX || 0;
       const kickY = st.camKickY || 0;
-      const offX = w * 0.5 - st.camX + sx + kickX;
-      const offY = h * 0.5 - st.camY + sy + kickY;
+      const dpr = (this.app && this.app.renderer && this.app.renderer.resolution) || 1;
+      const offX = Math.round((w * 0.5 - st.camX + sx + kickX) * dpr) / dpr;
+      const offY = Math.round((h * 0.5 - st.camY + sy + kickY) * dpr) / dpr;
       this.world.position.set(offX, offY);
 
       // Update tiled tunnel floor to cover viewport + depth-adaptive ambient tint
@@ -908,9 +909,9 @@
           this.lightmapRT.resize(lmW, lmH);
         }
         const depthRatio = Math.min(1, (st.maxDepthReached || 0) / Math.max(1, st.playRows));
-        const ambR = Math.round(0x74 - depthRatio * 0x22);
-        const ambG = Math.round(0x6c - depthRatio * 0x1e);
-        const ambB = Math.round(0x68 - depthRatio * 0x0e);
+        const ambR = Math.round(0x64 - depthRatio * 0x1e);
+        const ambG = Math.round(0x5d - depthRatio * 0x1a);
+        const ambB = Math.round(0x59 - depthRatio * 0x0c);
         const ambCol = (ambR << 16) | (ambG << 8) | ambB;
 
         this.lightmapBg.clear();
