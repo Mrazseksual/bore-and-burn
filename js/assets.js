@@ -19,7 +19,9 @@ window.ASSET_PATHS = {
     townHud: 'assets/ui/town_hud.webp',         // верхній дизельпанк-HUD городка
     mineHud: 'assets/ui/mine_hud.webp',         // верхній бойовий HUD шахти
     boostBtn: 'assets/ui/boost_btn.webp',       // кругла кнопка ривка / форсажу
-    pauseBtn: 'assets/ui/pause_btn.webp'        // сталева кнопка паузи в шахті
+    pauseBtn: 'assets/ui/pause_btn.webp',       // сталева кнопка паузи в шахті
+    badgeReward: 'assets/ui/badge_reward.webp', // емблема готових нагород над Штабом гільдії
+    badgeBuild: 'assets/ui/badge_build.webp'    // емблема будівництва над руїнами
   },
   buildings: {
     mine: 'assets/town/mine.webp',
@@ -75,9 +77,10 @@ window.ASSET_PATHS = {
     launchBay: 'assets/blocks/launch_bay.webp',     // Стартовий шлюз із броневоротами
     chest: 'assets/blocks/chest.webp',              // Сундук із золотом у норах жуків
     extractionPod: 'assets/blocks/extraction_pod.webp', // Капсула евакуації
+    supplyPod: 'assets/blocks/supply_pod.webp',         // Капсула постачання (Антена)
     goldOverlay: 'assets/blocks/gold_vein.webp',    // Вкраплення золотих самородків у породі
     amberVein: 'assets/blocks/amber_vein.webp',     // Рідкісна янтарно-рудна жила в породі
-    artifactOverlay: null               // 'assets/blocks/artifact_glow.png' — мерехтіння артефакту в блоці
+    artifactOverlay: 'assets/blocks/artifact_glow.webp' // Мерехтіння артефакту в блоці
   },
   drillSkins: {
     tier1: null,          // 'assets/drill/hull_tier1_rusty.png'  (старт)
@@ -100,7 +103,7 @@ window.ASSET_PATHS = {
     seismo: 'assets/rig/chassis_seismo.webp',
     harvester: 'assets/rig/chassis_harvester.webp',
     gravity: 'assets/rig/chassis_gravity.webp',
-    sideSaw: null,                      // 'assets/rig/side_saw.png'    — бортова пила
+    sideSaw: 'assets/rig/side_saw.webp', // бортова пила
     sideShield: 'assets/rig/side_shield.webp',
     sideCoil: 'assets/rig/side_coil.webp'
   },
@@ -150,7 +153,7 @@ window.ASSET_PATHS = {
 
 window.IMAGES = {};
 
-window.ASSET_VER = '20261228f';
+window.ASSET_VER = '20261228g';
 
 window.loadConfiguredAssets = function loadConfiguredAssets() {
   function walk(group, prefix) {

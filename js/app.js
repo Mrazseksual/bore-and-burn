@@ -1788,12 +1788,35 @@ window.AppUI = {
         bubbleTone = 'bg-gradient-to-b from-amber-300 to-amber-500 text-stone-950 border-amber-100';
       }
 
-      const bubbleHTML = bubbleText ? `
-        <div
-          class="${bubbleAnim} mb-[-8px] z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-black font-mono tracking-tight shadow-[0_4px_14px_rgba(16,185,129,0.55)] pointer-events-none whitespace-nowrap ${bubbleTone}">
-          ${bubbleText}
-        </div>
-      ` : '';
+      let bubbleHTML = '';
+      if (canAffordBuild) {
+        const pricePart = nextInfo.currency === 'gold'
+          ? `${window.UI_ICONS.coin}<span>${nextInfo.cost}</span>`
+          : `${window.UI_ICONS.ingot}<span>${nextInfo.cost}</span>`;
+        bubbleHTML = `
+          <div class="town-build-pulse mb-[-10px] z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full border bg-stone-950/90 border-emerald-400/80 text-emerald-200 text-[10px] font-black font-mono tracking-tight shadow-[0_4px_14px_rgba(16,185,129,0.45)] pointer-events-none whitespace-nowrap">
+            <img src="${window.ASSET_PATHS.ui.badgeBuild}" alt="" draggable="false" class="w-4 h-4 object-contain shrink-0" />
+            <span class="tracking-wider">${t('town.build_badge')}</span><span class="opacity-55">·</span>${pricePart}
+          </div>
+        `;
+      } else if (b.id === 'guild') {
+        const claimN = typeof window.getClaimableRetentionCount === 'function' ? window.getClaimableRetentionCount(save) : 0;
+        if (claimN > 0) {
+          bubbleHTML = `
+            <div class="town-bob mb-[-14px] z-10 relative flex items-center justify-center pointer-events-none">
+              <img src="${window.ASSET_PATHS.ui.badgeReward}" alt="" draggable="false" class="w-10 h-9 object-contain drop-shadow-[0_4px_10px_rgba(16,185,129,0.75)]" />
+              <span class="absolute text-[10px] font-mono font-black text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">+${claimN}</span>
+            </div>
+          `;
+        }
+      } else if (bubbleText) {
+        bubbleHTML = `
+          <div
+            class="${bubbleAnim} mb-[-8px] z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-black font-mono tracking-tight shadow-[0_4px_14px_rgba(16,185,129,0.55)] pointer-events-none whitespace-nowrap ${bubbleTone}">
+            ${bubbleText}
+          </div>
+        `;
+      }
 
       let labelHTML = b.title;
       if (!b.unlocked && nextInfo) {

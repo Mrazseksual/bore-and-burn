@@ -1346,13 +1346,13 @@
           bg.beginFill(0x064e3b, 0.5);
           bg.drawCircle(spObj.x, spObj.y, 22);
           bg.endFill();
-          const spTex = this.getAssetTexture('blocks.chest') || this.getAssetTexture('blocks.extractionPod');
+          const spTex = this.getAssetTexture('blocks.supplyPod') || this.getAssetTexture('blocks.chest');
           if (spTex) {
             const spr = this.propPool.acquire(spTex);
             spr.position.set(spObj.x, spObj.y);
-            spr.width = 40;
-            spr.height = 40;
-            spr.tint = 0x6ee7b7;
+            spr.width = 44;
+            spr.height = 44;
+            spr.tint = 0xffffff;
           }
           this._addLight(spObj.x, spObj.y, 90, 0x34d399, 0.38);
         }
