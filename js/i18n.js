@@ -391,6 +391,8 @@ window.LOCALES = {
     'cons.nitro_pack.desc': 'Старт із +35% Драйву та −35% перезаряджання Форсажу',
     'cons.gold_magnet.name': 'Золотий магніт',
     'cons.gold_magnet.desc': '×1.3 золота з порід, жил і скринь на 1 спуск',
+    'cons.relic_scanner.name': 'Сканер реліквій',
+    'cons.relic_scanner.desc': '+1 гарантований артефакт у шахті та підсвітка реліквій на радарі',
 
     // Радарна вишка
     'radar.title': 'Антена постачання',
@@ -871,6 +873,8 @@ window.LOCALES = {
     'cons.nitro_pack.desc': 'Start with +35% Drive and −35% Boost cooldown',
     'cons.gold_magnet.name': 'Gold Magnet',
     'cons.gold_magnet.desc': '×1.3 gold from rock, ore veins & chests for 1 run',
+    'cons.relic_scanner.name': 'Relic Scanner',
+    'cons.relic_scanner.desc': '+1 guaranteed hidden relic in the mine and highlights relics on radar',
 
     // Radar Tower
     'radar.title': 'Supply Antenna',

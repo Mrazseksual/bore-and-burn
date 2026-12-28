@@ -51,7 +51,7 @@ window.getEffectiveUpgradeLevel = function getEffectiveUpgradeLevel(rigOrTier, l
 window.WORKSHOP_UPGRADES = [
   {
     id: 'drillDmg',
-    max: 10,
+    max: 50,
     icon: 'drillDmg',
     baseCost: 80,
     costMult: 1.24,
@@ -71,7 +71,7 @@ window.WORKSHOP_UPGRADES = [
   },
   {
     id: 'speed',
-    max: 10,
+    max: 50,
     icon: 'speed',
     baseCost: 75,
     costMult: 1.23,
@@ -86,7 +86,7 @@ window.WORKSHOP_UPGRADES = [
   },
   {
     id: 'drillSize',
-    max: 10,
+    max: 50,
     icon: 'drillSize',
     baseCost: 90,
     costMult: 1.24,
@@ -101,7 +101,7 @@ window.WORKSHOP_UPGRADES = [
   },
   {
     id: 'turretDmg',
-    max: 10,
+    max: 50,
     icon: 'turretDmg',
     baseCost: 80,
     costMult: 1.24,
@@ -114,22 +114,26 @@ window.WORKSHOP_UPGRADES = [
   }
 ];
 
-// Налаштування Плавильні: 450 золота -> 1 злиток за 5 хв реального часу (1..3 тиглі залежно від рівня)
+// Налаштування Плавильні: ~1.15 заїзду золота -> 1 злиток (фіксовані тиглі 6/10/15 хв)
 window.SMELTER_CONFIG = {
-  goldCost: 450,
-  durationMs: 5 * 60 * 1000,
+  goldCost: 600,
+  durationMs: 6 * 60 * 1000,
   maxSlots: 3
 };
 
 // Дослідження Лабораторії (Рероли карток, Бани зайвих перків, Шанс рідкісних/епічних)
 window.LAB_UPGRADES = [
-  { id: 'reroll', icon: 'reroll', max: 4, baseCost: 220, costMult: 1.85 },
-  { id: 'ban',    icon: 'ban',    max: 4, baseCost: 250, costMult: 1.85 },
-  { id: 'luck',   icon: 'luck',   max: 5, baseCost: 200, costMult: 1.75 }
+  { id: 'reroll', icon: 'reroll', max: 4, baseCost: 260, costMult: 1.85 },
+  { id: 'ban',    icon: 'ban',    max: 4, baseCost: 300, costMult: 1.85 },
+  { id: 'luck',   icon: 'luck',   max: 5, baseCost: 240, costMult: 1.75 }
 ];
 
-window.getLabUpgradeCost = function getLabUpgradeCost(def, curLvl) {
-  return Math.round(def.baseCost * Math.pow(def.costMult, curLvl));
+window.getLabUpgradeCost = function getLabUpgradeCost(def, curLvl, save) {
+  const mineLvl = Math.max(1, (save && save.mineLevel) || 1);
+  const mult = window.getMineGoldMult ? Math.pow(window.getMineGoldMult(mineLvl), 0.52) : 1;
+  const gold = Math.round((def.baseCost * Math.pow(def.costMult, curLvl) * mult) / 10) * 10;
+  const ingots = curLvl >= 4 ? 6 : (curLvl === 3 ? 4 : (curLvl === 2 ? 2 : 0));
+  return { gold, ingots };
 };
 
 window.BESTIARY_LIST = ['rusher', 'spitter', 'armored', 'pyro', 'frost', 'brood', 'digger', 'kamikaze'];
@@ -173,9 +177,10 @@ window.getSelectedRigClass = function getSelectedRigClass(save) {
 
 // Передбойові витратники Торговця (діють на наступний спуск, купуються за золото)
 window.MERCHANT_CONSUMABLES = [
-  { id: 'repair_kit',  icon: 'repair_kit',  cost: 140 },
-  { id: 'nitro_pack',  icon: 'nitro_pack',  cost: 160 },
-  { id: 'gold_magnet', icon: 'gold_magnet', cost: 190 }
+  { id: 'repair_kit',    icon: 'repair_kit',    cost: 140 },
+  { id: 'nitro_pack',    icon: 'nitro_pack',    cost: 160 },
+  { id: 'gold_magnet',   icon: 'gold_magnet',   cost: 190 },
+  { id: 'relic_scanner', icon: 'star_compass',  cost: 240 }
 ];
 
 // Апгрейди Радарної вишки (LV.1..3: підсвітка жил, скринь, нір і артефактів)
@@ -185,70 +190,70 @@ window.RADAR_UPGRADES = [
   { lvl: 3, cost: 550 }
 ];
 
-// Автошахта (пасивний видобуток золота в реальному часі, відкривається на LV.15 шахти)
+// Автошахта (пасивний видобуток золота в реальному часі, відкривається на LV.8 шахти)
 window.AUTOMINE_CONFIG = {
-  unlockLevel: 15,
+  unlockLevel: 8,
   maxLvl: 5,
   maxHours: 8,
   baseUpgradeCost: 450,
   costMult: 1.75
 };
 
-// Економіка будівництва та покращення будівель бази (золото для старту -> рідкісні злитки для апгрейдів і ендгейму)
+// Економіка будівництва та покращення будівель бази (драйвовий старт -> глибокий ендгейм)
 window.BUILDING_ECONOMY = {
   merchant: {
     maxLvl: 3,
     build: { currency: 'gold', cost: 150 },
     upgrades: [
-      { lvl: 2, currency: 'ingots', cost: 5 },
-      { lvl: 3, currency: 'ingots', cost: 12 }
+      { lvl: 2, currency: 'ingots', cost: 4 },
+      { lvl: 3, currency: 'ingots', cost: 10 }
     ]
   },
   workshop: {
     maxLvl: 5,
     build: { currency: 'gold', cost: 250 },
     upgrades: [
-      { lvl: 2, currency: 'ingots', cost: 4 },
+      { lvl: 2, currency: 'ingots', cost: 3 },
       { lvl: 3, currency: 'ingots', cost: 8 },
-      { lvl: 4, currency: 'ingots', cost: 45 },   // ~2-3 дні збору злитків
-      { lvl: 5, currency: 'ingots', cost: 130 }
+      { lvl: 4, currency: 'ingots', cost: 22 },
+      { lvl: 5, currency: 'ingots', cost: 55 }
     ]
   },
   smelter: {
     maxLvl: 3,
-    build: { currency: 'gold', cost: 600 },
+    build: { currency: 'gold', cost: 500 },
     upgrades: [
-      { lvl: 2, currency: 'ingots', cost: 8 },
-      { lvl: 3, currency: 'ingots', cost: 18 }
+      { lvl: 2, currency: 'ingots', cost: 6 },
+      { lvl: 3, currency: 'ingots', cost: 14 }
     ]
   },
   radar: {
     maxLvl: 3,
-    build: { currency: 'ingots', cost: 5 },
+    build: { currency: 'ingots', cost: 4 },
     upgrades: [
-      { lvl: 2, currency: 'ingots', cost: 10 },
-      { lvl: 3, currency: 'ingots', cost: 18 }
+      { lvl: 2, currency: 'ingots', cost: 8 },
+      { lvl: 3, currency: 'ingots', cost: 14 }
     ]
   },
   lab: {
     maxLvl: 1,
-    build: { currency: 'ingots', cost: 10 },
+    build: { currency: 'ingots', cost: 6 },
     upgrades: []
   },
   hangar: {
     maxLvl: 1,
-    build: { currency: 'ingots', cost: 12 },
+    build: { currency: 'ingots', cost: 5 },
     upgrades: []
   },
   automine: {
     maxLvl: 5,
-    reqMineLvl: 15,
-    build: { currency: 'ingots', cost: 25 },
+    reqMineLvl: 8,
+    build: { currency: 'ingots', cost: 12 },
     upgrades: [
-      { lvl: 2, currency: 'ingots', cost: 15 },
-      { lvl: 3, currency: 'ingots', cost: 25 },
-      { lvl: 4, currency: 'ingots', cost: 35 },
-      { lvl: 5, currency: 'ingots', cost: 50 }
+      { lvl: 2, currency: 'ingots', cost: 10 },
+      { lvl: 3, currency: 'ingots', cost: 16 },
+      { lvl: 4, currency: 'ingots', cost: 24 },
+      { lvl: 5, currency: 'ingots', cost: 36 }
     ]
   },
   vault: {
@@ -263,7 +268,7 @@ window.BUILDING_ECONOMY = {
   },
   arsenal: {
     maxLvl: 1,
-    build: { currency: 'ingots', cost: 15 },
+    build: { currency: 'ingots', cost: 10 },
     upgrades: []
   }
 };
@@ -297,9 +302,23 @@ window.getVaultBonuses = function getVaultBonuses(save) {
   return out;
 };
 
-// Арсенал: дороге покращення ВІДКРИТИХ перків лише до 3-го стартового рівня (щоб не ламати рогалик!)
-// Значення в save.arsenalPerks[id]: 0 = старт LV.1, 1 = старт LV.2 (18 зл.), 2 = старт LV.3 (40 зл.)
-window.ARSENAL_COSTS = { 1: 18, 2: 40 };
+// Арсенал: покращення ВІДКРИТИХ перків до 3-го стартового рівня (довгострокова ціль без зламу рогалика)
+// Значення в save.arsenalPerks[id]: 0 = старт LV.1, 1 = старт LV.2 (10 зл.), 2 = старт LV.3 (24 зл.)
+window.ARSENAL_COSTS = { 1: 10, 2: 24 };
+
+// Нагороди злитками за Боса та за перше проходження нового рівня шахти
+window.getBossIngotReward = function getBossIngotReward(mineLevel) {
+  const L = Math.max(1, Math.floor(mineLevel || 1));
+  if (L >= 20) return 4;
+  if (L >= 12) return 3;
+  if (L >= 6) return 2;
+  return 1;
+};
+
+window.getFirstClearIngots = function getFirstClearIngots(mineLevel) {
+  const L = Math.max(1, Math.floor(mineLevel || 1));
+  return L % 5 === 0 ? 5 : 2;
+};
 
 window.getArsenalPerkLevel = function getArsenalPerkLevel(save, perkId) {
   if (!save || !save.arsenalPerks || typeof save.arsenalPerks !== 'object') return 0;
@@ -321,7 +340,7 @@ window.upgradeArsenalPerk = function upgradeArsenalPerk(save, perkId) {
   if (!discovered.includes(perkId)) return { ok: false, reason: 'undiscovered' };
   const cur = window.getArsenalPerkLevel(save, perkId);
   if (cur >= 2) return { ok: false, reason: 'max' };
-  const cost = window.ARSENAL_COSTS[cur + 1] || 40;
+  const cost = window.ARSENAL_COSTS[cur + 1] || 24;
   if ((save.ingots || 0) < cost) return { ok: false, reason: 'ingots', cost };
   save.ingots -= cost;
   if (!save.arsenalPerks || typeof save.arsenalPerks !== 'object') save.arsenalPerks = {};
@@ -379,13 +398,13 @@ window.getSmelterConfigForSave = function getSmelterConfigForSave(save) {
   const mult = window.getMineGoldMult ? window.getMineGoldMult(mineLvl) : 1;
   // Апгрейд Плавильні відкриває 2-й і 3-й тиглі + дає знижку на переплавку (-10% на LV.2, -20% на LV.3)
   const discount = lvl === 3 ? 0.80 : (lvl === 2 ? 0.90 : 1.00);
-  // Однакова ціна для всіх 3 тиглів (~1.5–2 переможні заїзди золота)
-  const scaledGoldCost = Math.round((900 * mult * discount) / 50) * 50;
+  // Однакова ціна для всіх 3 тиглів (~1.15 переможного заїзду золота)
+  const scaledGoldCost = Math.round((620 * mult * discount) / 50) * 50;
   // Фіксовані тиглі за часом: Тигель 1 = 6 хв, Тигель 2 = 10 хв, Тигель 3 = 15 хв
   const slotMins = [6, 10, 15];
   const mins = slotMins[0];
   return {
-    goldCost: Math.max(850, scaledGoldCost),
+    goldCost: Math.max(550, scaledGoldCost),
     maxSlots: lvl,
     slotMins,
     durationMs: mins * 60 * 1000,
@@ -534,7 +553,9 @@ window.createDefaultSave = function createDefaultSave() {
       totalBurrows: 0,
       totalChests: 0,
       totalRelics: 0,
-      totalWins: 0
+      totalWins: 0,
+      totalSynergies: 0,
+      totalDailyWins: 0
     },
     rigUpgrades: {
       standard: { drillDmg: 0, speed: 0, drillSize: 0, turretDmg: 0 }
@@ -551,6 +572,10 @@ window.createDefaultSave = function createDefaultSave() {
       smelter: false
     },
     bestDepth: 0,
+    clearedLevels: [],
+    daily: { date: '', done: false },
+    streak: { day: 0, lastClaimDate: '', ranTodayDate: '' },
+    rigMastery: {},
     firstSeenAt: Date.now(),
     readUpdates: (window.GAME_UPDATES || []).filter(u => u.category === 'archive').map(u => u.id)
   };
@@ -558,6 +583,67 @@ window.createDefaultSave = function createDefaultSave() {
 
 // Журнал оновлень гри (українською та англійською). Нові записи додаються зверху!
 window.GAME_UPDATES = [
+  {
+    id: '2026-12-28-economy-2',
+    date: '28.12.2026',
+    time: '20:55',
+    ts: Date.UTC(2026, 11, 28, 20, 55),
+    category: 'major',
+    uk: {
+      title: 'Економіка 2.0: Шахта дня, Серія 7 днів і Майстерність машин',
+      tags: 'Економіка · Нові механіки · Виправлення',
+      summary: 'Перебалансовано золото й злитки, додано щоденну експедицію, 7-денну серію постачання, майстерність машин і 3-рангові досягнення.',
+      sections: [
+        {
+          heading: 'Нові системи прогресії',
+          items: [
+            'Шахта дня (Daily Expedition) — щодня новий виклик із подвійною аномалією за +3 злитки та ×1.6 золота.',
+            'Серія постачання (7 днів) у Штабі гільдії — золото, витратники, злитки та скриня з реліквією на 7-й день без штрафів за пропуск.',
+            'Майстерність машин — грай на кожній із 9 машин, відкривай +2 злитки й постійні глобальні бонуси (+2–3%) для всього гаража.',
+            'Досягнення тепер мають 3 ранги (Бронза / Срібло / Золото) + додано 4 нові категорії досягнень.',
+            'Новий витратник у Торговця — Сканер реліквій (+1 артефакт у шахті та підсвітка на радарі).'
+          ]
+        },
+        {
+          heading: 'Чесна економіка та виправлення багів',
+          items: [
+            'Виправлено стелю прокачки машин у Майстерні (T2–T9 тепер чесно качаються до 15..50 рівнів) і підключено бонус тиру в самому заїзді.',
+            'Нормалізовано ціни Майстерні: швидкий догін 0→5 за ~2–4 заїзди та ~18–25 заїздів до максимуму без 500-заїздних стін.',
+            'Додано бонус за 1-ше проходження кожного рівня (+2 злитки, а за LV.5/10/15/20 — +5 злитків) та масштабування злитків з босів (+1..+4).',
+            'Знижено стартові ціни Ангара, Лабораторії, Антени, Плавильні та Арсеналу; Автошахта відкривається вже на LV.8.',
+            'Виправлено індикатор готовності для високих машин та бонус Складу артефактів по босах.'
+          ]
+        }
+      ]
+    },
+    en: {
+      title: 'Economy 2.0: Daily Expedition, 7-Day Streak & Rig Mastery',
+      tags: 'Economy · New Systems · Fixes',
+      summary: 'Rebalanced gold & ingots, added Daily Expedition, 7-Day Guild Streak, Rig Mastery global bonuses, and 3-tier Achievements.',
+      sections: [
+        {
+          heading: 'New Retention & Progression Systems',
+          items: [
+            'Daily Expedition — a fresh daily double-mutator challenge rewarding +3 ingots and ×1.6 gold.',
+            '7-Day Supply Streak in Guild HQ — earn gold, consumables, ingots, and a Day 7 relic chest with zero streak-loss penalty.',
+            'Rig Mastery — master each of the 9 rigs for +2 ingots and permanent global bonuses (+2–3%) across your entire fleet.',
+            'Achievements upgraded to 3 tiers (Bronze / Silver / Gold) plus 4 new achievement tracks.',
+            'New Merchant consumable — Relic Scanner (+1 guaranteed relic in the mine and radar highlight).'
+          ]
+        },
+        {
+          heading: 'Economy Rebalance & Bug Fixes',
+          items: [
+            'Fixed Workshop upgrade cap (T2–T9 rigs now properly upgrade up to LV.15–50) and applied effective tier stats inside runs.',
+            'Normalized Workshop gold curve: fast 2–4 run catch-up (0→5) and smooth ~18–25 runs to max for every rig.',
+            'Added First Clear ingot bonuses (+2 ingots per new level, +5 on LV.5/10/15/20) and depth-scaled Boss ingots (+1 to +4).',
+            'Lowered early building & Arsenal ingot costs; Auto-Mine now unlocks at Mine LV.8.',
+            'Fixed Mine Readiness power calculation for higher-tier rigs and activated Vault boss damage bonus.'
+          ]
+        }
+      ]
+    }
+  },
   {
     id: '2026-12-28-perks-10',
     date: '28.12.2026',
@@ -923,24 +1009,28 @@ window.loadSave = function loadSave() {
     }
     const wsHardCap = [5, 10, 15, 25, 50][Math.max(1, Math.min(5, buildings.workshop || 1)) - 1];
     const selectedRigId = parsed.selectedRig || 'standard';
+    const rigTierOf = (rid) => {
+      const rObj = (window.RIG_CLASSES || []).find(r => r.id === rid);
+      return rObj ? rObj.tier : 1;
+    };
     const rawRigUpg = parsed.rigUpgrades && typeof parsed.rigUpgrades === 'object' ? parsed.rigUpgrades : null;
     const rigUpgrades = {};
     if (rawRigUpg) {
       for (const [rid, ru] of Object.entries(rawRigUpg)) {
         if (!ru || typeof ru !== 'object') continue;
         const clean = { drillDmg: 0, speed: 0, drillSize: 0, turretDmg: 0 };
+        const rigCap = Math.min(window.getRigMaxStatLevel(rigTierOf(rid)), wsHardCap);
         for (const uDef of (window.WORKSHOP_UPGRADES || [])) {
-          const lim = Math.min(uDef.max, wsHardCap);
-          clean[uDef.id] = Math.max(0, Math.min(lim, Math.floor(ru[uDef.id] || 0)));
+          clean[uDef.id] = Math.max(0, Math.min(rigCap, Math.floor(ru[uDef.id] || 0)));
         }
         rigUpgrades[rid] = clean;
       }
     } else {
       // Legacy save migration: move old shared upgrades strictly to the currently selected rig
       const migrated = { drillDmg: 0, speed: 0, drillSize: 0, turretDmg: 0 };
+      const rigCap = Math.min(window.getRigMaxStatLevel(rigTierOf(selectedRigId)), wsHardCap);
       for (const uDef of (window.WORKSHOP_UPGRADES || [])) {
-        const lim = Math.min(uDef.max, wsHardCap);
-        migrated[uDef.id] = Math.max(0, Math.min(lim, Math.floor(upgs[uDef.id] || 0)));
+        migrated[uDef.id] = Math.max(0, Math.min(rigCap, Math.floor(upgs[uDef.id] || 0)));
       }
       rigUpgrades[selectedRigId] = migrated;
     }
@@ -963,6 +1053,14 @@ window.loadSave = function loadSave() {
       ...rawStats,
       totalKills: Math.max(sumKills, Number(rawStats.totalKills) || 0)
     };
+    const rawAch = parsed.achievements && typeof parsed.achievements === 'object' ? parsed.achievements : {};
+    const achievements = {};
+    for (const [ak, av] of Object.entries(rawAch)) {
+      if (av === true) achievements[ak] = 1;
+      else if (typeof av === 'number' && av > 0) achievements[ak] = Math.min(3, Math.floor(av));
+    }
+    const defaultCleared = [];
+    for (let cl = 1; cl < mineLevel; cl++) defaultCleared.push(cl);
     const loaded = {
       ...def,
       ...parsed,
@@ -971,7 +1069,7 @@ window.loadSave = function loadSave() {
       hapticsOn: parsed.hapticsOn !== false,
       tutorialDone: Boolean(parsed.tutorialDone || runsDone >= 1),
       mineLevel,
-      selectedRig: parsed.selectedRig || 'standard',
+      selectedRig: selectedRigId,
       unlockedRigs: Array.isArray(parsed.unlockedRigs) && parsed.unlockedRigs.length ? parsed.unlockedRigs : ['standard'],
       buildings,
       tutorial,
@@ -996,8 +1094,15 @@ window.loadSave = function loadSave() {
       discoveredPerks: Array.isArray(parsed.discoveredPerks) ? parsed.discoveredPerks : [],
       arsenalPerks: parsed.arsenalPerks && typeof parsed.arsenalPerks === 'object' ? parsed.arsenalPerks : {},
       contracts: Array.isArray(parsed.contracts) ? parsed.contracts : [],
-      achievements: parsed.achievements && typeof parsed.achievements === 'object' ? parsed.achievements : {},
-      upgrades: upgs,
+      achievements,
+      rigUpgrades,
+      upgrades: activeUpgrades,
+      clearedLevels: Array.isArray(parsed.clearedLevels) ? parsed.clearedLevels : defaultCleared,
+      daily: parsed.daily && typeof parsed.daily === 'object' ? { date: parsed.daily.date || '', done: Boolean(parsed.daily.done) } : { date: '', done: false },
+      streak: parsed.streak && typeof parsed.streak === 'object'
+        ? { day: Math.max(0, Math.min(7, Math.floor(parsed.streak.day || 0))), lastClaimDate: parsed.streak.lastClaimDate || '', ranTodayDate: parsed.streak.ranTodayDate || '' }
+        : { day: 0, lastClaimDate: '', ranTodayDate: '' },
+      rigMastery: parsed.rigMastery && typeof parsed.rigMastery === 'object' ? parsed.rigMastery : {},
       artifacts: (() => {
         const rawArts = Array.isArray(parsed.artifacts) ? parsed.artifacts : [];
         return rawArts.slice(Math.floor(rawArts.length / 3) * 3);
@@ -1133,12 +1238,16 @@ window.getSkinTierInfo = function getSkinTierInfo(saveOrMinLvl) {
 };
 
 window.getUpgradeCost = function getUpgradeCost(upgDef, currentLvl, rigTier = 1) {
-  const tierMult = Math.pow(1.30, Math.max(0, (rigTier || 1) - 1));
-  if (currentLvl <= 20) {
-    return Math.round(upgDef.baseCost * tierMult * Math.pow(upgDef.costMult, currentLvl));
-  }
-  const base20 = upgDef.baseCost * tierMult * Math.pow(upgDef.costMult, 20);
-  return Math.round(base20 * Math.pow(1.10, currentLvl - 20));
+  const tierNum = Math.max(1, Math.floor(rigTier || 1));
+  const maxLvl = window.getRigMaxStatLevel(tierNum);
+  const approxL = (tierNum - 1) * 3 + 1;
+  const econMult = window.getMineGoldMult ? window.getMineGoldMult(approxL) : 1;
+  const p = Math.min(1, Math.max(0, (currentLvl || 0) / Math.max(1, maxLvl - 1)));
+  // Нормалізована крива: 0->5 швидкий догін (~2-4 заїзди), 0->max стабільно ~18-25 заїздів для БУДЬ-ЯКОЇ машини T1..T9!
+  const stepNorm = (10 / maxLvl) * (1 + (tierNum - 1) * 0.035);
+  const base = (upgDef && upgDef.baseCost) ? upgDef.baseCost : 80;
+  const cost = base * econMult * stepNorm * Math.pow(6.8, p);
+  return Math.max(50, Math.round(cost / 5) * 5);
 };
 
 window.MINE_MUTATORS = [
@@ -1172,7 +1281,7 @@ window.getMineParams = function getMineParams(save, overrideLevel) {
 // Оцінка готовності поточної машини до обраного рівня шахти (індикатор складності без блокування входу)
 window.getMineReadiness = function getMineReadiness(save, level) {
   const L = Math.max(1, Math.floor(level || 1));
-  const rig = window.getSelectedRig ? window.getSelectedRig(save) : { id: 'standard', tier: 1, dmgMult: 1, drillMult: 1, hpMult: 1 };
+  const rig = window.getSelectedRigClass ? window.getSelectedRigClass(save) : { id: 'standard', tier: 1, dmgMult: 1, drillMult: 1, hpMult: 1 };
   const rigUpg = window.getRigUpgrades ? window.getRigUpgrades(save, rig.id) : (save && save.upgrades) || {};
   const avgUpg = ((rigUpg.drillDmg || 0) + (rigUpg.speed || 0) + (rigUpg.drillSize || 0) + (rigUpg.turretDmg || 0)) / 4;
   // Потужність машини: базовий клас (tier) + прокачка в Майстерні
@@ -1466,20 +1575,32 @@ window.claimContract = function claimContract(save, idx) {
   return { ok: true, gold: c.rewardGold || 0, ingots: c.rewardIngots || 0 };
 };
 
+// ===================== 3-РАНГОВІ ДОСЯГНЕННЯ (Бронза / Срібло / Золото) =====================
 window.ACHIEVEMENTS_CATALOG = [
-  { id: 'first_blood',   stat: 'totalKills',   target: 100, bonusType: 'dmg',   bonusVal: 0.03, uk: 'Перша кров',        ukDesc: 'Знищ 100 жуків',          en: 'First Blood',     enDesc: 'Eliminate 100 bugs',      ukBonus: '+3% шкоди турелі', enBonus: '+3% Turret DMG' },
-  { id: 'bug_slayer',    stat: 'totalKills',   target: 500, bonusType: 'dmg',   bonusVal: 0.05, uk: 'Винищувач рою',     ukDesc: 'Знищ 500 жуків',          en: 'Swarm Slayer',    enDesc: 'Eliminate 500 bugs',      ukBonus: '+5% шкоди турелі', enBonus: '+5% Turret DMG' },
-  { id: 'gold_rusher',   stat: 'totalVeins',   target: 40,  bonusType: 'gold',  bonusVal: 0.04, uk: 'Золота лихоманка',  ukDesc: 'Видобудь 40 жил',         en: 'Gold Rush',       enDesc: 'Mine 40 gold veins',      ukBonus: '+4% золота',       enBonus: '+4% Gold' },
-  { id: 'deep_diver',    stat: 'bestDepth',    target: 120, bonusType: 'drill', bonusVal: 0.05, uk: 'Глибокий бур',      ukDesc: 'Досягни глибини 120м',    en: 'Deep Diver',      enDesc: 'Reach 120m depth',        ukBonus: '+5% шкоди бура',   enBonus: '+5% Drill DMG' },
-  { id: 'boss_hunter',   stat: 'totalBosses',  target: 3,   bonusType: 'hp',    bonusVal: 0.06, uk: 'Мисливець на босів',ukDesc: 'Переможи 3 босів',        en: 'Boss Hunter',     enDesc: 'Defeat 3 bosses',         ukBonus: '+6% макс. HP',     enBonus: '+6% Max HP' },
-  { id: 'burrow_buster', stat: 'totalBurrows', target: 10,  bonusType: 'speed', bonusVal: 0.04, uk: 'Підривник нір',     ukDesc: 'Зруйнуй 10 нір монстрів', en: 'Burrow Buster',   enDesc: 'Destroy 10 burrows',      ukBonus: '+4% швидкості',    enBonus: '+4% Speed' },
-  { id: 'relic_seeker',  stat: 'totalRelics',  target: 6,   bonusType: 'gold',  bonusVal: 0.05, uk: 'Шукач реліквій',    ukDesc: 'Знайди 6 реліквій',       en: 'Relic Seeker',    enDesc: 'Collect 6 relics',        ukBonus: '+5% золота',       enBonus: '+5% Gold' },
-  { id: 'architect',     stat: 'buildings',    target: 5,   bonusType: 'hp',    bonusVal: 0.05, uk: 'Архітектор бази',   ukDesc: 'Побудуй 5 будівель',      en: 'Base Architect',  enDesc: 'Build 5 base buildings',  ukBonus: '+5% макс. HP',     enBonus: '+5% Max HP' }
+  { id: 'first_blood',   stat: 'totalKills',     targets: [100, 500, 2000],  ingots: [1, 3, 6], bonusType: 'dmg',   bonusVals: [0.02, 0.03, 0.05], uk: 'Винищувач рою',     en: 'Swarm Slayer',     ukStat: 'жуків',        enStat: 'bugs',       ukBonus: 'шкоди турелі', enBonus: 'Turret DMG' },
+  { id: 'gold_rusher',   stat: 'totalVeins',     targets: [30, 120, 400],    ingots: [1, 3, 6], bonusType: 'gold',  bonusVals: [0.02, 0.03, 0.05], uk: 'Золота лихоманка',  en: 'Gold Rush',        ukStat: 'жил',          enStat: 'veins',      ukBonus: 'золота',       enBonus: 'Gold' },
+  { id: 'deep_diver',    stat: 'bestDepth',      targets: [120, 260, 440],   ingots: [1, 3, 6], bonusType: 'drill', bonusVals: [0.02, 0.03, 0.05], uk: 'Глибокий бур',      en: 'Deep Diver',       ukStat: 'м глибини',    enStat: 'm depth',    ukBonus: 'шкоди бура',   enBonus: 'Drill DMG' },
+  { id: 'boss_hunter',   stat: 'totalBosses',    targets: [3, 12, 35],       ingots: [1, 3, 6], bonusType: 'hp',    bonusVals: [0.03, 0.04, 0.06], uk: 'Мисливець на босів',en: 'Boss Hunter',      ukStat: 'босів',        enStat: 'bosses',     ukBonus: 'макс. HP',     enBonus: 'Max HP' },
+  { id: 'burrow_buster', stat: 'totalBurrows',   targets: [10, 40, 120],     ingots: [1, 3, 6], bonusType: 'speed', bonusVals: [0.02, 0.03, 0.04], uk: 'Підривник нір',     en: 'Burrow Buster',    ukStat: 'нір',          enStat: 'burrows',    ukBonus: 'швидкості',    enBonus: 'Speed' },
+  { id: 'relic_seeker',  stat: 'totalRelics',    targets: [5, 20, 60],       ingots: [1, 3, 6], bonusType: 'gold',  bonusVals: [0.02, 0.03, 0.05], uk: 'Шукач реліквій',    en: 'Relic Seeker',     ukStat: 'реліквій',     enStat: 'relics',     ukBonus: 'золота',       enBonus: 'Gold' },
+  { id: 'architect',     stat: 'buildings',      targets: [4, 7, 10],        ingots: [1, 3, 6], bonusType: 'hp',    bonusVals: [0.02, 0.04, 0.06], uk: 'Архітектор бази',   en: 'Base Architect',   ukStat: 'будівель',     enStat: 'buildings',  ukBonus: 'макс. HP',     enBonus: 'Max HP' },
+  { id: 'rig_collector', stat: 'unlockedRigs',   targets: [2, 5, 9],         ingots: [2, 4, 8], bonusType: 'dmg',   bonusVals: [0.02, 0.04, 0.06], uk: 'Колекціонер машин', en: 'Fleet Commander',  ukStat: 'машин',        enStat: 'rigs',       ukBonus: 'шкоди турелі', enBonus: 'Turret DMG' },
+  { id: 'synergy_master',stat: 'totalSynergies', targets: [2, 10, 30],       ingots: [1, 3, 6], bonusType: 'dmg',   bonusVals: [0.02, 0.03, 0.05], uk: 'Майстер синергій',  en: 'Synergy Master',   ukStat: 'синергій',     enStat: 'synergies',  ukBonus: 'шкоди турелі', enBonus: 'Turret DMG' },
+  { id: 'daily_veteran', stat: 'totalDailyWins', targets: [1, 5, 15],        ingots: [2, 4, 8], bonusType: 'gold',  bonusVals: [0.03, 0.04, 0.06], uk: 'Ветеран експедицій',en: 'Daily Veteran',    ukStat: 'експедицій',   enStat: 'daily runs', ukBonus: 'золота',       enBonus: 'Gold' },
+  { id: 'mine_conqueror',stat: 'mineLevel',      targets: [5, 12, 22],       ingots: [2, 4, 8], bonusType: 'drill', bonusVals: [0.03, 0.04, 0.06], uk: 'Підкорювач глибин', en: 'Depth Conqueror',  ukStat: 'рів. шахти',   enStat: 'mine LV',    ukBonus: 'шкоди бура',   enBonus: 'Drill DMG' }
 ];
+
+window.getAchievementClaimedTier = function getAchievementClaimedTier(save, achId) {
+  const raw = save && save.achievements ? save.achievements[achId] : 0;
+  if (raw === true) return 1;
+  return Math.max(0, Math.min(3, Math.floor(Number(raw) || 0)));
+};
 
 window.getAchievementValue = function getAchievementValue(save, ach) {
   if (!save || !ach) return 0;
   if (ach.stat === 'bestDepth') return save.bestDepth || 0;
+  if (ach.stat === 'mineLevel') return save.mineLevel || 1;
+  if (ach.stat === 'unlockedRigs') return Array.isArray(save.unlockedRigs) ? save.unlockedRigs.length : 1;
   if (ach.stat === 'buildings') {
     const b = save.buildings || {};
     return Object.values(b).filter(v => (v || 0) > 0).length;
@@ -1491,24 +1612,198 @@ window.claimAchievement = function claimAchievement(save, achId) {
   const ach = (window.ACHIEVEMENTS_CATALOG || []).find(a => a.id === achId);
   if (!ach) return { ok: false };
   if (!save.achievements) save.achievements = {};
-  if (save.achievements[achId]) return { ok: false };
-  if (window.getAchievementValue(save, ach) < ach.target) return { ok: false };
-  save.achievements[achId] = true;
-  save.ingots = (save.ingots || 0) + 1;
+  const curTier = window.getAchievementClaimedTier(save, achId);
+  if (curTier >= 3) return { ok: false };
+  const target = ach.targets[curTier];
+  if (window.getAchievementValue(save, ach) < target) return { ok: false };
+  const rewardIngots = ach.ingots[curTier] || 1;
+  save.achievements[achId] = curTier + 1;
+  save.ingots = (save.ingots || 0) + rewardIngots;
   window.writeSave(save);
-  return { ok: true, ach };
+  return { ok: true, ach, newTier: curTier + 1, ingots: rewardIngots, bonusPct: Math.round((ach.bonusVals[curTier] || 0) * 100) };
 };
 
 window.getAchievementBonuses = function getAchievementBonuses(save) {
   const out = { goldMult: 1, dmgMult: 1, drillMult: 1, hpMult: 1, speedMult: 1 };
-  const unlocked = (save && save.achievements) || {};
   for (const ach of (window.ACHIEVEMENTS_CATALOG || [])) {
-    if (!unlocked[ach.id]) continue;
-    if (ach.bonusType === 'gold') out.goldMult += ach.bonusVal;
-    else if (ach.bonusType === 'dmg') out.dmgMult += ach.bonusVal;
-    else if (ach.bonusType === 'drill') out.drillMult += ach.bonusVal;
-    else if (ach.bonusType === 'hp') out.hpMult += ach.bonusVal;
-    else if (ach.bonusType === 'speed') out.speedMult += ach.bonusVal;
+    const tier = window.getAchievementClaimedTier(save, ach.id);
+    if (tier <= 0) continue;
+    let sum = 0;
+    for (let i = 0; i < tier; i++) sum += (ach.bonusVals[i] || 0);
+    if (ach.bonusType === 'gold') out.goldMult += sum;
+    else if (ach.bonusType === 'dmg') out.dmgMult += sum;
+    else if (ach.bonusType === 'drill') out.drillMult += sum;
+    else if (ach.bonusType === 'hp') out.hpMult += sum;
+    else if (ach.bonusType === 'speed') out.speedMult += sum;
+  }
+  // Додаємо глобальні бонуси від Майстерності машин!
+  if (typeof window.getAllRigMasteryBonuses === 'function') {
+    const rm = window.getAllRigMasteryBonuses(save);
+    out.goldMult += rm.goldBonus;
+    out.dmgMult += rm.dmgBonus;
+    out.drillMult += rm.drillBonus;
+    out.hpMult += rm.hpBonus;
+    out.speedMult += rm.speedBonus;
+  }
+  return out;
+};
+
+// ===================== ЩОДЕННА ЕКСПЕДИЦІЯ («ШАХТА ДНЯ») =====================
+window.getTodayKey = function getTodayKey(nowMs = Date.now()) {
+  const d = new Date(nowMs);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+window.getDailyExpeditionInfo = function getDailyExpeditionInfo(save, nowMs = Date.now()) {
+  const today = window.getTodayKey(nowMs);
+  const maxUnlocked = Math.max(1, (save && save.mineLevel) || 1);
+  // Детермінований хеш за датою (однаковий протягом доби)
+  let h = 2166136261;
+  for (let i = 0; i < today.length; i++) {
+    h ^= today.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  h = Math.abs(h);
+  const level = maxUnlocked <= 1 ? 1 : (1 + (h % Math.max(1, maxUnlocked)));
+  const muts = window.MINE_MUTATORS || [];
+  const m1 = muts[h % muts.length] || null;
+  const m2 = muts[(h + 2) % muts.length] || null;
+  const done = Boolean(save && save.daily && save.daily.date === today && save.daily.done);
+  return {
+    date: today,
+    level,
+    mutators: m1 && m2 && m1.id !== m2.id ? [m1, m2] : (m1 ? [m1] : []),
+    rewardIngots: 3,
+    goldMult: 1.6,
+    done
+  };
+};
+
+// ===================== 7-ДЕННА СЕРІЯ ПОСТАЧАННЯ В ШТАБІ ГІЛЬДІЇ =====================
+window.GUILD_STREAK_REWARDS = [
+  { day: 1, type: 'gold',   baseGold: 350, ingots: 0, uk: 'Золото',          en: 'Gold' },
+  { day: 2, type: 'ingots', baseGold: 0,   ingots: 2, uk: '+2 злитки',       en: '+2 Ingots' },
+  { day: 3, type: 'cons',   consId: 'gold_magnet', ingots: 1, uk: 'Магніт +1 зл.', en: 'Magnet +1 ing.' },
+  { day: 4, type: 'gold',   baseGold: 650, ingots: 1, uk: 'Золото +1 зл.',   en: 'Gold +1 ing.' },
+  { day: 5, type: 'ingots', baseGold: 0,   ingots: 3, uk: '+3 злитки',       en: '+3 Ingots' },
+  { day: 6, type: 'cons',   consId: 'relic_scanner', ingots: 2, uk: 'Сканер +2 зл.', en: 'Scanner +2 ing.' },
+  { day: 7, type: 'chest',  baseGold: 900, ingots: 6, relic: true, uk: 'Скриня: +6 зл. + реліквія', en: 'Chest: +6 ing. + Relic' }
+];
+
+window.getStreakStatus = function getStreakStatus(save, nowMs = Date.now()) {
+  const today = window.getTodayKey(nowMs);
+  const st = (save && save.streak) ? save.streak : { day: 0, lastClaimDate: '', ranTodayDate: '' };
+  const claimedToday = st.lastClaimDate === today;
+  const ranToday = st.ranTodayDate === today;
+  const nextDay = claimedToday ? st.day : ((st.day % 7) + 1);
+  const canClaim = ranToday && !claimedToday;
+  const mineLvl = Math.max(1, (save && save.mineLevel) || 1);
+  const gMult = window.getMineGoldMult ? window.getMineGoldMult(mineLvl) : 1;
+  const rewards = window.GUILD_STREAK_REWARDS.map(r => ({
+    ...r,
+    scaledGold: r.baseGold ? Math.round((r.baseGold * gMult) / 10) * 10 : 0
+  }));
+  return { day: st.day || 0, nextDay, ranToday, claimedToday, canClaim, rewards };
+};
+
+window.markRanTodayForStreak = function markRanTodayForStreak(save, nowMs = Date.now()) {
+  if (!save) return;
+  const today = window.getTodayKey(nowMs);
+  if (!save.streak || typeof save.streak !== 'object') {
+    save.streak = { day: 0, lastClaimDate: '', ranTodayDate: '' };
+  }
+  save.streak.ranTodayDate = today;
+};
+
+window.claimStreakReward = function claimStreakReward(save, nowMs = Date.now()) {
+  const info = window.getStreakStatus(save, nowMs);
+  if (!info.canClaim) return { ok: false };
+  const today = window.getTodayKey(nowMs);
+  const r = info.rewards[info.nextDay - 1];
+  if (!r) return { ok: false };
+  if (r.scaledGold > 0) save.gold = (save.gold || 0) + r.scaledGold;
+  if (r.ingots > 0) save.ingots = (save.ingots || 0) + r.ingots;
+  if (r.consId) {
+    if (!Array.isArray(save.activeConsumables)) save.activeConsumables = [];
+    if (!save.activeConsumables.includes(r.consId)) save.activeConsumables.push(r.consId);
+  }
+  let relicAdded = null;
+  if (r.relic && Array.isArray(window.ARTIFACTS_CATALOG) && window.ARTIFACTS_CATALOG.length) {
+    const pick = window.ARTIFACTS_CATALOG[Math.floor(Math.random() * window.ARTIFACTS_CATALOG.length)];
+    relicAdded = pick;
+    if (!save.vaultArtifacts || typeof save.vaultArtifacts !== 'object') save.vaultArtifacts = {};
+    save.vaultArtifacts[pick.id] = (save.vaultArtifacts[pick.id] || 0) + 1;
+    if (!Array.isArray(save.artifacts)) save.artifacts = [];
+    save.artifacts.push(pick.id);
+    if (save.artifacts.length >= 3) {
+      save.ingots = (save.ingots || 0) + 1;
+      save.artifacts = save.artifacts.slice(3);
+    }
+  }
+  save.streak = { day: info.nextDay, lastClaimDate: today, ranTodayDate: today };
+  window.writeSave(save);
+  return { ok: true, reward: r, relicAdded };
+};
+
+// ===================== МАЙСТЕРНІСТЬ МАШИН (Глобальний бонус +2% за кожну машину) =====================
+window.RIG_MASTERY_DEFS = {
+  standard:  { stat: 'gold',  val: 0.02, uk: '+2% золота всім',        en: '+2% Gold (All)' },
+  twin:      { stat: 'drill', val: 0.02, uk: '+2% шкоди бура всім',    en: '+2% Drill DMG (All)' },
+  pyro:      { stat: 'dmg',   val: 0.02, uk: '+2% шкоди турелі всім',  en: '+2% Turret DMG (All)' },
+  cryo:      { stat: 'hp',    val: 0.03, uk: '+3% макс. ХП всім',      en: '+3% Max HP (All)' },
+  tesla:     { stat: 'speed', val: 0.02, uk: '+2% швидкості всім',     en: '+2% Speed (All)' },
+  laser:     { stat: 'dmg',   val: 0.03, uk: '+3% шкоди турелі всім',  en: '+3% Turret DMG (All)' },
+  seismo:    { stat: 'hp',    val: 0.03, uk: '+3% макс. ХП всім',      en: '+3% Max HP (All)' },
+  harvester: { stat: 'gold',  val: 0.03, uk: '+3% золота всім',        en: '+3% Gold (All)' },
+  gravity:   { stat: 'drill', val: 0.03, uk: '+3% шкоди бура всім',    en: '+3% Drill DMG (All)' }
+};
+
+window.RIG_MASTERY_GOALS = { kills: 150, veins: 30, wins: 3 };
+
+window.getRigMasteryStatus = function getRigMasteryStatus(save, rigId) {
+  const m = (save && save.rigMastery && save.rigMastery[rigId]) || { kills: 0, veins: 0, wins: 0, mastered: false };
+  const g = window.RIG_MASTERY_GOALS;
+  const doneKills = Math.min(g.kills, m.kills || 0);
+  const doneVeins = Math.min(g.veins, m.veins || 0);
+  const doneWins = Math.min(g.wins, m.wins || 0);
+  const pct = Math.round(((doneKills / g.kills) + (doneVeins / g.veins) + (doneWins / g.wins)) / 3 * 100);
+  const mastered = Boolean(m.mastered || (doneKills >= g.kills && doneVeins >= g.veins && doneWins >= g.wins));
+  const def = window.RIG_MASTERY_DEFS[rigId] || window.RIG_MASTERY_DEFS.standard;
+  return { kills: doneKills, veins: doneVeins, wins: doneWins, goals: g, pct, mastered, def };
+};
+
+window.updateRigMasteryFromRun = function updateRigMasteryFromRun(save, rigId, result) {
+  if (!save || !rigId || !result) return false;
+  if (!save.rigMastery || typeof save.rigMastery !== 'object') save.rigMastery = {};
+  const cur = save.rigMastery[rigId] || { kills: 0, veins: 0, wins: 0, mastered: false };
+  const wasMastered = Boolean(cur.mastered);
+  const killsSum = result.killsByType ? Object.values(result.killsByType).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
+  cur.kills = (cur.kills || 0) + killsSum;
+  cur.veins = (cur.veins || 0) + (result.veinsMined || 0);
+  if (result.won) cur.wins = (cur.wins || 0) + 1;
+  const g = window.RIG_MASTERY_GOALS;
+  if (!wasMastered && cur.kills >= g.kills && cur.veins >= g.veins && cur.wins >= g.wins) {
+    cur.mastered = true;
+    save.rigMastery[rigId] = cur;
+    save.ingots = (save.ingots || 0) + 2;
+    return true;
+  }
+  save.rigMastery[rigId] = cur;
+  return false;
+};
+
+window.getAllRigMasteryBonuses = function getAllRigMasteryBonuses(save) {
+  const out = { goldBonus: 0, dmgBonus: 0, drillBonus: 0, hpBonus: 0, speedBonus: 0 };
+  if (!save || !save.rigMastery) return out;
+  for (const r of (window.RIG_CLASSES || [])) {
+    const st = window.getRigMasteryStatus(save, r.id);
+    if (!st.mastered) continue;
+    const d = st.def;
+    if (d.stat === 'gold') out.goldBonus += d.val;
+    else if (d.stat === 'dmg') out.dmgBonus += d.val;
+    else if (d.stat === 'drill') out.drillBonus += d.val;
+    else if (d.stat === 'hp') out.hpBonus += d.val;
+    else if (d.stat === 'speed') out.speedBonus += d.val;
   }
   return out;
 };
@@ -1520,10 +1815,11 @@ window.getClaimableRetentionCount = function getClaimableRetentionCount(save) {
   for (const c of save.contracts) {
     if ((c.progress || 0) >= c.target) cnt++;
   }
-  const unlocked = save.achievements || {};
   for (const a of (window.ACHIEVEMENTS_CATALOG || [])) {
-    if (!unlocked[a.id] && window.getAchievementValue(save, a) >= a.target) cnt++;
+    const tier = window.getAchievementClaimedTier(save, a.id);
+    if (tier < 3 && window.getAchievementValue(save, a) >= a.targets[tier]) cnt++;
   }
+  if (typeof window.getStreakStatus === 'function' && window.getStreakStatus(save).canClaim) cnt++;
   return cnt;
 };
 

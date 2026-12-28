@@ -267,23 +267,38 @@ window.MineGame = {
     this.resize();
     this.ensureAudio();
 
-    const params = window.getMineParams(save);
+    const dailyInfo = save && save._dailyRun ? save._dailyRun : null;
+    const params = window.getMineParams(save, dailyInfo ? dailyInfo.level : undefined);
+    if (dailyInfo) {
+      const m1 = dailyInfo.mutators && dailyInfo.mutators[0];
+      const m2 = dailyInfo.mutators && dailyInfo.mutators[1];
+      params.mutator = {
+        id: m1 ? m1.id : 'elite_swarm',
+        goldMult: dailyInfo.goldMult || 1.6,
+        xpMult: Math.max(1.15, ((m1 && m1.xpMult) || 1) * ((m2 && m2.xpMult) || 1)),
+        enemyHpMult: ((m1 && m1.enemyHpMult) || 1) * ((m2 && m2.enemyHpMult) || 1),
+        extraBurrows: ((m1 && m1.extraBurrows) || 0) + ((m2 && m2.extraBurrows) || 0),
+        boostType: m1 ? m1.boostType : null
+      };
+    }
     const playCols = params.cols; // 25 ігрових блоків завширшки
     const playRows = params.rows; // 150 ігрових блоків завглибшки на старті
     const totalCols = playCols + 2; // +2 бічні незруйновні стіни (індекси 0 та 26)
     const totalRows = playRows + 4; // +3 верхні ряди стартової камери + 1 нижнє дно
 
-    // Зчитуємо характеристики з Майстерні
-    const upg = save.upgrades;
+    // Зчитуємо характеристики з Майстерні з урахуванням реального тиру машини (getEffectiveUpgradeLevel!)
+    const rigClassForUpg = window.getSelectedRigClass ? window.getSelectedRigClass(save) : { id: 'standard', tier: 1 };
+    const upg = window.getRigUpgrades ? window.getRigUpgrades(save, rigClassForUpg.id) : (save.upgrades || {});
+    const effLvl = (raw) => (window.getEffectiveUpgradeLevel ? window.getEffectiveUpgradeLevel(rigClassForUpg, raw || 0) : (raw || 0));
     const drillDmgDef = window.WORKSHOP_UPGRADES.find(u => u.id === 'drillDmg');
     const speedDef = window.WORKSHOP_UPGRADES.find(u => u.id === 'speed');
     const sizeDef = window.WORKSHOP_UPGRADES.find(u => u.id === 'drillSize');
     const turretDef = window.WORKSHOP_UPGRADES.find(u => u.id === 'turretDmg');
 
-    const baseDrillDps = drillDmgDef.getValue(upg.drillDmg || 0); // старт рівно 10 ХП/сек
-    const moveSpeedPx = speedDef.getValue(upg.speed || 0) * TILE; // старт 3.0 бл/сек = 144 px/s
-    const sizeScale = sizeDef.getValue(upg.drillSize || 0);       // старт 1.00
-    const baseTurretDmg = turretDef.getValue(upg.turretDmg || 0); // старт 16
+    const baseDrillDps = drillDmgDef.getValue(effLvl(upg.drillDmg));
+    const moveSpeedPx = speedDef.getValue(effLvl(upg.speed)) * TILE;
+    const sizeScale = sizeDef.getValue(effLvl(upg.drillSize));
+    const baseTurretDmg = turretDef.getValue(effLvl(upg.turretDmg));
     const totalLvl = window.getTotalDrillLevel(save);
 
     // Генерація карти: Пісок (10 ХП) -> Глина (20 ХП) -> Камінь (50 ХП на глибині ~108..150)
@@ -530,11 +545,15 @@ window.MineGame = {
     // Пісок = 1, Глина = 2, Гравій = 5 (Камінь далі = 10).
 
     // Ховаємо 3 РІДКІСНІ АРТЕФАКТИ всередині блоків на різних глибинах
+    const hasRelicScanner = Boolean(save && Array.isArray(save._runCons) && save._runCons.includes('relic_scanner'));
     const bands = [
       { rMin: Math.floor(playRows * 0.16), rMax: Math.floor(playRows * 0.34), pool: ['amber_fossil', 'ancient_gear'] },
       { rMin: Math.floor(playRows * 0.38), rMax: Math.floor(playRows * 0.62), pool: ['ancient_gear', 'obsidian_idol'] },
       { rMin: Math.floor(playRows * 0.66), rMax: Math.floor(playRows * 0.82), pool: ['obsidian_idol', 'core_shard', 'star_compass'] }
     ];
+    if (hasRelicScanner) {
+      bands.push({ rMin: Math.floor(playRows * 0.45), rMax: Math.floor(playRows * 0.78), pool: ['obsidian_idol', 'core_shard', 'star_compass'] });
+    }
     const artifactCoords = [];
     for (const band of bands) {
       const rr = surfaceOffset + band.rMin + Math.floor(Math.random() * Math.max(1, band.rMax - band.rMin));
@@ -653,6 +672,8 @@ window.MineGame = {
       surfaceOffset,
       artifactCoords,
       mineLevel: params.level || 1,
+      isDailyRun: Boolean(dailyInfo),
+      hasRelicScanner,
       depthScale: params.depthScale || 1,
       enemyScale: params.enemyScale || 1,
       enemyDmgScale: params.enemyDmgScale || 1,
@@ -1547,6 +1568,9 @@ window.MineGame = {
     const p = st.player;
     e.patrol = false; // отримавши урон, жук одразу кидається на гравця
     let dmg = rawDmg * this.getDamageMult();
+    if (e.boss && p.vaultBossMult && p.vaultBossMult > 1) {
+      dmg *= p.vaultBossMult;
+    }
 
     // Контр-опори та вразливості різних типів жуків
     if (opts.isBullet && e.bulletResist) {
@@ -4524,9 +4548,10 @@ window.MineGame = {
           const bossGold = Math.round(55 * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel) : 1));
           st.runGold += bossGold;
           if (st.goldStats) st.goldStats.boss += bossGold;
-          st.runIngots = (st.runIngots || 0) + 1;
+          const bossIngots = window.getBossIngotReward ? window.getBossIngotReward(st.mineLevel) : 1;
+          st.runIngots = (st.runIngots || 0) + bossIngots;
           this.addFloater(e.x, e.y - 18, window.I18N.t('float.boss_gold', { val: bossGold }), '#facc15', 16);
-          this.addFloater(e.x, e.y - 38, window.I18N.t('float.boss_ingot', { val: 1 }), '#fb923c', 16);
+          this.addFloater(e.x, e.y - 38, window.I18N.t('float.boss_ingot', { val: bossIngots }), '#fb923c', 16);
           if (this.onPerkPrompt && !this.paused) {
             this.paused = true;
             this.pointer.active = false;
@@ -5219,6 +5244,9 @@ window.MineGame = {
       this.onRunEnd({
         won,
         mineLevel: st.mineLevel || 1,
+        isDailyRun: Boolean(st.isDailyRun),
+        rigId: (st.player && st.player.rigId) || 'standard',
+        synergiesCount: (st.player && st.player.activeSynergies) ? st.player.activeSynergies.size : 0,
         goldEarned: finalGold,
         rawGold: st.runGold,
         goldStats: Object.assign({ veins: 0, chests: 0, burrows: 0, boss: 0, extraction: 0 }, st.goldStats || {}),
@@ -6730,7 +6758,7 @@ window.MineGame = {
     }
 
     // Радар LV.3: найближчий рідкісний артефакт (бірюзовий маяк, до 18 блоків)
-    if (rLvl >= 3 && st.artifactCoords && st.artifactCoords.length > 0) {
+    if ((rLvl >= 3 || st.hasRelicScanner) && st.artifactCoords && st.artifactCoords.length > 0) {
       let bestA = null, bestAd = 18;
       for (const a of st.artifactCoords) {
         if (a.collected) continue;

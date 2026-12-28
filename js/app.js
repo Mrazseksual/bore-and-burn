@@ -214,7 +214,27 @@ window.AppUI = {
     if (window.GameAudio && save.soundOn) window.GameAudio.artifactFound();
     if (window.GameHaptics) window.GameHaptics.artifact();
     const isUk = window.I18N.lang !== 'en';
-    this.showToast(isUk ? `Досягнення: +1 злиток і ${res.ach.ukBonus}` : `Achievement: +1 ingot & ${res.ach.enBonus}`);
+    const tierRom = ['', 'I', 'II', 'III'][res.newTier || 1] || '';
+    this.showToast(isUk
+      ? `Досягнення ${tierRom}: +${res.ingots} зл. і +${res.bonusPct}% ${res.ach.ukBonus}`
+      : `Achievement ${tierRom}: +${res.ingots} ing. & +${res.bonusPct}% ${res.ach.enBonus}`);
+    this.render();
+  },
+
+  claimStreakRewardUI() {
+    const save = window.AppState.save;
+    const res = window.claimStreakReward ? window.claimStreakReward(save) : { ok: false };
+    if (!res.ok) return;
+    if (window.GameAudio && save.soundOn) window.GameAudio.artifactFound();
+    if (window.GameHaptics) window.GameHaptics.artifact();
+    const isUk = window.I18N.lang !== 'en';
+    const r = res.reward;
+    const parts = [];
+    if (r.scaledGold > 0) parts.push(`+${r.scaledGold} G`);
+    if (r.ingots > 0) parts.push(isUk ? `+${r.ingots} зл.` : `+${r.ingots} ing.`);
+    if (r.consId) parts.push(window.I18N.t(`cons.${r.consId}.name`));
+    if (res.relicAdded) parts.push(isUk ? '+1 реліквія' : '+1 Relic');
+    this.showToast(isUk ? `День ${r.day}/7: ${parts.join(' · ')}` : `Day ${r.day}/7: ${parts.join(' · ')}`);
     this.render();
   },
 
@@ -285,6 +305,7 @@ window.AppUI = {
 
   startMineDescent() {
     this.stopEvoLoop();
+    window.AppState.save._dailyRun = null;
     window.AppState.save.justUnlockedTown = false;
     window.writeSave(window.AppState.save);
     window.AppState.screen = 'mine';
@@ -295,9 +316,26 @@ window.AppUI = {
     });
   },
 
+  startDailyExpedition() {
+    const save = window.AppState.save;
+    const daily = window.getDailyExpeditionInfo ? window.getDailyExpeditionInfo(save) : null;
+    if (!daily || daily.done) return;
+    this.stopEvoLoop();
+    save._dailyRun = daily;
+    save.justUnlockedTown = false;
+    window.writeSave(save);
+    window.AppState.screen = 'mine';
+    window.AppState.modal = null;
+    this.render();
+    requestAnimationFrame(() => {
+      window.MineGame.startRun(save);
+    });
+  },
+
   handleRunEnd(result) {
     const save = window.AppState.save;
     const wasLocked = !save.townUnlocked;
+    save._dailyRun = null;
 
     save.runsCompleted = (save.runsCompleted || 0) + 1;
     save.tutorialDone = true;
@@ -314,17 +352,49 @@ window.AppUI = {
         save.kills[kType] = (save.kills[kType] || 0) + (cnt || 0);
       }
     }
+    let firstClearIngots = 0;
+    let dailyIngots = 0;
     if (result.won) {
       const playedLvl = result.mineLevel || save.selectedMineLevel || save.mineLevel || 1;
-      if (playedLvl >= (save.mineLevel || 1)) {
-        save.mineLevel = (save.mineLevel || 1) + 1;
-        save.selectedMineLevel = save.mineLevel;
+      if (result.isDailyRun) {
+        const today = window.getTodayKey ? window.getTodayKey() : '';
+        if (!save.daily || save.daily.date !== today || !save.daily.done) {
+          save.daily = { date: today, done: true };
+          dailyIngots = 3;
+          save.ingots = (save.ingots || 0) + dailyIngots;
+          if (!save.stats) save.stats = {};
+          save.stats.totalDailyWins = (save.stats.totalDailyWins || 0) + 1;
+        }
+      } else {
+        if (!Array.isArray(save.clearedLevels)) save.clearedLevels = [];
+        if (!save.clearedLevels.includes(playedLvl)) {
+          save.clearedLevels.push(playedLvl);
+          firstClearIngots = window.getFirstClearIngots ? window.getFirstClearIngots(playedLvl) : 2;
+          save.ingots = (save.ingots || 0) + firstClearIngots;
+        }
+        if (playedLvl >= (save.mineLevel || 1)) {
+          save.mineLevel = (save.mineLevel || 1) + 1;
+          save.selectedMineLevel = save.mineLevel;
+        }
       }
       if (save.mineLevel >= window.AUTOMINE_CONFIG.unlockLevel) {
         if (!save.automine) save.automine = { lvl: 1, lastClaimAt: Date.now() };
         else if (!save.automine.lastClaimAt) save.automine.lastClaimAt = Date.now();
       }
     }
+    if (typeof window.markRanTodayForStreak === 'function') {
+      window.markRanTodayForStreak(save);
+    }
+    if (result.synergiesCount > 0) {
+      if (!save.stats) save.stats = {};
+      save.stats.totalSynergies = (save.stats.totalSynergies || 0) + result.synergiesCount;
+    }
+    const usedRigId = result.rigId || save.selectedRig || 'standard';
+    const newlyMastered = typeof window.updateRigMasteryFromRun === 'function'
+      ? window.updateRigMasteryFromRun(save, usedRigId, result)
+      : false;
+    const masteryIngots = newlyMastered ? 2 : 0;
+
     let relicIngots = 0;
     if (result.artifactsFound.length > 0) {
       if (!save.vaultArtifacts || typeof save.vaultArtifacts !== 'object') save.vaultArtifacts = {};
@@ -349,8 +419,11 @@ window.AppUI = {
     window.writeSave(save);
     window.AppState.lastResult = {
       ...result,
-      ingotsEarned: (result.ingotsEarned || 0) + relicIngots,
+      ingotsEarned: (result.ingotsEarned || 0) + relicIngots + firstClearIngots + dailyIngots + masteryIngots,
       relicIngots,
+      firstClearIngots,
+      dailyIngots,
+      newlyMasteredRig: newlyMastered ? usedRigId : null,
       relicProgress: save.artifacts.length,
       newlyUnlocked: wasLocked
     };
@@ -370,9 +443,12 @@ window.AppUI = {
     if (!save.lab) save.lab = { reroll: 0, ban: 0, luck: 0, bannedPerks: [] };
     const cur = save.lab[upgId] || 0;
     if (cur >= def.max) return;
-    const cost = window.getLabUpgradeCost(def, cur);
-    if (save.gold < cost) return;
-    save.gold -= cost;
+    const cost = window.getLabUpgradeCost(def, cur, save);
+    const needGold = typeof cost === 'object' ? (cost.gold || 0) : cost;
+    const needIng = typeof cost === 'object' ? (cost.ingots || 0) : 0;
+    if ((save.gold || 0) < needGold || (save.ingots || 0) < needIng) return;
+    save.gold -= needGold;
+    if (needIng > 0) save.ingots -= needIng;
     save.lab[upgId] = cur + 1;
     window.writeSave(save);
     window.MineGame.ensureAudio();
@@ -815,8 +891,9 @@ window.AppUI = {
     const rig = window.getSelectedRigClass(save);
     const rigUpg = window.getRigUpgrades(save, rig.id);
     const cur = rigUpg[upgId] || 0;
+    const rigMax = window.getRigMaxStatLevel ? window.getRigMaxStatLevel(rig) : def.max;
     const cap = window.getWorkshopStatCap(save);
-    if (cur >= def.max) return;
+    if (cur >= rigMax) return;
     if (cur >= cap) {
       this.showToast(window.I18N.t('build.cap_hint', { cap }));
       return;
@@ -2451,51 +2528,58 @@ window.AppUI = {
               dotCls: 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.9)]'
             };
       const rdBarW = Math.max(8, Math.min(100, rd.pct));
+      const isUncleared = !Array.isArray(save.clearedLevels) || !save.clearedLevels.includes(mp.level);
+      const firstClearReward = isUncleared && window.getFirstClearIngots ? window.getFirstClearIngots(mp.level) : 0;
+      const daily = window.getDailyExpeditionInfo ? window.getDailyExpeditionInfo(save) : null;
+      const dailyMutText = daily && daily.mutators && daily.mutators.length
+        ? daily.mutators.map(m => t(`mutator.${m.id}`)).join(' + ')
+        : '';
 
       return `
         <div class="bscreen bscreen-mine">
-          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-3 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
+          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
             <div class="text-center space-y-0.5 pt-1">
               <h2 class="text-lg sm:text-xl font-black uppercase tracking-wider text-amber-300 drop-shadow">${isUk ? 'ВИБІР РІВНЯ ШАХТИ' : 'SELECT MINE LEVEL'}</h2>
               <p class="text-xs text-stone-300/90">${isUk ? `Відкрито рівнів: ${mp.maxUnlocked}` : `Unlocked levels: ${mp.maxUnlocked}`}</p>
             </div>
 
-            <div class="flex-1 flex flex-col justify-center gap-3">
+            <div class="flex-1 flex flex-col justify-center gap-2.5 overflow-y-auto min-h-0">
               <div class="bcard bcard-gold flex items-center justify-between gap-3">
                 <button type="button" onclick="AppUI.stepMineLevel(-1)" ${mp.level <= 1 ? 'disabled' : ''} class="w-12 h-12 rounded-xl border font-black text-lg flex items-center justify-center shrink-0 ${mp.level > 1 ? 'bg-stone-900/90 border-amber-400/70 text-amber-200 hover:brightness-110 active:scale-95 cursor-pointer' : 'bg-stone-950/70 border-stone-800 text-stone-600 cursor-not-allowed'}">◀</button>
                 <div class="text-center flex-1 min-w-0">
                   <div class="text-3xl font-mono font-black text-amber-300 leading-none">LV.${mp.level}</div>
-                  <div class="text-[11px] font-bold uppercase tracking-wider text-amber-100/80 mt-1.5">${mp.level === mp.maxUnlocked ? (isUk ? 'НОВИЙ РУБІЖ' : 'FRONTIER') : (isUk ? 'ПОВТОРНИЙ ЗАЇЗД' : 'REPLAY')}</div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-amber-100/80 mt-1">${mp.level === mp.maxUnlocked ? (isUk ? 'НОВИЙ РУБІЖ' : 'FRONTIER') : (isUk ? 'ПОВТОРНИЙ ЗАЇЗД' : 'REPLAY')}</div>
+                  ${firstClearReward > 0 ? `<div class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded bg-orange-950/85 border border-orange-400/60 text-[10px] font-mono font-black text-orange-200">${window.UI_ICONS.ingot}+${firstClearReward} ${isUk ? 'за 1-ше проходження' : 'First Clear'}</div>` : ''}
                 </div>
                 <button type="button" onclick="AppUI.stepMineLevel(1)" ${mp.level >= mp.maxUnlocked ? 'disabled' : ''} class="w-12 h-12 rounded-xl border font-black text-lg flex items-center justify-center shrink-0 ${mp.level < mp.maxUnlocked ? 'bg-stone-900/90 border-amber-400/70 text-amber-200 hover:brightness-110 active:scale-95 cursor-pointer' : 'bg-stone-950/70 border-stone-800 text-stone-600 cursor-not-allowed'}">▶</button>
               </div>
 
               <div class="grid grid-cols-3 gap-2 text-center font-mono">
-                <div class="bcard py-3 px-2">
+                <div class="bcard py-2.5 px-2">
                   <div class="text-[10px] text-stone-400 uppercase font-bold">${isUk ? 'Глибина' : 'Depth'}</div>
                   <div class="text-base font-black text-stone-100 mt-0.5">${mp.displayDepth}${unit}</div>
                 </div>
-                <div class="bcard py-3 px-2">
+                <div class="bcard py-2.5 px-2">
                   <div class="text-[10px] text-stone-400 uppercase font-bold">${isUk ? 'Час' : 'Time'}</div>
                   <div class="text-base font-black text-amber-200 mt-0.5">${window.formatTimeMMSS(mp.surviveSec)}</div>
                 </div>
-                <div class="bcard py-3 px-2">
+                <div class="bcard py-2.5 px-2">
                   <div class="text-[10px] text-stone-400 uppercase font-bold">${isUk ? 'Золото' : 'Gold'}</div>
                   <div class="text-base font-black text-amber-300 mt-0.5">×${goldMult >= 10 ? Math.round(goldMult) : goldMult.toFixed(1)}</div>
                 </div>
               </div>
 
-              <div class="bcard flex items-center gap-3 text-left">
-                <div class="w-10 h-10 rounded-lg bg-stone-950/90 border border-amber-500/45 flex items-center justify-center shrink-0">
-                  ${mp.mutator ? window.getIconSVG(mp.mutator.id, 'w-6 h-6') : window.UI_ICONS.depth}
+              <div class="bcard flex items-center gap-3 text-left py-2.5">
+                <div class="w-9 h-9 rounded-lg bg-stone-950/90 border border-amber-500/45 flex items-center justify-center shrink-0">
+                  ${mp.mutator ? window.getIconSVG(mp.mutator.id, 'w-5 h-5') : window.UI_ICONS.depth}
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="text-[10px] font-black uppercase tracking-wider text-stone-400">${isUk ? 'Аномалія рівня' : 'Level Anomaly'}</div>
-                  <div class="text-sm font-extrabold ${mp.mutator ? 'text-amber-200' : 'text-stone-200'} leading-snug break-words">${mutLabel}</div>
+                  <div class="text-xs font-extrabold ${mp.mutator ? 'text-amber-200' : 'text-stone-200'} leading-snug break-words">${mutLabel}</div>
                 </div>
               </div>
 
-              <div class="bcard ${rdCfg.ringCls} flex flex-col gap-1.5 text-left py-2.5">
+              <div class="bcard ${rdCfg.ringCls} flex flex-col gap-1.5 text-left py-2">
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-2 min-w-0">
                     <span class="w-2.5 h-2.5 rounded-full shrink-0 ${rdCfg.dotCls}"></span>
@@ -2507,6 +2591,22 @@ window.AppUI = {
                   <div class="h-full ${rdCfg.barCls} transition-all duration-200" style="width:${rdBarW}%"></div>
                 </div>
               </div>
+
+              ${daily ? `
+                <div class="bcard ${daily.done ? '' : 'bcard-active'} flex items-center justify-between gap-2 text-left py-2">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-[10px] font-black uppercase tracking-wider text-cyan-300">${isUk ? 'ШАХТА ДНЯ' : 'DAILY EXPEDITION'} · LV.${daily.level}</span>
+                      <span class="inline-flex items-center gap-0.5 text-[10px] font-mono font-black text-orange-300">${window.UI_ICONS.ingot}+${daily.rewardIngots}</span>
+                      <span class="text-[10px] font-mono font-black text-amber-300">×${daily.goldMult.toFixed(1)} G</span>
+                    </div>
+                    <div class="text-[10px] text-stone-300/90 leading-snug truncate mt-0.5">${dailyMutText}</div>
+                  </div>
+                  ${daily.done
+                    ? `<span class="shrink-0 px-2 py-1 rounded bg-emerald-950/85 border border-emerald-400/50 text-[9.5px] font-black uppercase text-emerald-300">${isUk ? 'Виконано' : 'Done'}</span>`
+                    : `<button type="button" onclick="AppUI.startDailyExpedition()" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-gradient-to-b from-cyan-400 to-sky-600 border border-cyan-200/80 text-stone-950 font-black text-[10px] uppercase tracking-wider hover:brightness-110 active:scale-95 transition cursor-pointer">${isUk ? 'У БІЙ' : 'PLAY'}</button>`}
+                </div>
+              ` : ''}
 
               ${armed.length > 0 ? `
                 <div class="flex items-center justify-center gap-1.5 flex-wrap">
@@ -2608,28 +2708,62 @@ window.AppUI = {
     }
 
     if (modal === 'contracts') {
-      const mFrame = window.ASSET_PATHS.ui.modalFrame;
       const isUk = window.I18N.lang !== 'en';
       const tab = window.AppState.contractsTab || 'contracts';
       const contracts = window.ensureContracts(save);
       const achs = window.ACHIEVEMENTS_CATALOG || [];
-      const unlockedAchs = save.achievements || {};
       const bonuses = window.getAchievementBonuses(save);
+      const streak = window.getStreakStatus ? window.getStreakStatus(save) : null;
+
+      const streakHTML = streak ? `
+        <div class="bcard ${streak.canClaim ? 'bcard-gold' : ''} space-y-1.5 py-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[10px] font-black uppercase tracking-wider text-amber-300">${isUk ? `СЕРІЯ ПОСТАЧАННЯ · ДЕНЬ ${streak.nextDay}/7` : `SUPPLY STREAK · DAY ${streak.nextDay}/7`}</div>
+              <div class="text-[9.5px] text-stone-300/90 leading-tight">
+                ${streak.canClaim
+                  ? (isUk ? 'Заїзд виконано — забери нагороду дня!' : 'Run completed — claim today’s reward!')
+                  : (streak.claimedToday
+                    ? (isUk ? 'Нагороду дня отримано · Повертайся завтра' : 'Today’s reward claimed · Come back tomorrow')
+                    : (isUk ? 'Заверши 1 заїзд сьогодні, щоб забрати нагороду' : 'Finish 1 run today to unlock today’s reward'))}
+              </div>
+            </div>
+            ${streak.canClaim
+              ? `<button type="button" onclick="AppUI.claimStreakRewardUI()" class="shrink-0 px-2.5 py-1 rounded-lg bg-gradient-to-b from-emerald-400 to-emerald-600 text-stone-950 font-black text-[10px] uppercase tracking-wider cursor-pointer hover:brightness-110">${isUk ? 'ЗАБРАТИ' : 'CLAIM'}</button>`
+              : ''}
+          </div>
+          <div class="grid grid-cols-7 gap-1 text-center font-mono">
+            ${streak.rewards.map(r => {
+              const done = streak.claimedToday ? (r.day <= streak.day) : (r.day < streak.nextDay);
+              const isCur = r.day === streak.nextDay && !streak.claimedToday;
+              const shortLbl = r.relic ? '+6' : (r.ingots > 0 ? `+${r.ingots}` : `${Math.round(r.scaledGold / 100) / 10}k`);
+              return `
+                <div class="py-1 px-0.5 rounded border text-[9px] leading-tight ${done ? 'bg-emerald-950/75 border-emerald-500/50 text-emerald-300' : (isCur ? 'bg-amber-500/25 border-amber-400 text-amber-200 font-black' : 'bg-stone-950/75 border-stone-800 text-stone-400')}">
+                  <div class="text-[8px] opacity-75">D${r.day}</div>
+                  <div class="font-black">${done ? '✓' : shortLbl}</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      ` : '';
 
       return `
         <div class="bscreen bscreen-guild">
-          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
+          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
             <div class="flex items-center justify-between gap-2">
-              <h2 class="text-base font-black uppercase tracking-wider text-amber-300">${isUk ? 'КОНТРАКТИ І ДОСЯГНЕННЯ' : 'CONTRACTS & ACHIEVEMENTS'}</h2>
+              <h2 class="text-base font-black uppercase tracking-wider text-amber-300">${isUk ? 'ШТАБ ГІЛЬДІЇ' : 'GUILD HQ'}</h2>
               <button type="button" onclick="AppUI.closeModal()" class="w-7 h-7 rounded-lg bg-stone-900/90 border border-stone-700 text-stone-300 hover:text-white font-black text-xs cursor-pointer">✕</button>
             </div>
+
+            ${streakHTML}
 
             <div class="grid grid-cols-2 gap-1.5">
               <button type="button" onclick="AppUI.setContractsTab('contracts')" class="py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider border cursor-pointer ${tab === 'contracts' ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-stone-950/75 border-stone-700 text-stone-400'}">
                 ${isUk ? 'Контракти (3)' : 'Contracts (3)'}
               </button>
               <button type="button" onclick="AppUI.setContractsTab('achievements')" class="py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider border cursor-pointer ${tab === 'achievements' ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-stone-950/75 border-stone-700 text-stone-400'}">
-                ${isUk ? 'Досягнення' : 'Achievements'}
+                ${isUk ? 'Досягнення (I–III)' : 'Achievements (I–III)'}
               </button>
             </div>
 
@@ -2670,25 +2804,35 @@ window.AppUI = {
                     <span>${isUk ? 'Швидкість' : 'Speed'}: +${Math.round((bonuses.speedMult - 1) * 100)}%</span>
                   </div>
                   ${achs.map(a => {
-                    const cur = Math.min(a.target, window.getAchievementValue(save, a));
-                    const pct = Math.round((cur / Math.max(1, a.target)) * 100);
-                    const claimed = Boolean(unlockedAchs[a.id]);
-                    const ready = !claimed && cur >= a.target;
+                    const claimedTier = window.getAchievementClaimedTier ? window.getAchievementClaimedTier(save, a.id) : 0;
+                    const maxed = claimedTier >= 3;
+                    const target = maxed ? a.targets[2] : a.targets[claimedTier];
+                    const curRaw = window.getAchievementValue(save, a);
+                    const cur = Math.min(target, curRaw);
+                    const pct = Math.round((cur / Math.max(1, target)) * 100);
+                    const ready = !maxed && curRaw >= target;
+                    const nextIngots = !maxed ? (a.ingots[claimedTier] || 1) : 0;
+                    const nextPct = !maxed ? Math.round((a.bonusVals[claimedTier] || 0) * 100) : Math.round(a.bonusVals.reduce((s, v) => s + v, 0) * 100);
+                    const tierLabels = ['0/3', 'I', 'II', 'III'];
+                    const tierCls = claimedTier === 3 ? 'text-amber-300 border-amber-400/60 bg-amber-950/70' : (claimedTier === 2 ? 'text-slate-200 border-slate-400/60 bg-slate-900/70' : (claimedTier === 1 ? 'text-orange-300 border-orange-500/60 bg-orange-950/70' : 'text-stone-400 border-stone-700 bg-stone-900/70'));
                     return `
-                      <div class="p-2.5 rounded-xl bg-stone-950/85 border ${ready ? 'border-emerald-400/85' : (claimed ? 'border-amber-500/40' : 'border-stone-800')} space-y-1">
+                      <div class="p-2.5 rounded-xl bg-stone-950/85 border ${ready ? 'border-emerald-400/85' : (maxed ? 'border-amber-500/45' : 'border-stone-800')} space-y-1">
                         <div class="flex items-center justify-between gap-2">
-                          <div>
-                            <div class="text-xs font-black ${claimed ? 'text-amber-300' : 'text-stone-100'}">${isUk ? a.uk : a.en}</div>
-                            <div class="text-[10px] text-stone-400">${isUk ? a.ukDesc : a.enDesc} · <span class="text-emerald-300 font-bold">${isUk ? a.ukBonus : a.enBonus}</span></div>
+                          <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                              <span class="px-1.5 py-0.2 rounded border text-[9px] font-mono font-black ${tierCls}">${tierLabels[claimedTier]}</span>
+                              <span class="text-xs font-black ${maxed ? 'text-amber-300' : 'text-stone-100'} truncate">${isUk ? a.uk : a.en}</span>
+                            </div>
+                            <div class="text-[10px] text-stone-400 mt-0.5">${target} ${isUk ? a.ukStat : a.enStat} · <span class="text-emerald-300 font-bold">+${nextPct}% ${isUk ? a.ukBonus : a.enBonus}</span></div>
                           </div>
                           ${ready
-                            ? `<button type="button" onclick="AppUI.claimAchievementUI('${a.id}')" class="px-2.5 py-1 rounded-lg bg-gradient-to-b from-emerald-400 to-emerald-600 text-stone-950 font-black text-[10px] uppercase shrink-0 cursor-pointer">${isUk ? '+1 ЗЛ.' : '+1 ING'}</button>`
-                            : (claimed
-                              ? `<span class="text-[10px] font-black text-amber-400 uppercase shrink-0">✓</span>`
-                              : `<span class="text-[10px] font-mono font-bold text-stone-400 shrink-0">${cur}/${a.target}</span>`)}
+                            ? `<button type="button" onclick="AppUI.claimAchievementUI('${a.id}')" class="px-2.5 py-1 rounded-lg bg-gradient-to-b from-emerald-400 to-emerald-600 text-stone-950 font-black text-[10px] uppercase shrink-0 cursor-pointer">+${nextIngots} ${isUk ? 'ЗЛ.' : 'ING'}</button>`
+                            : (maxed
+                              ? `<span class="text-[10px] font-black text-amber-400 uppercase shrink-0">MAX</span>`
+                              : `<span class="text-[10px] font-mono font-bold text-stone-400 shrink-0">${cur}/${target}</span>`)}
                         </div>
                         <div class="w-full h-1.5 rounded-full bg-stone-900 overflow-hidden">
-                          <div class="h-full ${claimed ? 'bg-amber-400' : (ready ? 'bg-emerald-400' : 'bg-stone-500')}" style="width:${pct}%"></div>
+                          <div class="h-full ${maxed ? 'bg-amber-400' : (ready ? 'bg-emerald-400' : 'bg-stone-500')}" style="width:${pct}%"></div>
                         </div>
                       </div>
                     `;
@@ -3557,6 +3701,15 @@ window.AppUI = {
         const rigMaxTotal = window.getRigMaxTotalLevel ? window.getRigMaxTotalLevel(r) : (rigMax * 4);
         const prevRig = (r.tier || 1) > 1 ? (window.RIG_CLASSES || []).find(x => x.tier === (r.tier - 1)) : null;
         const prevMax = prevRig && window.getRigMaxStatLevel ? window.getRigMaxStatLevel(prevRig) : 10;
+        const isUkH = window.I18N.lang !== 'en';
+        const mast = window.getRigMasteryStatus ? window.getRigMasteryStatus(save, r.id) : null;
+        const mastHTML = mast ? (
+          mast.mastered
+            ? `<div class="mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-400/50 text-[8.5px] font-black text-emerald-300">${isUkH ? 'МАЙСТЕР' : 'MASTERED'} · ${isUkH ? mast.def.uk : mast.def.en}</div>`
+            : (unlocked
+              ? `<div class="mt-0.5 text-[8.5px] text-cyan-300/90 font-mono font-bold truncate">${isUkH ? 'Майстерність' : 'Mastery'} ${mast.pct}% (${mast.wins}/${mast.goals.wins}W · ${mast.kills}/${mast.goals.kills}K) → ${isUkH ? mast.def.uk : mast.def.en}</div>`
+              : '')
+        ) : '';
         return `
           <div class="${cardCls} overflow-hidden space-y-1.5" style="padding:${cardPad};">
             <div class="flex items-center justify-between gap-1.5 min-w-0">
@@ -3572,6 +3725,7 @@ window.AppUI = {
               <div class="min-w-0 flex-1">
                 <p class="text-[9.5px] text-stone-300/95 leading-snug break-words line-clamp-3">${t(`rig.${r.id}.desc`)}</p>
                 ${!unlocked && prevRig ? `<p class="text-[8.5px] text-amber-300/90 font-semibold leading-tight mt-0.5 truncate">${t('hangar.start_hint', { prev: t(`rig.${prevRig.id}.name`), prevMax, max: rigMax })}</p>` : ''}
+                ${mastHTML}
               </div>
             </div>
             <div class="flex items-center justify-between gap-1 min-w-0">
@@ -3651,8 +3805,14 @@ window.AppUI = {
         bodyHTML = (window.LAB_UPGRADES || []).map(u => {
           const cur = lab[u.id] || 0;
           const isMax = cur >= u.max;
-          const cost = window.getLabUpgradeCost(u, cur);
-          const canAfford = !isMax && save.gold >= cost;
+          const costObj = window.getLabUpgradeCost(u, cur, save);
+          const needGold = typeof costObj === 'object' ? (costObj.gold || 0) : costObj;
+          const needIng = typeof costObj === 'object' ? (costObj.ingots || 0) : 0;
+          const canAfford = !isMax && (save.gold || 0) >= needGold && (save.ingots || 0) >= needIng;
+          const isUkL = window.I18N.lang !== 'en';
+          const priceText = needIng > 0
+            ? `${needGold} G + ${needIng} ${isUkL ? 'зл.' : 'ing.'}`
+            : t('workshop.buy', { cost: needGold });
           const statStr = u.id === 'reroll'
             ? `${cur}/${u.max}`
             : u.id === 'ban'
@@ -3678,7 +3838,7 @@ window.AppUI = {
                       ? 'bg-gradient-to-b from-cyan-400 to-sky-600 border border-cyan-200/70 text-stone-950 hover:brightness-110 cursor-pointer'
                       : 'bg-stone-900/80 text-stone-500 border border-stone-700/60 cursor-not-allowed'
                 }">
-                ${isMax ? t('workshop.maxed') : t('workshop.buy', { cost })}
+                ${isMax ? t('workshop.maxed') : priceText}
               </button>
             </div>
           `;
@@ -4012,6 +4172,21 @@ window.AppUI = {
                 ${(res.ingotsEarned || 0) > 0 ? `
                   <div class="flex items-center gap-1.5 text-orange-300 font-bold">
                     ${window.UI_ICONS.ingot}<span>${t('result.ingots_kept', { n: res.ingotsEarned })}</span>
+                  </div>
+                ` : ''}
+                ${(res.firstClearIngots || 0) > 0 ? `
+                  <div class="px-2 py-1 rounded bg-orange-950/75 border border-orange-400/60 text-[11px] font-black text-orange-200">
+                    ${isUk ? `1-ше проходження LV.${res.mineLevel}: +${res.firstClearIngots} зл.` : `First Clear LV.${res.mineLevel}: +${res.firstClearIngots} ingots`}
+                  </div>
+                ` : ''}
+                ${(res.dailyIngots || 0) > 0 ? `
+                  <div class="px-2 py-1 rounded bg-cyan-950/75 border border-cyan-400/60 text-[11px] font-black text-cyan-200">
+                    ${isUk ? `Шахта дня виконана: +${res.dailyIngots} зл.` : `Daily Expedition Complete: +${res.dailyIngots} ingots`}
+                  </div>
+                ` : ''}
+                ${res.newlyMasteredRig ? `
+                  <div class="px-2 py-1 rounded bg-emerald-950/75 border border-emerald-400/60 text-[11px] font-black text-emerald-200">
+                    ${isUk ? `Майстерність машини відкрито: +2 зл. і глобальний бонус!` : `Rig Mastery Unlocked: +2 ingots & global bonus!`}
                   </div>
                 ` : ''}
                 <div class="flex items-center justify-between gap-2 text-[11px]">
