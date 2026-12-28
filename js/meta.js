@@ -1321,8 +1321,8 @@ window.getMineParams = function getMineParams(save, overrideLevel) {
     ? overrideLevel
     : ((save && save.selectedMineLevel) ? save.selectedMineLevel : maxUnlocked);
   const level = Math.max(1, Math.min(maxUnlocked, Math.floor(rawSel || maxUnlocked)));
-  const cols = 25;
-  // Чесна формула рівнів: +50м глибини (макс. 450м), динамічний таймер 3:00 -> 4:30 макс.
+  const cols = Math.min(100, 70 + (level - 1) * 5);
+  // Чесна формула рівнів: ширина 70->100м, глибина +50м (макс. 450м), динамічний таймер 3:00 -> 4:30 макс.
   const rows = Math.min(450, 150 + (level - 1) * 50);
   const displayDepth = rows;
   const surviveSec = Math.min(270, 180 + (level - 1) * 15);

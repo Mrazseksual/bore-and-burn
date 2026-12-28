@@ -160,23 +160,65 @@ window.ASSET_PATHS = {
 
 window.IMAGES = {};
 
-window.ASSET_VER = '20261229l';
+window.ASSET_VER = '20261229m';
 
 window.loadConfiguredAssets = function loadConfiguredAssets() {
-  function walk(group, prefix) {
+  const priorityQueue = [];
+  const deferredQueue = [];
+  const PRIORITY_ROOTS = new Set(['ui', 'buildings']);
+
+  function walk(group, prefix, isPriority) {
     for (const [k, val] of Object.entries(group)) {
       const id = prefix ? `${prefix}.${k}` : k;
+      const prio = prefix ? isPriority : PRIORITY_ROOTS.has(k);
       if (val && typeof val === 'object') {
-        walk(val, id);
+        walk(val, id, prio);
       } else if (typeof val === 'string' && val.trim().length > 0) {
-        const img = new Image();
-        const sep = val.includes('?') ? '&' : '?';
-        img.src = `${val}${sep}v=${window.ASSET_VER}`;
-        window.IMAGES[id] = img;
+        (prio ? priorityQueue : deferredQueue).push([id, val]);
       }
     }
   }
-  walk(window.ASSET_PATHS, '');
+  walk(window.ASSET_PATHS, '', false);
+
+  function loadOne(id, val, highPrio) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.decoding = 'async';
+      if (highPrio && 'fetchPriority' in img) {
+        try { img.fetchPriority = 'high'; } catch (e) {}
+      }
+      img.onload = img.onerror = () => resolve();
+      const sep = val.includes('?') ? '&' : '?';
+      img.src = `${val}${sep}v=${window.ASSET_VER}`;
+      window.IMAGES[id] = img;
+    });
+  }
+
+  // Phase 1: immediately load menu & town UI + building sprites so town screen opens without blank pop-in
+  const p1 = Promise.all(priorityQueue.map(([id, val]) => loadOne(id, val, true)));
+
+  // Phase 2: load mine sprites in gentle background batches so they never starve the town screen
+  let phase2Started = false;
+  const startPhase2 = () => {
+    if (phase2Started) return;
+    phase2Started = true;
+    let idx = 0;
+    const BATCH = 10;
+    const pump = () => {
+      const end = Math.min(deferredQueue.length, idx + BATCH);
+      for (; idx < end; idx++) {
+        const [id, val] = deferredQueue[idx];
+        loadOne(id, val, false);
+      }
+      if (idx < deferredQueue.length) {
+        setTimeout(pump, 30);
+      }
+    };
+    pump();
+  };
+
+  p1.then(startPhase2);
+  setTimeout(startPhase2, 450);
 };
 
 window.getLoadedImage = function getLoadedImage(id) {

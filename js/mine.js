@@ -609,8 +609,9 @@ window.MineGame = {
 
     // Вбудовані золоті та янтарні жили прямо в товщі породи (головне джерело золота в шахті!)
     const veins = [];
+    const widthScale = Math.max(1, playCols / 28);
     const veinLvlMult = window.getMineGoldMult ? window.getMineGoldMult(params.level || 1) : Math.pow(1.22, Math.max(0, (params.level || 1) - 1));
-    const targetVeinCount = Math.max(22, Math.floor(playRows * 0.30));
+    const targetVeinCount = Math.max(26, Math.round(playRows * 0.30 * Math.min(2.6, widthScale)));
     for (let vi = 0; vi < targetVeinCount * 4 && veins.length < targetVeinCount; vi++) {
       const vr = surfaceOffset + 2 + Math.floor(Math.random() * Math.max(1, playRows - 5));
       const vc = 2 + Math.floor(Math.random() * Math.max(1, playCols - 2));
@@ -647,10 +648,11 @@ window.MineGame = {
 
     // Інтерактивні мікро-об'єкти в породі: газові кишені, магніти досвіду та термальні рем-кристали!
     const pocketNodes = [];
+    const pMult = Math.min(2.4, widthScale);
     const pocketSpecs = [
-      { kind: 'gas_pocket', count: 6, rMin: 0.12, rMax: 0.88 },
-      { kind: 'magnet_crystal', count: 3, rMin: 0.18, rMax: 0.82 },
-      { kind: 'heal_crystal', count: 2, rMin: 0.35, rMax: 0.84 }
+      { kind: 'gas_pocket', count: Math.round(6 * pMult), rMin: 0.12, rMax: 0.88 },
+      { kind: 'magnet_crystal', count: Math.round(3 * pMult), rMin: 0.18, rMax: 0.82 },
+      { kind: 'heal_crystal', count: Math.round(2 * pMult), rMin: 0.35, rMax: 0.84 }
     ];
     for (const sp of pocketSpecs) {
       let placed = 0;
@@ -674,9 +676,11 @@ window.MineGame = {
       }
     }
 
-    // Кристал Ядра на самому дні шахти: розбий його для джекпоту (+1 злиток + золото) і миттєвої евакуації!
-    const coreR = Math.min(totalRows - 4, surfaceOffset + playRows - 6);
-    const coreC = Math.ceil(playCols / 2);
+    // Кристал Ядра на самому дні шахти: ховається ліворуч або праворуч (щоб його треба було шукати, а не просто копати прямо вниз!)
+    const coreR = Math.min(totalRows - 4, surfaceOffset + playRows - (5 + Math.floor(Math.random() * 6)));
+    const coreSideLeft = Math.random() < 0.5;
+    const coreFrac = coreSideLeft ? (0.14 + Math.random() * 0.24) : (0.62 + Math.random() * 0.24);
+    const coreC = Math.max(4, Math.min(playCols - 4, Math.round(playCols * coreFrac)));
     for (let rr = coreR - 2; rr <= coreR + 2; rr++) {
       for (let cc = coreC - 2; cc <= coreC + 2; cc++) {
         if (grid[rr] && grid[rr][cc] && grid[rr][cc].type !== B_WALL) {

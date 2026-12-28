@@ -2243,6 +2243,8 @@ window.AppUI = {
             src="${b.sprite}?v=${window.ASSET_VER || '1'}"
             alt="${b.title}"
             draggable="false"
+            fetchpriority="high"
+            decoding="async"
             class="w-full h-auto pointer-events-none ${glowClass}" />
         </button>
         <div
@@ -2412,7 +2414,9 @@ window.AppUI = {
         <div id="townViewport" class="relative flex-1 w-full overflow-hidden bg-stone-950 cursor-grab active:cursor-grabbing touch-none">
           <div id="townWorld" class="relative origin-top-left will-change-transform" style="width:2350px; height:1008px;">
             <img
-              src="${bgUrl}"
+              src="${bgUrl}?v=${window.ASSET_VER || '1'}"
+              fetchpriority="high"
+              decoding="async"
               alt="${t('town.title')}"
               draggable="false"
               class="w-full h-full object-cover pointer-events-none block" />

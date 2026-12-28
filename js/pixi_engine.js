@@ -3097,7 +3097,7 @@
       }
       if (st.coreCrystal && !st.coreCrystal.broken) {
         const dCore = Math.hypot(st.coreCrystal.x - p.x, st.coreCrystal.y - p.y);
-        if (dCore < TILE * 26) {
+        if (dCore < TILE * 36) {
           drawRigArrow(st.coreCrystal.x, st.coreCrystal.y, 0xfacc15, 0xfef9c3, 140, 86);
         }
       }
