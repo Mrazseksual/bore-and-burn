@@ -41,12 +41,12 @@ const BLOCK_DEFS = {
   22: { key: 'block.diamond',   asset: null,            hp: 1110, fill: '#155e75', shade: '#083344', hi: '#67e8f9', chip: '#cffafe', xp: 175, gold: 1450 },
   23: { key: 'block.gabbro',    asset: null,            hp: 1200, fill: '#431407', shade: '#270a03', hi: '#f97316', chip: '#fdba74', xp: 205, gold: 1850 },
   24: { key: 'block.uranium',   asset: null,            hp: 1295, fill: '#365314', shade: '#1a2e05', hi: '#a3e635', chip: '#bef264', xp: 240, gold: 2350 },
-  25: { key: 'block.mythril',   asset: null,            hp: 1390, fill: '#1d4ed8', shade: '#1e3a8a', hi: '#93c5fd', chip: '#dbeafe', xp: 280, gold: 3000 },
-  26: { key: 'block.adamantite',asset: null,            hp: 1490, fill: '#701a75', shade: '#4a044e', hi: '#e879f9', chip: '#f5d0fe', xp: 325, gold: 3850 },
-  27: { key: 'block.abyssal',   asset: null,            hp: 1595, fill: '#312e81', shade: '#1e1b4b', hi: '#818cf8', chip: '#c7d2fe', xp: 380, gold: 4950 },
-  28: { key: 'block.iridium',   asset: null,            hp: 1700, fill: '#4c1d95', shade: '#2e1065', hi: '#f472b6', chip: '#fbcfe8', xp: 445, gold: 6400 },
-  29: { key: 'block.neutron',   asset: null,            hp: 1810, fill: '#0f172a', shade: '#020617', hi: '#22d3ee', chip: '#67e8f9', xp: 520, gold: 8300 },
-  30: { key: 'block.titancore', asset: null,            hp: 1925, fill: '#7c2d12', shade: '#431407', hi: '#facc15', chip: '#fef08a', xp: 620, gold: 11000 }
+  25: { key: 'block.mythril',   asset: 'blocks.mythril',    hp: 1390, fill: '#1d4ed8', shade: '#1e3a8a', hi: '#93c5fd', chip: '#dbeafe', xp: 280, gold: 3000 },
+  26: { key: 'block.adamantite',asset: 'blocks.adamantite', hp: 1490, fill: '#701a75', shade: '#4a044e', hi: '#e879f9', chip: '#f5d0fe', xp: 325, gold: 3850 },
+  27: { key: 'block.abyssal',   asset: 'blocks.abyssal',    hp: 1595, fill: '#312e81', shade: '#1e1b4b', hi: '#818cf8', chip: '#c7d2fe', xp: 380, gold: 4950 },
+  28: { key: 'block.iridium',   asset: 'blocks.iridium',    hp: 1700, fill: '#4c1d95', shade: '#2e1065', hi: '#f472b6', chip: '#fbcfe8', xp: 445, gold: 6400 },
+  29: { key: 'block.neutron',   asset: 'blocks.neutron',    hp: 1810, fill: '#0f172a', shade: '#020617', hi: '#22d3ee', chip: '#67e8f9', xp: 520, gold: 8300 },
+  30: { key: 'block.titancore', asset: 'blocks.titancore',  hp: 1925, fill: '#7c2d12', shade: '#431407', hi: '#facc15', chip: '#fef08a', xp: 620, gold: 11000 }
 };
 
 // 8 типів підземних жуків + адаптивні контр-типи + Копач і Камікадзе
