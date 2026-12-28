@@ -1085,7 +1085,10 @@ window.AppUI = {
       luckLvl: lab.luck || 0,
       arsenalPerks: window.getBuildingLevel(save, 'arsenal') > 0 ? (save.arsenalPerks || {}) : {}
     });
-    const offers = window.rollPerkChoices ? window.rollPerkChoices(perks, 3, rollOpts) : [];
+    let offers = window.rollPerkChoices ? window.rollPerkChoices(perks, 3, rollOpts) : [];
+    if (!offers.length) {
+      offers = [{ id: 'repair', icon: 'repair_kit', rarity: 'epic', nextLvl: 'MAX', newSynergies: [] }];
+    }
     window.AppState.perkChoices = offers;
     window.AppState.perkLvl = lvl;
     window.AppState.perkFromChest = !!opts.fromChest;
@@ -1145,6 +1148,15 @@ window.AppUI = {
     if (goldVal) goldVal.textContent = `${st.runGold}`;
     const artVal = document.getElementById('hudArtVal');
     if (artVal) artVal.textContent = `${st.runArtifacts.length}`;
+
+    const xpBar = document.getElementById('hudXpBar');
+    const xpText = document.getElementById('hudXpText');
+    if (xpBar && xpText) {
+      const xpNeed = Math.max(1, p.xpNeed || 55);
+      const xpCur = Math.max(0, Math.floor(p.xp || 0));
+      xpBar.style.width = `${Math.max(0, Math.min(100, (xpCur / xpNeed) * 100))}%`;
+      xpText.textContent = `LV.${p.runLvl || 1} · ${xpCur} / ${xpNeed} XP`;
+    }
 
     const radarEl = document.getElementById('hudRadar');
     let closestArt = null;
@@ -2228,6 +2240,14 @@ window.AppUI = {
                 ${window.UI_ICONS.relic}<span id="hudArtVal">0</span>
               </div>
             </div>
+          </div>
+
+          <!-- Полоска досвіду (мальована дизельпанк-рамка xp_bar_frame.webp) -->
+          <div class="relative w-full max-w-[440px] h-[24px] sm:h-[26px] drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]" style="background-image:url('assets/ui/xp_bar_frame.webp?v=${window.ASSET_VER}'); background-size:100% 100%; background-repeat:no-repeat;">
+            <div style="left:4.6%; right:4.6%; top:24%; bottom:24%;" class="absolute rounded-[2px] bg-stone-950/90 overflow-hidden">
+              <div id="hudXpBar" class="h-full bg-gradient-to-r from-sky-600 via-cyan-400 to-emerald-300 transition-all duration-150 shadow-[0_0_10px_rgba(56,189,248,0.85)]" style="width:0%"></div>
+            </div>
+            <div id="hudXpText" class="absolute inset-0 flex items-center justify-center text-[10px] font-mono font-black tracking-wider text-stone-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">LV.1 · 0 / 55 XP</div>
           </div>
 
           <div class="w-full max-w-[440px] flex items-center justify-between gap-2 px-1">
@@ -3596,6 +3616,14 @@ window.AppUI = {
       }).join('');
 
       const rerollsLeft = window.MineGame.state ? (window.MineGame.state.rerollsLeft || 0) : 0;
+      const ownedPerksCount = window.MineGame.state
+        ? Object.values(window.MineGame.state.player.perks || {}).filter(v => v > 0).length
+        : 0;
+      const maxPerkSlots = window.MAX_ACTIVE_PERKS || 5;
+      const isUkP = window.I18N.lang !== 'en';
+      const slotsLabel = ownedPerksCount >= maxPerkSlots
+        ? (isUkP ? `Слоти: ${ownedPerksCount}/${maxPerkSlots} · Тільки покращення` : `Slots: ${ownedPerksCount}/${maxPerkSlots} · Upgrades only`)
+        : (isUkP ? `Слоти перків: ${ownedPerksCount}/${maxPerkSlots}` : `Perk Slots: ${ownedPerksCount}/${maxPerkSlots}`);
       return `
         <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
           <div class="ui-modal-frame w-full max-w-md space-y-2 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
@@ -3604,6 +3632,9 @@ window.AppUI = {
                 ${window.AppState.perkFromChest ? t('perk.chest_title') : t('perk.modal_title', { lvl: window.AppState.perkLvl })}
               </h2>
               <p class="text-[11px] text-stone-300/85 mt-0.5">${window.AppState.perkFromChest ? t('perk.chest_sub') : t('perk.modal_sub')}</p>
+              <div class="inline-block mt-1 px-2 py-0.5 rounded bg-stone-950/90 border ${ownedPerksCount >= maxPerkSlots ? 'border-amber-400/70 text-amber-200' : 'border-stone-700 text-stone-300'} text-[10px] font-mono font-bold">
+                ${slotsLabel}
+              </div>
             </div>
             <div class="space-y-1.5">${cards}</div>
             ${rerollsLeft > 0 ? `

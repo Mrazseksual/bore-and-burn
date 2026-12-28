@@ -82,16 +82,29 @@ window.rollPerkRarity = function(boosted = false, luckLvl = 0) {
   return 'epic';
 };
 
+window.MAX_ACTIVE_PERKS = 5;
+
 window.rollPerkChoices = function(currentPerks, count = 3, opts = {}) {
   const banned = new Set(Array.isArray(opts.bannedPerks) ? opts.bannedPerks : []);
   const exclude = new Set(Array.isArray(opts.excludeIds) ? opts.excludeIds : []);
   const luckLvl = opts.luckLvl || 0;
+  const maxSlots = window.MAX_ACTIVE_PERKS || 5;
 
-  let pool = window.PERK_DEFS.filter(d => (currentPerks[d.id] || 0) < d.maxLvl && !banned.has(d.id) && !exclude.has(d.id));
-  if (pool.length < count) {
-    pool = window.PERK_DEFS.filter(d => (currentPerks[d.id] || 0) < d.maxLvl && !banned.has(d.id));
+  const ownedIds = new Set(
+    Object.keys(currentPerks || {}).filter(id => (currentPerks[id] || 0) > 0)
+  );
+  const slotsFull = ownedIds.size >= maxSlots;
+
+  // Якщо вже набрано 5 різних перків — пропонуємо ТІЛЬКИ покращення вже наявних (до maxLvl)
+  let baseDefs = slotsFull
+    ? window.PERK_DEFS.filter(d => ownedIds.has(d.id) && (currentPerks[d.id] || 0) < d.maxLvl)
+    : window.PERK_DEFS.filter(d => (currentPerks[d.id] || 0) < d.maxLvl && !banned.has(d.id));
+
+  let pool = baseDefs.filter(d => !exclude.has(d.id));
+  if (pool.length < count && baseDefs.length > pool.length) {
+    pool = baseDefs;
   }
-  const src = pool.length >= count ? pool : window.PERK_DEFS;
+  const src = pool.length > 0 ? pool : (slotsFull ? [] : window.PERK_DEFS);
   const copy = [...src];
   const picks = [];
   for (let i = 0; i < count && copy.length > 0; i++) {

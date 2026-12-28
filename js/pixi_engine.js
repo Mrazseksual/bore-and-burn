@@ -25,13 +25,6 @@
       return dot(c, vec3(0.299, 0.587, 0.114));
     }
 
-    vec3 filmicTone(vec3 x) {
-      // Soft ACES-inspired rolloff so highlights glow instead of clipping harshly
-      vec3 a = x * (2.25 * x + 0.045);
-      vec3 b = x * (2.10 * x + 0.42) + 0.055;
-      return clamp(a / max(b, vec3(0.0001)), 0.0, 1.0);
-    }
-
     void main(void) {
       vec2 uv = vTextureCoord;
       vec2 screenPos = clamp(uv, 0.0, 1.0);
@@ -64,7 +57,7 @@
 
       // Tight 8-tap GPU emissive bloom (triggers ONLY on bright fire, sparks, plasma & veins — never washes out rock)
       vec2 px1 = vec2(1.8) / max(uRes, vec2(1.0));
-      vec2 px2 = vec2(3.8) / max(uRes, vec2(1.0));
+      vec2 px2 = vec2(3.6) / max(uRes, vec2(1.0));
       vec3 innerB = (
         texture2D(uSampler, uv + vec2( px1.x,  px1.y)).rgb +
         texture2D(uSampler, uv + vec2(-px1.x,  px1.y)).rgb +
@@ -77,26 +70,26 @@
         texture2D(uSampler, uv + vec2(0.0,  px2.y)).rgb +
         texture2D(uSampler, uv + vec2(0.0, -px2.y)).rgb
       ) * 0.25;
-      float bIn  = smoothstep(0.76, 0.99, luma(innerB));
-      float bOut = smoothstep(0.72, 0.98, luma(outerB));
-      vec3 col = base.rgb + innerB * bIn * 0.16 + outerB * bOut * 0.09;
+      float bIn  = smoothstep(0.78, 0.99, luma(innerB));
+      float bOut = smoothstep(0.75, 0.98, luma(outerB));
+      vec3 col = base.rgb + innerB * bIn * 0.16 + outerB * bOut * 0.08;
 
-      // Subtle volumetric dust shimmer inside the headlight beam (does not overexpose rock)
+      // Whisper-subtle volumetric dust shimmer inside headlight beam
       vec2 toHL = (screenPos - uHeadlight.xy) * aspect;
       float hlDist = length(toHL);
       vec2 hlDir = normalize(uHeadlight.zw + vec2(0.0001, 0.0));
       float hlFwd = dot(toHL / max(hlDist, 0.0001), hlDir);
-      float cone = smoothstep(0.76, 0.985, hlFwd) * (1.0 - smoothstep(0.05, 0.40, hlDist)) * smoothstep(0.02, 0.08, hlDist);
+      float cone = smoothstep(0.78, 0.985, hlFwd) * (1.0 - smoothstep(0.06, 0.36, hlDist)) * smoothstep(0.02, 0.08, hlDist);
       if (cone > 0.002) {
-        float dustWave = 0.86 + 0.14 * sin(toHL.x * 38.0 + uTime * 1.4) * cos(toHL.y * 34.0 - uTime * 1.1);
+        float dustWave = 0.88 + 0.12 * sin(toHL.x * 38.0 + uTime * 1.4) * cos(toHL.y * 34.0 - uTime * 1.1);
         vec3 beamCol = mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.74, 0.46), uDepth);
-        col += beamCol * cone * dustWave * 0.038;
+        col += beamCol * cone * dustWave * 0.024;
       }
 
-      // Underground cave depth vignette + atmospheric shadow grading
+      // Underground cave depth vignette
       float vig = smoothstep(0.36, 1.04, distCenter);
-      vec3 caveTint = mix(vec3(0.05, 0.038, 0.030), vec3(0.03, 0.040, 0.085), uDepth);
-      col = mix(col, col * 0.62 + caveTint * 0.14, vig * 0.48);
+      vec3 caveTint = mix(vec3(0.04, 0.032, 0.025), vec3(0.025, 0.035, 0.075), uDepth);
+      col = mix(col, col * 0.58 + caveTint * 0.12, vig * 0.48);
 
       // Low-HP danger heartbeat pulse along screen edges
       if (uLowHp > 0.01) {
@@ -105,24 +98,22 @@
       }
 
       // Warm rim glow during boost or high drill heat
-      float rimEnergy = max(uBoost * 0.72, max(0.0, uHeat - 0.55) * 0.85);
+      float rimEnergy = max(uBoost * 0.70, max(0.0, uHeat - 0.55) * 0.85);
       if (rimEnergy > 0.01) {
         col += vec3(1.0, 0.42, 0.12) * vig * rimEnergy * 0.22;
       }
 
       // Shockwave ring gleam + brief radial impact flash
       if (shockGlow > 0.005) {
-        col += vec3(1.0, 0.88, 0.64) * shockGlow * 0.26;
+        col += vec3(1.0, 0.88, 0.64) * shockGlow * 0.24;
       }
       if (uPulse > 0.01) {
-        col += vec3(1.0, 0.80, 0.48) * uPulse * (0.07 + (1.0 - vig) * 0.05);
+        col += vec3(1.0, 0.80, 0.48) * uPulse * (0.06 + (1.0 - vig) * 0.04);
       }
 
-      // Balanced dieselpunk contrast without blowing out midtones
-      vec3 toned = filmicTone(col * 0.94);
-      float lum = luma(toned);
-      toned = clamp(mix(vec3(lum), toned, 1.07), 0.0, 1.0);
-      gl_FragColor = vec4(toned, 1.0);
+      // Crisp natural underground contrast (no washed-out midtone boost!)
+      col = clamp((col - 0.02) * 1.05 + 0.005, 0.0, 1.0);
+      gl_FragColor = vec4(col, 1.0);
     }
   `;
 
@@ -2377,7 +2368,7 @@
       hlLeft.width = 185;
       hlLeft.height = 88;
       hlLeft.tint = 0xffe8b5;
-      hlLeft.alpha = 0.085;
+      hlLeft.alpha = 0.052;
 
       const hlRight = this.lightPool.acquire(this.coneTex);
       hlRight.blendMode = PIXI.BLEND_MODES.ADD;
@@ -2387,7 +2378,7 @@
       hlRight.width = 185;
       hlRight.height = 88;
       hlRight.tint = 0xffe8b5;
-      hlRight.alpha = 0.085;
+      hlRight.alpha = 0.052;
 
       if (this.lightmapPool) {
         const lmCone = this.lightmapPool.acquire(this.coneTex);
@@ -2395,18 +2386,18 @@
         lmCone.anchor.set(0, 0.5);
         lmCone.position.set(rx + ca * (frontOff * 0.7), ry + sa * (frontOff * 0.7));
         lmCone.rotation = p.angle;
-        lmCone.width = 275;
-        lmCone.height = 170;
+        lmCone.width = 265;
+        lmCone.height = 160;
         lmCone.tint = 0xfff0cc;
-        lmCone.alpha = 0.68;
+        lmCone.alpha = 0.52;
 
         const lmRig = this.lightmapPool.acquire(this.glowTex);
         lmRig.blendMode = PIXI.BLEND_MODES.ADD;
         lmRig.position.set(rx, ry);
-        lmRig.width = 250;
-        lmRig.height = 250;
+        lmRig.width = 235;
+        lmRig.height = 235;
         lmRig.tint = 0xffe4b5;
-        lmRig.alpha = 0.72;
+        lmRig.alpha = 0.56;
       }
 
       // Subtle drill friction/heat glow (keeps drill teeth clearly visible)

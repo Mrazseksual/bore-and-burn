@@ -727,7 +727,7 @@ window.MineGame = {
         // Польовий рівень всередині спуску
         runLvl: 1,
         xp: 0,
-        xpNeed: 14,
+        xpNeed: 55,
         momentum: 0,          // 0..100 шкала темпу (до x2.0 золота й досвіду за постійний рух!)
         perks: {
           ricochet: 0, magma: 0, shrapnel: 0, overheat: 0, drone: 0,
@@ -1445,7 +1445,7 @@ window.MineGame = {
     if (p.xp >= p.xpNeed && !this.paused) {
       p.xp -= p.xpNeed;
       p.runLvl += 1;
-      p.xpNeed = Math.round(p.xpNeed * 1.38 + 12);
+      p.xpNeed = Math.round(p.xpNeed * 1.48 + 35);
       const lvlHeal = Math.max(8, Math.round(p.maxHp * 0.15));
       if (p.hp < p.maxHp) {
         p.hp = Math.min(p.maxHp, p.hp + lvlHeal);
