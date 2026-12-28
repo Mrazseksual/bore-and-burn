@@ -656,8 +656,21 @@ window.MineGame = {
       depthScale: params.depthScale || 1,
       enemyScale: params.enemyScale || 1,
       mutator: params.mutator || null,
-      timeRemaining: params.surviveSec,
-      totalDuration: params.surviveSec,
+      timeRemaining: params.surviveSec + ((window.getVaultBonuses && window.getVaultBonuses(save).extraSec) || 0),
+      totalDuration: params.surviveSec + ((window.getVaultBonuses && window.getVaultBonuses(save).extraSec) || 0),
+      supplyPod: ((save && save.radarLvl) || 0) >= 1 ? (() => {
+        const sr = surfaceOffset + Math.floor(playRows * (0.36 + Math.random() * 0.22));
+        const sc = 3 + Math.floor(Math.random() * Math.max(1, playCols - 6));
+        return {
+          x: (sc + 0.5) * TILE,
+          y: (sr + 0.5) * TILE,
+          r: sr,
+          c: sc,
+          tier: Math.min(3, Math.floor((save && save.radarLvl) || 1)),
+          collected: false
+        };
+      })() : null,
+      overdriveTimer: 0,
       elapsed: 0,
       introTime: 0,
       introDur: 1.70,
@@ -675,7 +688,10 @@ window.MineGame = {
         const achB = typeof window.getAchievementBonuses === 'function'
           ? window.getAchievementBonuses(save)
           : { goldMult: 1, dmgMult: 1, drillMult: 1, hpMult: 1, speedMult: 1 };
-        const baseMaxHp = Math.round((100 + (window.getSkinTierInfo(save).tier - 1) * 25) * (rigClass.hpMult || 1) * achB.hpMult);
+        const vaultB = typeof window.getVaultBonuses === 'function'
+          ? window.getVaultBonuses(save)
+          : { goldPct: 0, drillPct: 0, hpPct: 0, bossPct: 0, extraSec: 0 };
+        const baseMaxHp = Math.round((100 + (window.getSkinTierInfo(save).tier - 1) * 25) * (rigClass.hpMult || 1) * achB.hpMult * (1 + (vaultB.hpPct || 0) / 100));
         return {
         x: startX,
         y: startY,
@@ -691,11 +707,12 @@ window.MineGame = {
         skinTier: window.getSkinTierInfo(save).tier,
         hp: baseMaxHp,
         maxHp: baseMaxHp,
-        baseDrillDps: baseDrillDps * (rigClass.drillMult || 1) * achB.drillMult,
+        baseDrillDps: baseDrillDps * (rigClass.drillMult || 1) * achB.drillMult * (1 + (vaultB.drillPct || 0) / 100),
         moveSpeedPx: moveSpeedPx * (rigClass.speedMult || 1) * achB.speedMult,
         sizeScale,
         baseTurretDmg: baseTurretDmg * (rigClass.dmgMult || 1) * achB.dmgMult,
-        achGoldMult: achB.goldMult,
+        achGoldMult: achB.goldMult * (1 + (vaultB.goldPct || 0) / 100),
+        vaultBossMult: 1 + (vaultB.bossPct || 0) / 100,
         totalLvl,
         spinPhase: 0,
         drillingBlock: null, // { r, c }
@@ -1465,8 +1482,13 @@ window.MineGame = {
       p.maxHp += 15;
       p.hp = Math.min(p.maxHp, p.hp + 35);
     } else if (p.perks[perkId] !== undefined) {
-      p.perks[perkId] += 1;
-      p.perkPower[perkId] = (p.perkPower[perkId] || 0) + rMult;
+      const prevLvl = p.perks[perkId] || 0;
+      const targetLvl = (typeof offer === 'object' && offer.nextLvl && prevLvl === 0)
+        ? Math.max(1, Math.min(5, offer.nextLvl))
+        : (prevLvl + 1);
+      const gained = Math.max(1, targetLvl - prevLvl);
+      p.perks[perkId] = targetLvl;
+      p.perkPower[perkId] = (p.perkPower[perkId] || 0) + rMult * gained;
       if (window.getActiveSynergies) {
         const prev = p.activeSynergies;
         const next = window.getActiveSynergies(p.perks);
@@ -3377,7 +3399,7 @@ window.MineGame = {
     const rateMult = rapidMult * this.getBerserkMult();
 
     if (p.weapon === 'flamethrower') {
-      // Пироман: направленный огнемётный конус (178px, 60°) с живой WebGL-струёй пламени и поджогом!
+      // Піроман: спрямований вогнеметний конус (178px, 60°) з живим WebGL-струменем полум'я та підпалом!
       if (p.fireCd <= 0) {
         p.fireCd = 0.16 / rateMult;
         const aimAng = fireAngle !== null ? fireAngle : p.turretAngle;
@@ -3437,7 +3459,7 @@ window.MineGame = {
         }
       }
     } else if (p.weapon === 'cryo_beam' && fireAngle !== null && p.fireCd <= 0) {
-      // Крио-Резак: непрерывный ледяной луч (245px) + заморозка 60% + рикошет луча при перке ricochet!
+      // Кріо-Різак: безперервний крижаний промінь (245px) + заморозка 60% + рикошет променя за перком ricochet!
       p.fireCd = 0.18 / rateMult;
       p.muzzleFlash = 0.8;
       p.turretRecoil = 0.35;
@@ -3492,7 +3514,7 @@ window.MineGame = {
       p.cryoBeam = { x2: bx2, y2: by2, x3: bx3, y3: by3, life: 0.22, maxLife: 0.22 };
       if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot('laser');
     } else if (p.weapon === 'tesla_arc' && fireAngle !== null && p.fireCd <= 0) {
-      // Тесла-Крот: катушка бьёт цепной молнией сразу по 3–4 ближайшим врагам!
+      // Тесла-Кріт: котушка б’є ланцюговою блискавкою одразу по 3–4 найближчих ворогах!
       p.fireCd = 0.36 / rateMult;
       p.muzzleFlash = 1;
       p.turretRecoil = 0.5;
@@ -3532,7 +3554,7 @@ window.MineGame = {
         }
       }
     } else if (p.weapon === 'plasma_laser' && fireAngle !== null && p.fireCd <= 0) {
-      // Лазерный Проходчик: пробивной импульсный плазменный луч насквозь через всю очередь жуков!
+      // Лазерний Прохідник: пробивний імпульсний плазмовий промінь наскрізь через усю чергу жуків!
       p.fireCd = 0.42 / rateMult;
       p.muzzleFlash = 1;
       p.turretRecoil = 1.1;
@@ -3573,7 +3595,7 @@ window.MineGame = {
       }
       if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot('laser');
     } else if (p.weapon === 'mortar' && fireAngle !== null && p.fireCd <= 0) {
-      // Сейсмо-Бульдозер: взрывной миномёт, разносящий и жуков, и породу!
+      // Сейсмо-Бульдозер: вибуховий міномет, що розносить і жуків, і породу!
       p.fireCd = 0.62 / rateMult;
       p.muzzleFlash = 1;
       p.turretRecoil = 1.4;
@@ -3593,7 +3615,7 @@ window.MineGame = {
       });
       if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot('turret');
     } else if (p.weapon === 'saw_launcher' && fireAngle !== null && p.fireCd <= 0) {
-      // Магнитный Жнец: пусковая установка возвращающихся дисковых пил-бумерангов!
+      // Магнітний Жнець: пускова установка дискових пилок-бумерангів, що повертаються!
       p.fireCd = 0.56 / rateMult;
       p.muzzleFlash = 0.85;
       p.turretRecoil = 0.8;
@@ -3612,7 +3634,7 @@ window.MineGame = {
       });
       if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.turretShot('minigun');
     } else if (p.weapon === 'grav_cannon' && fireAngle !== null && p.fireCd <= 0) {
-      // Грави-Коллапсер: стреляет гравитационными сферами, создающими чёрную дыру!
+      // Граві-Колапсер: стріляє гравітаційними сферами, що створюють чорну діру!
       p.fireCd = 0.72 / rateMult;
       p.muzzleFlash = 0.95;
       p.turretRecoil = 1.0;
@@ -4017,6 +4039,29 @@ window.MineGame = {
         }
       }
     }
+    if (st.supplyPod && !st.supplyPod.collected) {
+      if (Math.hypot(st.supplyPod.x - p.x, st.supplyPod.y - p.y) <= bodyRadius + 30) {
+        const sp = st.supplyPod;
+        sp.collected = true;
+        const healAmt = Math.round(p.maxHp * 0.30);
+        p.hp = Math.min(p.maxHp, p.hp + healAmt);
+        this.spawnParticles(sp.x, sp.y, '#34d399', 26, 220, 4.8);
+        this.beep(660, 0.2, 'triangle', 0.08, 320);
+        this.addFloater(sp.x, sp.y - 16, `+${healAmt} HP`, '#34d399', 15);
+        if (sp.tier >= 2) {
+          st.overdriveTimer = Math.max(st.overdriveTimer || 0, 12);
+          p.boostTimer = Math.max(p.boostTimer || 0, 12);
+          this.addFloater(sp.x, sp.y - 34, window.I18N.t('supply.overdrive_toast'), '#38bdf8', 13);
+        }
+        if (sp.tier >= 3) {
+          const bonusGold = Math.round(140 * (window.getMineGoldMult ? window.getMineGoldMult(st.mineLevel || 1) : 1));
+          st.runGold += bonusGold;
+          if (st.goldStats) st.goldStats.chests = (st.goldStats.chests || 0) + bonusGold;
+          this.addFloater(sp.x, sp.y - 52, `+${bonusGold} G`, '#fde047', 14);
+        }
+      }
+    }
+    if (st.overdriveTimer > 0) st.overdriveTimer = Math.max(0, st.overdriveTimer - dt);
     for (const ch of st.chests) {
       if (ch.opened) continue;
       if (Math.hypot(ch.x - p.x, ch.y - p.y) <= bodyRadius + 24) {

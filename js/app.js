@@ -327,6 +327,11 @@ window.AppUI = {
     }
     let relicIngots = 0;
     if (result.artifactsFound.length > 0) {
+      if (!save.vaultArtifacts || typeof save.vaultArtifacts !== 'object') save.vaultArtifacts = {};
+      for (const a of result.artifactsFound) {
+        const aId = typeof a === 'string' ? a : (a && a.id);
+        if (aId) save.vaultArtifacts[aId] = (save.vaultArtifacts[aId] || 0) + 1;
+      }
       save.artifacts.push(...result.artifactsFound);
       relicIngots = Math.floor(save.artifacts.length / 3);
       if (relicIngots > 0) {
@@ -540,6 +545,10 @@ window.AppUI = {
 
   openBuilding(id) {
     const save = window.AppState.save;
+    if (id === 'guild') {
+      this.openContracts('contracts');
+      return;
+    }
     if (id === 'mine') {
       if ((save.mineLevel || 1) >= 2) {
         if (!save.selectedMineLevel || save.selectedMineLevel > save.mineLevel) {
@@ -571,6 +580,21 @@ window.AppUI = {
       return;
     }
     this.showToast(window.I18N.t('building.coming_soon'));
+  },
+
+  upgradeArsenalPerk(perkId) {
+    const save = window.AppState.save;
+    const res = window.upgradeArsenalPerk ? window.upgradeArsenalPerk(save, perkId) : { ok: false };
+    if (!res.ok) {
+      if (res.reason === 'ingots') {
+        this.showToast(window.I18N.t('arsenal.need_ingots', { cost: res.cost || 18 }));
+      }
+      return;
+    }
+    window.MineGame.ensureAudio();
+    window.MineGame.beep(620, 0.14, 'triangle', 0.06, 220);
+    this.showToast(window.I18N.t('arsenal.upgraded_toast', { lvl: res.startLvl }));
+    this.render();
   },
 
   stepMineLevel(delta) {
@@ -1041,7 +1065,8 @@ window.AppUI = {
     const lab = (save && save.lab) || {};
     const rollOpts = Object.assign({}, opts, {
       bannedPerks: lab.bannedPerks || [],
-      luckLvl: lab.luck || 0
+      luckLvl: lab.luck || 0,
+      arsenalPerks: window.getBuildingLevel(save, 'arsenal') > 0 ? (save.arsenalPerks || {}) : {}
     });
     const offers = window.rollPerkChoices ? window.rollPerkChoices(perks, 3, rollOpts) : [];
     window.AppState.perkChoices = offers;
@@ -1064,6 +1089,7 @@ window.AppUI = {
       boostedRarity: window.AppState.perkBoosted,
       bannedPerks: lab.bannedPerks || [],
       luckLvl: lab.luck || 0,
+      arsenalPerks: window.getBuildingLevel(save, 'arsenal') > 0 ? (save.arsenalPerks || {}) : {},
       excludeIds: prevIds
     }) : [];
     window.AppState.perkChoices = offers;
@@ -1076,7 +1102,12 @@ window.AppUI = {
     const offer = window.AppState.perkChoices[idx];
     window.AppState.modal = null;
     this.renderModalOnly();
-    if (offer) window.MineGame.applyPerk(offer);
+    if (offer) {
+      if (window.recordDiscoveredPerk && offer.id && offer.id !== 'repair') {
+        window.recordDiscoveredPerk(window.AppState.save, offer.id);
+      }
+      window.MineGame.applyPerk(offer);
+    }
   },
 
   syncMineHUD(st, isStalling) {
@@ -1695,6 +1726,28 @@ window.AppUI = {
         title: t('building.merchant.name'),
         unlocked: bLvl('merchant') > 0,
         highlight: false
+      },
+      {
+        id: 'guild',
+        x: 56.5, y: 72.0, w: 11.4,
+        sprite: bPaths.guild || bPaths.merchant,
+        title: t('building.guild.name'),
+        unlocked: true,
+        highlight: (typeof window.getClaimableRetentionCount === 'function' ? window.getClaimableRetentionCount(save) : 0) > 0
+      },
+      {
+        id: 'vault',
+        x: 24.0, y: 31.0, w: 11.0,
+        sprite: bLvl('vault') > 0 ? (bPaths.vault || bPaths.smelter) : bPaths.ruins,
+        title: t('building.vault.name'),
+        unlocked: bLvl('vault') > 0
+      },
+      {
+        id: 'arsenal',
+        x: 78.0, y: 19.5, w: 11.2,
+        sprite: bLvl('arsenal') > 0 ? (bPaths.arsenal || bPaths.hangar) : bPaths.ruins,
+        title: t('building.arsenal.name'),
+        unlocked: bLvl('arsenal') > 0
       }
     ].sort((a, b) => a.y - b.y);
 
@@ -1721,6 +1774,12 @@ window.AppUI = {
         bubbleText = `<span class="tracking-wider">${t('town.build_badge')}</span><span class="opacity-60">·</span>${pricePart}`;
         bubbleTone = 'bg-gradient-to-b from-emerald-300 via-emerald-400 to-emerald-500 text-stone-950 border-emerald-100 ring-2 ring-emerald-300/70';
         bubbleAnim = 'town-build-pulse';
+      } else if (b.id === 'guild') {
+        const claimN = typeof window.getClaimableRetentionCount === 'function' ? window.getClaimableRetentionCount(save) : 0;
+        if (claimN > 0) {
+          bubbleText = `+${claimN}`;
+          bubbleTone = 'bg-gradient-to-b from-emerald-300 to-emerald-500 text-stone-950 border-emerald-100';
+        }
       } else if (b.id === 'hangar' && b.highlight) {
         bubbleText = 'NEW';
         bubbleTone = 'bg-gradient-to-b from-orange-300 to-amber-500 text-stone-950 border-amber-100';
@@ -1869,20 +1928,11 @@ window.AppUI = {
             ${nodesHTML}
           </div>
 
-          <!-- Нижні швидкі кнопки бази: Контракти/Досягнення + Налаштування/Сейв -->
+          <!-- Нижня кнопка Налаштувань (Контракти перенесено в Штаб гільдії на карті бази) -->
           ${(() => {
             const isUk = window.I18N.lang !== 'en';
-            const claimable = typeof window.getClaimableRetentionCount === 'function' ? window.getClaimableRetentionCount(save) : 0;
             return `
               <div style="bottom: calc(14px + env(safe-area-inset-bottom)); right: calc(12px + env(safe-area-inset-right));" class="absolute z-20 flex items-center gap-2 pointer-events-auto">
-                <button
-                  type="button"
-                  onclick="event.stopPropagation(); AppUI.openContracts('contracts')"
-                  class="relative flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-b from-stone-800/95 to-stone-950/95 border ${claimable > 0 ? 'border-emerald-400/90 shadow-[0_0_16px_rgba(52,211,153,0.45)]' : 'border-amber-500/60 shadow-[0_6px_16px_rgba(0,0,0,0.85)]'} text-amber-200 hover:border-amber-300 active:scale-95 transition cursor-pointer">
-                  <svg class="w-4 h-4 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>
-                  <span class="text-[11px] font-black uppercase tracking-wider">${isUk ? 'Контракти' : 'Contracts'}</span>
-                  ${claimable > 0 ? `<span class="absolute -top-2 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-emerald-400 text-stone-950 text-[10px] font-black flex items-center justify-center border border-emerald-100 shadow">${claimable}</span>` : ''}
-                </button>
                 <button
                   type="button"
                   onclick="event.stopPropagation(); AppUI.openSettings()"
@@ -2538,6 +2588,121 @@ window.AppUI = {
                 ${t('common.close')}
               </button>
             </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'vault') {
+      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const cCommon = window.ASSET_PATHS.ui.cardCommon;
+      const cRare = window.ASSET_PATHS.ui.cardRare;
+      const va = (save.vaultArtifacts && typeof save.vaultArtifacts === 'object') ? save.vaultArtifacts : {};
+      const tiers = window.VAULT_TIERS || [1, 3, 6, 10, 15];
+      const rowsHTML = (window.VAULT_BONUSES || []).map(b => {
+        const count = va[b.id] || 0;
+        const tier = window.getVaultArtifactTier ? window.getVaultArtifactTier(count) : 0;
+        const nextGoal = tier < tiers.length ? tiers[tier] : tiers[tiers.length - 1];
+        const bonusVal = tier * b.perTier;
+        const artImg = window.ASSET_PATHS.artifacts && window.ASSET_PATHS.artifacts[b.id];
+        return `
+          <div class="ui-card-common flex items-center gap-2.5 overflow-hidden" style="background-image:url('${tier > 0 ? cRare : cCommon}');padding:14px 14%;">
+            <div class="w-10 h-10 rounded bg-stone-950/85 border border-amber-500/40 p-1 flex items-center justify-center shrink-0">
+              ${artImg ? `<img src="${artImg}" alt="" draggable="false" class="w-full h-full object-contain" />` : (window.UI_ICONS.relic || '')}
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="text-[11px] font-black text-amber-100 truncate">${t(`artifact.${b.id}`)}</div>
+              <div class="text-[10px] font-bold text-cyan-300 leading-tight">${t(`vault.stat.${b.stat}`, { v: bonusVal })}</div>
+              <div class="text-[9px] text-stone-400 font-mono">${t('vault.tier_label', { t: tier, c: count, n: nextGoal })}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))]">
+          <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');padding:15.5% 15% 14.5% 15%;">
+            <div class="min-w-0">
+              <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 truncate">${t('vault.title')}</h2>
+              <p class="text-[10px] text-stone-300/90 leading-snug">${t('vault.subtitle')}</p>
+            </div>
+            <div class="space-y-1.5 overflow-y-auto flex-1 pr-0.5">
+              ${rowsHTML}
+            </div>
+            <button
+              type="button"
+              onclick="AppUI.closeModal()"
+              class="w-full py-2 px-3 rounded-lg bg-stone-900/90 border border-stone-500/70 text-stone-200 font-extrabold text-xs uppercase tracking-wider hover:border-amber-400 cursor-pointer">
+              ${t('common.close')}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'arsenal') {
+      const mFrame = window.ASSET_PATHS.ui.modalFrame;
+      const cCommon = window.ASSET_PATHS.ui.cardCommon;
+      const cRare = window.ASSET_PATHS.ui.cardRare;
+      const discovered = new Set(Array.isArray(save.discoveredPerks) ? save.discoveredPerks : []);
+      const perksHTML = (window.PERK_DEFS || []).map(pDef => {
+        const isDisc = discovered.has(pDef.id);
+        const aLvl = window.getArsenalPerkLevel ? window.getArsenalPerkLevel(save, pDef.id) : 0;
+        const startLvl = 1 + aLvl;
+        const isMax = aLvl >= 2;
+        const nextCost = isMax ? 0 : ((window.ARSENAL_COSTS && window.ARSENAL_COSTS[aLvl + 1]) || 40);
+        const canBuy = isDisc && !isMax && (save.ingots || 0) >= nextCost;
+        return `
+          <div class="ui-card-common flex items-center justify-between gap-2 overflow-hidden" style="background-image:url('${aLvl > 0 ? cRare : cCommon}');padding:12px 14%;">
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+              <div class="w-8 h-8 rounded bg-stone-950/90 border border-stone-700/80 flex items-center justify-center shrink-0">${window.getIconSVG ? window.getIconSVG(pDef.icon, 'w-5 h-5') : ''}</div>
+              <div class="min-w-0 flex-1">
+                <div class="text-[10.5px] font-black text-amber-100 truncate">${t(`perk.${pDef.id}.name`)}</div>
+                <div class="text-[9px] ${isDisc ? (aLvl > 0 ? 'text-sky-300 font-bold' : 'text-stone-400') : 'text-stone-500'} truncate">
+                  ${isDisc ? t('arsenal.start_lvl', { lvl: startLvl }) : t('arsenal.locked_perk')}
+                </div>
+              </div>
+            </div>
+            ${isMax ? `
+              <span class="shrink-0 px-2 py-1 rounded bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 font-black text-[8.5px] uppercase whitespace-nowrap">${t('arsenal.max')}</span>
+            ` : `
+              <button
+                type="button"
+                ${canBuy ? '' : 'disabled'}
+                onclick="AppUI.upgradeArsenalPerk('${pDef.id}')"
+                class="shrink-0 whitespace-nowrap px-2 py-1 rounded text-[9px] font-black uppercase transition ${
+                  canBuy
+                    ? 'bg-gradient-to-b from-orange-400 to-amber-600 border border-amber-200/70 text-stone-950 hover:brightness-110 cursor-pointer'
+                    : 'bg-stone-900/85 text-stone-500 border border-stone-700 cursor-not-allowed'
+                }">
+                ${isDisc ? t('arsenal.upg_btn', { lvl: startLvl + 1, cost: nextCost }) : '---'}
+              </button>
+            `}
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))]">
+          <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');padding:15.5% 15% 14.5% 15%;">
+            <div class="flex items-start justify-between gap-2 min-w-0">
+              <div class="min-w-0">
+                <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-orange-300 truncate">${t('arsenal.title')}</h2>
+                <p class="text-[9.5px] text-stone-300/90 leading-snug">${t('arsenal.subtitle')}</p>
+              </div>
+              <span class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-stone-950/90 border border-orange-500/50 text-[10px] font-mono font-black text-orange-300">
+                ${window.UI_ICONS.ingot}${save.ingots || 0}
+              </span>
+            </div>
+            <div class="space-y-1.5 overflow-y-auto flex-1 pr-0.5">
+              ${perksHTML}
+            </div>
+            <button
+              type="button"
+              onclick="AppUI.closeModal()"
+              class="w-full py-2 px-3 rounded-lg bg-stone-900/90 border border-stone-500/70 text-stone-200 font-extrabold text-xs uppercase tracking-wider hover:border-amber-400 cursor-pointer">
+              ${t('common.close')}
+            </button>
           </div>
         </div>
       `;

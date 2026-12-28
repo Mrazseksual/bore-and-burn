@@ -1335,6 +1335,29 @@
         this._addLight(ext.x, ext.y, ext.radius * 1.6, 0x34d399, 0.45);
       }
 
+      // Supply Pod beacon (Антена постачання)
+      if (st.supplyPod && !st.supplyPod.collected) {
+        const spObj = st.supplyPod;
+        if (spObj.x > minX - 80 && spObj.x < maxX + 80 && spObj.y > minY - 80 && spObj.y < maxY + 80) {
+          const pulse = 0.55 + Math.sin((st.elapsed || 0) * 5) * 0.25;
+          bg.lineStyle(2.5, 0x34d399, pulse);
+          bg.drawCircle(spObj.x, spObj.y, 26 + Math.sin((st.elapsed || 0) * 4) * 5);
+          bg.lineStyle(0);
+          bg.beginFill(0x064e3b, 0.5);
+          bg.drawCircle(spObj.x, spObj.y, 22);
+          bg.endFill();
+          const spTex = this.getAssetTexture('blocks.chest') || this.getAssetTexture('blocks.extractionPod');
+          if (spTex) {
+            const spr = this.propPool.acquire(spTex);
+            spr.position.set(spObj.x, spObj.y);
+            spr.width = 40;
+            spr.height = 40;
+            spr.tint = 0x6ee7b7;
+          }
+          this._addLight(spObj.x, spObj.y, 90, 0x34d399, 0.38);
+        }
+      }
+
       // Enemy ground hazards: acid puddles, lava pools, cryo ice-spike telegraphs
       if (st.enemyHazards && st.enemyHazards.length > 0) {
         const acidTex = this.getAssetTexture('props.hazardAcid');
@@ -2774,6 +2797,19 @@
       g.lineTo(rx, ry + rad - 4);
 
       // Cardinal ticks on bezel
+      // Mini-radar marker for Supply Pod (Антена постачання)
+      if (st.supplyPod && !st.supplyPod.collected) {
+        const pdx = (st.supplyPod.x - st.player.x) / range;
+        const pdy = (st.supplyPod.y - st.player.y) / range;
+        const pdist = Math.hypot(pdx, pdy);
+        const clamped = pdist > 0.92 ? 0.92 / pdist : 1;
+        const px = rx + pdx * clamped * (rad - 5);
+        const py = ry + pdy * clamped * (rad - 5);
+        const pulse = 0.7 + Math.sin((st.elapsed || 0) * 6) * 0.3;
+        g.beginFill(0x34d399, pulse);
+        g.drawCircle(px, py, 3.6);
+        g.endFill();
+      }
       g.lineStyle(1.5, 0xfbbf24, 0.7);
       for (let i = 0; i < 4; i++) {
         const a = i * (Math.PI * 0.5);

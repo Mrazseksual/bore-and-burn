@@ -250,7 +250,84 @@ window.BUILDING_ECONOMY = {
       { lvl: 4, currency: 'ingots', cost: 35 },
       { lvl: 5, currency: 'ingots', cost: 50 }
     ]
+  },
+  vault: {
+    maxLvl: 1,
+    build: { currency: 'gold', cost: 400 },
+    upgrades: []
+  },
+  guild: {
+    maxLvl: 1,
+    build: { currency: 'gold', cost: 0 },
+    upgrades: []
+  },
+  arsenal: {
+    maxLvl: 1,
+    build: { currency: 'ingots', cost: 15 },
+    upgrades: []
   }
+};
+
+// Бонуси Складу артефактів (постійні пасивні підсилення за кількість зібраних реліквій)
+window.VAULT_TIERS = [1, 3, 6, 10, 15];
+window.VAULT_BONUSES = [
+  { id: 'amber_fossil',  stat: 'goldPct',   perTier: 2, unit: '%' }, // +2..10% золота
+  { id: 'ancient_gear',  stat: 'drillPct',  perTier: 2, unit: '%' }, // +2..10% швидкості бура
+  { id: 'obsidian_idol', stat: 'hpPct',     perTier: 3, unit: '%' }, // +3..15% макс. ХП
+  { id: 'core_shard',    stat: 'bossPct',   perTier: 3, unit: '%' }, // +3..15% шкоди по босах
+  { id: 'star_compass',  stat: 'extraSec',  perTier: 4, unit: 's' }  // +4..20 сек часу заїзду
+];
+
+window.getVaultArtifactTier = function getVaultArtifactTier(count) {
+  let tier = 0;
+  for (let i = 0; i < window.VAULT_TIERS.length; i++) {
+    if ((count || 0) >= window.VAULT_TIERS[i]) tier = i + 1;
+  }
+  return tier;
+};
+
+window.getVaultBonuses = function getVaultBonuses(save) {
+  const out = { goldPct: 0, drillPct: 0, hpPct: 0, bossPct: 0, extraSec: 0 };
+  if (!save || window.getBuildingLevel(save, 'vault') <= 0) return out;
+  const va = (save.vaultArtifacts && typeof save.vaultArtifacts === 'object') ? save.vaultArtifacts : {};
+  for (const b of window.VAULT_BONUSES) {
+    const tier = window.getVaultArtifactTier(va[b.id] || 0);
+    out[b.stat] += tier * b.perTier;
+  }
+  return out;
+};
+
+// Арсенал: дороге покращення ВІДКРИТИХ перків лише до 3-го стартового рівня (щоб не ламати рогалик!)
+// Значення в save.arsenalPerks[id]: 0 = старт LV.1, 1 = старт LV.2 (18 зл.), 2 = старт LV.3 (40 зл.)
+window.ARSENAL_COSTS = { 1: 18, 2: 40 };
+
+window.getArsenalPerkLevel = function getArsenalPerkLevel(save, perkId) {
+  if (!save || !save.arsenalPerks || typeof save.arsenalPerks !== 'object') return 0;
+  return Math.max(0, Math.min(2, Math.floor(save.arsenalPerks[perkId] || 0)));
+};
+
+window.recordDiscoveredPerk = function recordDiscoveredPerk(save, perkId) {
+  if (!save || !perkId) return;
+  if (!Array.isArray(save.discoveredPerks)) save.discoveredPerks = [];
+  if (!save.discoveredPerks.includes(perkId)) {
+    save.discoveredPerks.push(perkId);
+    window.writeSave(save);
+  }
+};
+
+window.upgradeArsenalPerk = function upgradeArsenalPerk(save, perkId) {
+  if (!save || window.getBuildingLevel(save, 'arsenal') <= 0) return { ok: false, reason: 'locked' };
+  const discovered = Array.isArray(save.discoveredPerks) ? save.discoveredPerks : [];
+  if (!discovered.includes(perkId)) return { ok: false, reason: 'undiscovered' };
+  const cur = window.getArsenalPerkLevel(save, perkId);
+  if (cur >= 2) return { ok: false, reason: 'max' };
+  const cost = window.ARSENAL_COSTS[cur + 1] || 40;
+  if ((save.ingots || 0) < cost) return { ok: false, reason: 'ingots', cost };
+  save.ingots -= cost;
+  if (!save.arsenalPerks || typeof save.arsenalPerks !== 'object') save.arsenalPerks = {};
+  save.arsenalPerks[perkId] = cur + 1;
+  window.writeSave(save);
+  return { ok: true, startLvl: cur + 2, cost };
 };
 
 window.getBuildingLevel = function getBuildingLevel(save, id) {
@@ -433,7 +510,10 @@ window.createDefaultSave = function createDefaultSave() {
       radar: 0,
       lab: 0,
       hangar: 0,
-      automine: 0
+      automine: 0,
+      vault: 0,
+      guild: 1,
+      arsenal: 0
     },
     smelter: { jobs: [] },
     lab: { reroll: 0, ban: 0, luck: 0, bannedPerks: [] },
@@ -442,6 +522,9 @@ window.createDefaultSave = function createDefaultSave() {
     automine: { lvl: 1, lastClaimAt: 0 },
     kills: {},
     artifacts: [],
+    vaultArtifacts: {},
+    discoveredPerks: [],
+    arsenalPerks: {},
     contracts: [],
     achievements: {},
     stats: {
@@ -491,12 +574,16 @@ window.loadSave = function loadSave() {
       radar: Math.max(0, Math.min(3, Math.floor(parsed.radarLvl || 0))),
       lab: ((rawLab.reroll || 0) + (rawLab.ban || 0) + (rawLab.luck || 0)) > 0 ? 1 : 0,
       hangar: (Array.isArray(parsed.unlockedRigs) && parsed.unlockedRigs.length > 1) ? 1 : 0,
-      automine: 0
+      automine: 0,
+      vault: 0,
+      guild: 1,
+      arsenal: 0
     };
+    buildings.guild = 1; // Штаб гільдії завжди відкритий замість старої нижньої кнопки Контрактів
     for (const [bId, bEcon] of Object.entries(window.BUILDING_ECONOMY || {})) {
       buildings[bId] = Math.max(0, Math.min(bEcon.maxLvl, Math.floor(buildings[bId] || 0)));
     }
-    const wsHardCap = [5, 7, 8, 9, 10][Math.max(1, Math.min(5, buildings.workshop || 1)) - 1];
+    const wsHardCap = [5, 10, 15, 25, 50][Math.max(1, Math.min(5, buildings.workshop || 1)) - 1];
     const selectedRigId = parsed.selectedRig || 'standard';
     const rawRigUpg = parsed.rigUpgrades && typeof parsed.rigUpgrades === 'object' ? parsed.rigUpgrades : null;
     const rigUpgrades = {};
@@ -567,6 +654,9 @@ window.loadSave = function loadSave() {
       },
       kills: rawKills,
       stats,
+      vaultArtifacts: parsed.vaultArtifacts && typeof parsed.vaultArtifacts === 'object' ? parsed.vaultArtifacts : {},
+      discoveredPerks: Array.isArray(parsed.discoveredPerks) ? parsed.discoveredPerks : [],
+      arsenalPerks: parsed.arsenalPerks && typeof parsed.arsenalPerks === 'object' ? parsed.arsenalPerks : {},
       contracts: Array.isArray(parsed.contracts) ? parsed.contracts : [],
       achievements: parsed.achievements && typeof parsed.achievements === 'object' ? parsed.achievements : {},
       upgrades: upgs,

@@ -111,11 +111,16 @@ window.rollPerkChoices = function(currentPerks, count = 3, opts = {}) {
     const def = copy.splice(idx, 1)[0];
     const rarity = window.rollPerkRarity(!!opts.boostedRarity, luckLvl);
     const curLvl = currentPerks[def.id] || 0;
+    const arsenalLvl = (opts.arsenalPerks && typeof opts.arsenalPerks === 'object')
+      ? Math.max(0, Math.min(2, Math.floor(opts.arsenalPerks[def.id] || 0)))
+      : 0;
+    const nextLvl = curLvl === 0 ? Math.min(def.maxLvl, 1 + arsenalLvl) : Math.min(def.maxLvl, curLvl + 1);
     picks.push({
       id: def.id,
       icon: def.icon,
       rarity,
-      nextLvl: curLvl + 1,
+      nextLvl,
+      arsenalBoosted: curLvl === 0 && arsenalLvl > 0,
       newSynergies: window.getUnlockedSynergiesIfPicked(currentPerks, def.id)
     });
   }
