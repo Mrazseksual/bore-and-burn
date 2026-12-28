@@ -158,7 +158,7 @@ window.ASSET_PATHS = {
 
 window.IMAGES = {};
 
-window.ASSET_VER = '20261228q';
+window.ASSET_VER = '20261228r';
 
 window.loadConfiguredAssets = function loadConfiguredAssets() {
   function walk(group, prefix) {
@@ -206,7 +206,24 @@ window.UI_ICONS = {
   star_compass: `<svg viewBox="0 0 24 24" class="w-6 h-6 shrink-0 inline-block" aria-hidden="true"><circle cx="12" cy="12" r="9.6" fill="#1c1917" stroke="#facc15" stroke-width="1.6"/><polygon points="12,2.5 14.1,9.9 21.5,12 14.1,14.1 12,21.5 9.9,14.1 2.5,12 9.9,9.9" fill="#fbbf24" stroke="#fef9c3" stroke-width="0.9"/><polygon points="12,6.2 13.4,10.6 17.8,12 13.4,13.4 12,17.8 10.6,13.4 6.2,12 10.6,10.6" fill="#fef08a"/><circle cx="12" cy="12" r="2.6" fill="#38bdf8" stroke="#e0f2fe" stroke-width="0.8"/></svg>`
 };
 
+// Мальовані дизельпанк WebP-іконки для мутаторів, перків, витратників та майстерні
+window.ICON_SPRITES = {
+  magma_vein: 'magma_vein', permafrost: 'permafrost', unstable: 'unstable', collapse: 'unstable',
+  digger_nest: 'digger_nest', elite_swarm: 'elite_swarm',
+  repair_kit: 'repair_kit', nitro_pack: 'nitro_pack', gold_magnet: 'gold_magnet', magnet: 'gold_magnet',
+  berserk: 'berserk', drillDmg: 'drillDmg', speed: 'speed', drillSize: 'drillSize', turretDmg: 'turretDmg',
+  flamethrower: 'flamethrower', magma: 'magma', overheat: 'overheat', arc: 'arc', tesla_pylon: 'tesla_pylon',
+  cryo: 'cryo', laser: 'laser', aegis: 'aegis', phase_dash: 'phase_dash', gravity: 'gravity',
+  sonic: 'sonic', overload: 'overload', drone: 'drone', boomerang: 'boomerang',
+  missiles: 'missiles', dynamite: 'dynamite', mines: 'mines', shrapnel: 'shrapnel',
+  ricochet: 'ricochet', sentry: 'sentry', greed_engine: 'greed_engine', gold_armor: 'gold_armor', leech: 'leech'
+};
+
 window.getIconSVG = function getIconSVG(id, sizeClass = 'w-4 h-4') {
+  const spr = window.ICON_SPRITES && window.ICON_SPRITES[id];
+  if (spr) {
+    return `<img src="assets/icons/${spr}.webp?v=${window.ASSET_VER}" alt="" draggable="false" class="${sizeClass} shrink-0 inline-block object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]" />`;
+  }
   if (window.UI_ICONS[id]) {
     return window.UI_ICONS[id].replace(/w-\d+(?:\.\d+)? h-\d+(?:\.\d+)?/, sizeClass);
   }
