@@ -1830,15 +1830,18 @@ window.MineGame = {
     // Нарахування золота строго за кількість зруйнованих блоків (Пісок=1, Глина=2, Гравій=5) × Темп-комбо × Жадібний двигун
     this.addMomentum(11);
     p.blocksBrokenCount = (p.blocksBrokenCount || 0) + 1;
-    if (p.perks.dynamite > 0 && !fromSonic && p.blocksBrokenCount % 8 === 0) {
+    if (p.perks.dynamite > 0 && !fromSonic) {
       const dpwr = this.getPerkPower('dynamite');
-      st.dynamites.push({
-        x: wx, y: wy,
-        fuse: 1.2,
-        maxFuse: 1.2,
-        blastR: (this.hasSynergy('demolition_king') ? 102 : 84) + dpwr * 8,
-        dmg: p.baseTurretDmg * (1.6 + dpwr * 0.5)
-      });
+      const needBlocks = Math.max(4, 9 - Math.round(dpwr));
+      if (p.blocksBrokenCount % needBlocks === 0) {
+        st.dynamites.push({
+          x: wx, y: wy,
+          fuse: 1.15,
+          maxFuse: 1.15,
+          blastR: (this.hasSynergy('demolition_king') ? 106 : 86) + dpwr * 10,
+          dmg: p.baseTurretDmg * (1.6 + dpwr * 0.55)
+        });
+      }
     }
     // Звичайна порода дає лише досвід (XP) та імпульс; золото добувається ТІЛЬКИ із золотих/янтарних жил, сундуків, порталів і босів!
     // Бур-вампір: кожен 4-й розбитий твердий блок (гравій і глибше) відновлює трохи міцності з кулдауном 2.2с
@@ -2883,17 +2886,17 @@ window.MineGame = {
       p.momentum = Math.max(0, (p.momentum || 0) - dt * (hasInput ? 8 : 20));
     }
 
-    // Вогнемет: б'є полум'ям по жуках поруч із корпусом
+    // Вогнемет: б'є полум'ям по жуках поруч із корпусом (з кожним рівнем ширший і частіший)
     if (p.flameCd > 0) p.flameCd -= dt;
     if (p.perks.flamethrower > 0 && p.flameCd <= 0) {
       const pwr = this.getPerkPower('flamethrower');
-      p.flameCd = Math.max(0.28, 0.55 - pwr * 0.05);
-      const flameR = 88 + pwr * 10;
+      p.flameCd = Math.max(0.22, 0.54 - pwr * 0.065);
+      const flameR = 88 + pwr * 15;
       let hitAny = false;
       for (const e of st.enemies) {
         if (e.hp <= 0) continue;
         if (Math.hypot(e.x - p.x, e.y - p.y) <= flameR) {
-          this.damageEnemy(e, p.baseTurretDmg * (0.4 + pwr * 0.2), { isFire: true, burn: 2.5, burnDps: p.baseTurretDmg * (0.42 + pwr * 0.16) });
+          this.damageEnemy(e, p.baseTurretDmg * (0.42 + pwr * 0.24), { isFire: true, burn: 2.5 + pwr * 0.3, burnDps: p.baseTurretDmg * (0.42 + pwr * 0.18) });
           hitAny = true;
         }
       }
@@ -2902,19 +2905,24 @@ window.MineGame = {
       }
     }
 
-    // Сейсмо-міни: залишає міни в тунелі; вибух б'є жуків І розносить сусідню породу!
+    // Сейсмо-міни: залишає міни в тунелі (LV.3+: 2 міни, LV.5: 3 міни кластером); вибух б'є жуків І розносить сусідню породу!
     if (p.mineCd > 0) p.mineCd -= dt;
     if (p.perks.mines > 0 && hasInput && p.mineCd <= 0) {
       const pwr = this.getPerkPower('mines');
-      p.mineCd = Math.max(1.6, 3.6 - pwr * 0.35);
-      st.mines.push({
-        x: p.x - Math.cos(p.angle) * 26,
-        y: p.y - Math.sin(p.angle) * 26,
-        r: 9,
-        blastR: 78 + pwr * 12,
-        dmg: p.baseTurretDmg * (1.5 + pwr * 0.55),
-        life: 16
-      });
+      p.mineCd = Math.max(1.5, 3.6 - pwr * 0.42);
+      const mCnt = p.perks.mines >= 5 ? 3 : (p.perks.mines >= 3 ? 2 : 1);
+      const px = -Math.sin(p.angle), py = Math.cos(p.angle);
+      for (let mi = 0; mi < mCnt; mi++) {
+        const lat = mCnt === 1 ? 0 : (mi - (mCnt - 1) * 0.5) * 22;
+        st.mines.push({
+          x: p.x - Math.cos(p.angle) * 26 + px * lat,
+          y: p.y - Math.sin(p.angle) * 26 + py * lat,
+          r: 9,
+          blastR: 78 + pwr * 13,
+          dmg: p.baseTurretDmg * (1.5 + pwr * 0.55),
+          life: 16
+        });
+      }
     }
     for (let i = st.mines.length - 1; i >= 0; i--) {
       const m = st.mines[i];
@@ -3004,18 +3012,20 @@ window.MineGame = {
       }
     }
 
-    // Міні-турель (sentry): ставить у тунелі позаду стаціонарну гармату на 12с
+    // Міні-турель (sentry): швидша стрільба на кожному рівні + подвійний/потрійний залп на LV.3/LV.5
     if (p.sentryCd > 0) p.sentryCd -= dt;
     if (p.perks.sentry > 0 && hasInput && p.sentryCd <= 0) {
       const pwr = this.getPerkPower('sentry');
-      p.sentryCd = Math.max(4.5, 9.5 - pwr * 0.9);
+      p.sentryCd = Math.max(4.2, 9.2 - pwr * 0.95);
       st.sentries.push({
         x: p.x - Math.cos(p.angle) * 28,
         y: p.y - Math.sin(p.angle) * 28,
         life: 12 + pwr * 1.5,
         maxLife: 12 + pwr * 1.5,
         fireCd: 0.2,
-        dmg: p.baseTurretDmg * (0.65 + pwr * 0.18),
+        fireRate: Math.max(0.24, 0.48 - pwr * 0.05),
+        shots: p.perks.sentry >= 5 ? 3 : (p.perks.sentry >= 3 ? 2 : 1),
+        dmg: p.baseTurretDmg * (0.65 + pwr * 0.22),
         angle: p.angle + Math.PI
       });
     }
@@ -3025,7 +3035,7 @@ window.MineGame = {
       if (s.life <= 0) { st.sentries.splice(i, 1); continue; }
       s.fireCd -= dt;
       if (s.fireCd <= 0) {
-        let best = null, bestD = 240;
+        let best = null, bestD = 250;
         for (const e of st.enemies) {
           if (e.hp <= 0) continue;
           const d = Math.hypot(e.x - s.x, e.y - s.y);
@@ -3033,18 +3043,23 @@ window.MineGame = {
         }
         if (best) {
           s.angle = Math.atan2(best.y - s.y, best.x - s.x);
-          s.fireCd = this.hasSynergy('fortress_line') ? 0.28 : 0.44;
-          st.bullets.push({
-            x: s.x, y: s.y,
-            vx: Math.cos(s.angle) * 540,
-            vy: Math.sin(s.angle) * 540,
-            dmg: s.dmg,
-            r: 3.6,
-            color: '#fbbf24',
-            life: 0.7,
-            bouncesLeft: 0,
-            bounces: 0
-          });
+          s.fireCd = this.hasSynergy('fortress_line') ? Math.max(0.18, (s.fireRate || 0.4) * 0.72) : (s.fireRate || 0.42);
+          const sCnt = s.shots || 1;
+          for (let si = 0; si < sCnt; si++) {
+            const spA = sCnt === 1 ? 0 : (si - (sCnt - 1) * 0.5) * 0.14;
+            const a = s.angle + spA;
+            st.bullets.push({
+              x: s.x, y: s.y,
+              vx: Math.cos(a) * 540,
+              vy: Math.sin(a) * 540,
+              dmg: s.dmg,
+              r: 3.6,
+              color: '#fbbf24',
+              life: 0.7,
+              bouncesLeft: 0,
+              bounces: 0
+            });
+          }
           if (this.hasSynergy('fortress_line')) {
             this.triggerChainLightning(s.x, s.y, null, s.dmg * 0.5, 2);
           }
@@ -3147,22 +3162,26 @@ window.MineGame = {
       }
     }
 
-    // Бумеранг-пила (boomerang): пробиває всіх наскрізь і повертається назад!
+    // Бумеранг-пила (boomerang): пробиває всіх наскрізь і повертається назад (LV.3+: 2 пили, LV.5: 3 пили!)
     if (p.boomerangCd > 0) p.boomerangCd -= dt;
     if (p.perks.boomerang > 0 && p.boomerangCd <= 0 && st.enemies.length > 0) {
       const pwr = this.getPerkPower('boomerang');
-      p.boomerangCd = Math.max(1.8, 3.6 - pwr * 0.35);
-      const ang = p.turretAngle;
-      st.boomerangs.push({
-        x: p.x, y: p.y,
-        vx: Math.cos(ang) * 440,
-        vy: Math.sin(ang) * 440,
-        dmg: p.baseTurretDmg * (1.2 + pwr * 0.35),
-        r: 14,
-        age: 0,
-        maxAge: 1.9,
-        spin: 0
-      });
+      p.boomerangCd = Math.max(1.6, 3.5 - pwr * 0.36);
+      const bCnt = p.perks.boomerang >= 5 ? 3 : (p.perks.boomerang >= 3 ? 2 : 1);
+      for (let bi = 0; bi < bCnt; bi++) {
+        const spA = bCnt === 1 ? 0 : (bi - (bCnt - 1) * 0.5) * 0.34;
+        const ang = p.turretAngle + spA;
+        st.boomerangs.push({
+          x: p.x, y: p.y,
+          vx: Math.cos(ang) * 445,
+          vy: Math.sin(ang) * 445,
+          dmg: p.baseTurretDmg * (1.2 + pwr * 0.40),
+          r: 14 + pwr * 1.8,
+          age: 0,
+          maxAge: 1.9,
+          spin: bi * 1.5
+        });
+      }
     }
     for (let i = st.boomerangs.length - 1; i >= 0; i--) {
       const bm = st.boomerangs[i];
@@ -3186,42 +3205,46 @@ window.MineGame = {
       }
     }
 
-    // Пробивний лазер (laser): прошиває всіх жуків і пошкоджує блоки по лінії!
+    // Пробивний лазер (laser): прошиває всіх жуків і породу (LV.3+: 2 промені, LV.5: 3 промені віялом!)
     if (p.laserCd > 0) p.laserCd -= dt;
     if (p.perks.laser > 0 && p.laserCd <= 0 && st.enemies.length > 0) {
       const pwr = this.getPerkPower('laser');
-      p.laserCd = Math.max(1.7, 3.6 - pwr * 0.35);
-      const ang = p.turretAngle;
-      const len = 360 + pwr * 30;
-      const x2 = p.x + Math.cos(ang) * len;
-      const y2 = p.y + Math.sin(ang) * len;
-      st.lasers.push({ x1: p.x, y1: p.y, x2, y2, life: 0.22, maxLife: 0.22, width: 6 + pwr });
+      p.laserCd = Math.max(1.5, 3.5 - pwr * 0.38);
+      const lCnt = p.perks.laser >= 5 ? 3 : (p.perks.laser >= 3 ? 2 : 1);
+      const len = 360 + pwr * 35;
       this.beep(620, 0.14, 'sawtooth', 0.05, -240);
-      for (const e of st.enemies) {
-        if (e.hp <= 0) continue;
-        if (this.pointToSegmentDist(e.x, e.y, p.x, p.y, x2, y2) <= e.r + 12) {
-          this.damageEnemy(e, p.baseTurretDmg * (1.5 + pwr * 0.45), { isExplosion: true, isFire: true });
-          if (this.hasSynergy('rail_barrage')) {
-            st.missiles.push({
-              x: p.x, y: p.y,
-              vx: Math.cos(ang + (Math.random() - 0.5)) * 280,
-              vy: Math.sin(ang + (Math.random() - 0.5)) * 280,
-              dmg: p.baseTurretDmg * 0.9,
-              life: 2.2
-            });
+      for (let li = 0; li < lCnt; li++) {
+        const spA = lCnt === 1 ? 0 : (li - (lCnt - 1) * 0.5) * 0.24;
+        const ang = p.turretAngle + spA;
+        const x2 = p.x + Math.cos(ang) * len;
+        const y2 = p.y + Math.sin(ang) * len;
+        st.lasers.push({ x1: p.x, y1: p.y, x2, y2, life: 0.22, maxLife: 0.22, width: 6 + pwr });
+        for (const e of st.enemies) {
+          if (e.hp <= 0) continue;
+          if (this.pointToSegmentDist(e.x, e.y, p.x, p.y, x2, y2) <= e.r + 12) {
+            this.damageEnemy(e, p.baseTurretDmg * (1.5 + pwr * 0.48), { isExplosion: true, isFire: true });
+            if (this.hasSynergy('rail_barrage')) {
+              st.missiles.push({
+                x: p.x, y: p.y,
+                vx: Math.cos(ang + (Math.random() - 0.5)) * 280,
+                vy: Math.sin(ang + (Math.random() - 0.5)) * 280,
+                dmg: p.baseTurretDmg * 0.9,
+                life: 2.2
+              });
+            }
           }
         }
-      }
-      // Прорізає блоки вздовж променя
-      const steps = Math.ceil(len / 24);
-      for (let s = 1; s <= steps; s++) {
-        const px = p.x + Math.cos(ang) * s * 24;
-        const py = p.y + Math.sin(ang) * s * 24;
-        const rr = Math.floor(py / TILE), cc = Math.floor(px / TILE);
-        const cell = st.grid[rr] && st.grid[rr][cc];
-        if (cell && cell.type !== B_EMPTY && cell.type !== B_WALL) {
-          cell.hp -= p.drillDps * (0.55 + pwr * 0.20);
-          if (cell.hp <= 0) this.onBlockBroken(rr, cc, cell, true);
+        // Прорізає блоки вздовж променя
+        const steps = Math.ceil(len / 24);
+        for (let s = 1; s <= steps; s++) {
+          const px = p.x + Math.cos(ang) * s * 24;
+          const py = p.y + Math.sin(ang) * s * 24;
+          const rr = Math.floor(py / TILE), cc = Math.floor(px / TILE);
+          const cell = st.grid[rr] && st.grid[rr][cc];
+          if (cell && cell.type !== B_EMPTY && cell.type !== B_WALL) {
+            cell.hp -= p.drillDps * (0.55 + pwr * 0.20);
+            if (cell.hp <= 0) this.onBlockBroken(rr, cc, cell, true);
+          }
         }
       }
     }
@@ -3230,19 +3253,19 @@ window.MineGame = {
       if (st.lasers[i].life <= 0) st.lasers.splice(i, 1);
     }
 
-    // Мікро-ракети (missiles): самонавідний залп, огинає кути тунелів!
+    // Мікро-ракети (missiles): +1 ракета за кожен рівень (LV.1=2 .. LV.5=6 самонавідних ракет!)
     if (p.missileCd > 0) p.missileCd -= dt;
     if (p.perks.missiles > 0 && p.missileCd <= 0 && st.enemies.length > 0) {
       const pwr = this.getPerkPower('missiles');
-      p.missileCd = Math.max(1.5, 3.2 - pwr * 0.3);
-      const count = Math.min(5, 2 + Math.floor(pwr * 0.7));
+      p.missileCd = Math.max(1.4, 3.2 - pwr * 0.34);
+      const count = Math.min(6, 1 + Math.max(1, p.perks.missiles));
       for (let k = 0; k < count; k++) {
         const a = p.angle + Math.PI + (Math.random() - 0.5) * 1.8;
         st.missiles.push({
           x: p.x, y: p.y,
           vx: Math.cos(a) * 260,
           vy: Math.sin(a) * 260,
-          dmg: p.baseTurretDmg * (0.95 + pwr * 0.25),
+          dmg: p.baseTurretDmg * (0.95 + pwr * 0.28),
           life: 2.6
         });
       }

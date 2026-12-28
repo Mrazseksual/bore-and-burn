@@ -1118,6 +1118,38 @@ window.AppUI = {
     this.renderModalOnly();
   },
 
+  showRerollLockedHint() {
+    const isUk = window.I18N.lang !== 'en';
+    const save = window.AppState.save;
+    const labBuilt = window.getBuildingLevel(save, 'lab') > 0;
+    const msg = labBuilt
+      ? (isUk ? 'Прокачай «Рерол перків» у Лабораторії на базі, щоб оновлювати вибір!' : 'Upgrade "Perk Rerolls" in the Base Laboratory to reroll choices!')
+      : (isUk ? 'Спочатку збудуй Лабораторію на базі та відкрий «Рерол перків»!' : 'Build the Laboratory at base first and unlock "Perk Rerolls"!');
+    this.showToast(msg);
+  },
+
+  getPerkLevelDeltaText(id, nextLvl) {
+    const n = Number(nextLvl) || 1;
+    const isUk = window.I18N.lang !== 'en';
+    if (id === 'repair') return isUk ? '+12% макс. ХП · +30% ремонт' : '+12% Max HP · +30% Heal';
+    switch (id) {
+      case 'drone':        return isUk ? `Дронів: ${Math.min(5, n)} · Швидкість і шкода +` : `Drones: ${Math.min(5, n)} · Speed & DMG +`;
+      case 'missiles':     return isUk ? `Ракет у залпі: ${Math.min(6, n + 1)} · Шкода +28%` : `Missiles: ${Math.min(6, n + 1)} · DMG +28%`;
+      case 'boomerang':    return isUk ? `Пил: ${n >= 5 ? 3 : (n >= 3 ? 2 : 1)} · Радіус і шкода +40%` : `Saws: ${n >= 5 ? 3 : (n >= 3 ? 2 : 1)} · Size & DMG +40%`;
+      case 'laser':        return isUk ? `Променів: ${n >= 5 ? 3 : (n >= 3 ? 2 : 1)} · Шкода +48%` : `Beams: ${n >= 5 ? 3 : (n >= 3 ? 2 : 1)} · DMG +48%`;
+      case 'mines':        return isUk ? `Мін за скид: ${n >= 5 ? 3 : (n >= 3 ? 2 : 1)} · Шкода +55%` : `Mines: ${n >= 5 ? 3 : (n >= 3 ? 2 : 1)} · DMG +55%`;
+      case 'sentry':       return isUk ? `Залп: ${n >= 5 ? 3 : (n >= 3 ? 2 : 1)} кулі · Темп і шкода +` : `Burst: ${n >= 5 ? 3 : (n >= 3 ? 2 : 1)} shots · Faster & DMG +`;
+      case 'dynamite':     return isUk ? `Кожні ${Math.max(4, 9 - n)} блоків · Шкода +55%` : `Every ${Math.max(4, 9 - n)} blocks · DMG +55%`;
+      case 'flamethrower': return isUk ? `Дальність +15 · Темп і шкода +24%` : `Range +15 · Faster & DMG +24%`;
+      case 'tesla_pylon':  return isUk ? `Швидші розряди · Дуга +50% шкоди` : `Faster zaps · Arc DMG +50%`;
+      case 'ricochet':     return isUk ? `Відскоків: ${Math.min(6, n + 1)}` : `Bounces: ${Math.min(6, n + 1)}`;
+      case 'arc':          return isUk ? `Стрибків блискавки: ${Math.min(5, n + 1)} · Шкода +15%` : `Lightning jumps: ${Math.min(5, n + 1)} · DMG +15%`;
+      case 'leech':        return isUk ? `Хіл: ${Math.min(14, 4 + n * 2)}% ХП за 5 вбивств` : `Heal: ${Math.min(14, 4 + n * 2)}% HP per 5 kills`;
+      case 'aegis':        return isUk ? `Перезарядка щита: ${Math.max(6, (14 - n * 1.4)).toFixed(1)}с` : `Shield recharge: ${Math.max(6, (14 - n * 1.4)).toFixed(1)}s`;
+      default:             return n <= 1 ? (isUk ? 'Нова здатність' : 'New Ability') : (isUk ? `Посилення на LV.${n} (+шкода / −КД)` : `Upgrade to LV.${n} (+DMG / −CD)`);
+    }
+  },
+
   choosePerk(idx) {
     const offer = window.AppState.perkChoices[idx];
     window.AppState.modal = null;
@@ -3596,6 +3628,7 @@ window.AppUI = {
             ${t('perk.synergy_unlock', { name: t('synergy.' + sid) })}
           </div>
         `).join('');
+        const deltaTxt = this.getPerkLevelDeltaText ? this.getPerkLevelDeltaText(offer.id, offer.nextLvl) : '';
         return `
         <button
           type="button"
@@ -3607,23 +3640,53 @@ window.AppUI = {
               ${window.getIconSVG(offer.id, 'w-4 h-4')}<span>${t(`perk.${offer.id}.name`)}</span>
             </div>
             <span class="shrink-0 min-w-[24px] h-5 px-1.5 rounded flex items-center justify-center text-[11px] font-mono font-black bg-stone-950/90 border border-amber-400/60 text-amber-200">
-              ${offer.nextLvl}
+              LV.${offer.nextLvl}
             </span>
           </div>
           <div class="text-[11px] text-stone-200/90 leading-snug break-words">${t(`perk.${offer.id}.desc`)}</div>
+          ${deltaTxt ? `<div class="inline-block px-1.5 py-0.5 rounded bg-emerald-950/75 border border-emerald-400/45 text-[10px] font-mono font-bold text-emerald-200">${deltaTxt}</div>` : ''}
           ${synHtml ? `<div class="flex flex-wrap gap-1 pt-0.5">${synHtml}</div>` : ''}
         </button>`;
       }).join('');
 
       const rerollsLeft = window.MineGame.state ? (window.MineGame.state.rerollsLeft || 0) : 0;
+      const rerollsMax = (save && save.lab && save.lab.reroll) ? save.lab.reroll : 0;
       const ownedPerksCount = window.MineGame.state
         ? Object.values(window.MineGame.state.player.perks || {}).filter(v => v > 0).length
         : 0;
-      const maxPerkSlots = window.MAX_ACTIVE_PERKS || 5;
+      const maxPerkSlots = window.MAX_ACTIVE_PERKS || 6;
       const isUkP = window.I18N.lang !== 'en';
       const slotsLabel = ownedPerksCount >= maxPerkSlots
         ? (isUkP ? `Слоти: ${ownedPerksCount}/${maxPerkSlots} · Тільки покращення` : `Slots: ${ownedPerksCount}/${maxPerkSlots} · Upgrades only`)
         : (isUkP ? `Слоти перків: ${ownedPerksCount}/${maxPerkSlots}` : `Perk Slots: ${ownedPerksCount}/${maxPerkSlots}`);
+
+      let rerollBtnHTML = '';
+      if (rerollsMax <= 0) {
+        rerollBtnHTML = `
+          <button
+            type="button"
+            onclick="AppUI.showRerollLockedHint()"
+            class="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-stone-900/90 border border-stone-600/80 text-stone-300 font-black text-xs uppercase tracking-wider hover:border-amber-400/60 active:scale-[0.98] transition cursor-pointer">
+            ${window.UI_ICONS.lock}<span>${isUkP ? 'Рерол (відкрий у Лабораторії)' : 'Reroll (Unlock in Lab)'}</span>
+          </button>`;
+      } else if (rerollsLeft > 0) {
+        rerollBtnHTML = `
+          <button
+            type="button"
+            onclick="AppUI.rerollPerks()"
+            class="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-gradient-to-b from-cyan-400 to-sky-600 border border-cyan-200/80 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition cursor-pointer shadow-lg">
+            ${window.UI_ICONS.reroll}<span>${t('perk.reroll_btn', { n: rerollsLeft })}</span>
+          </button>`;
+      } else {
+        rerollBtnHTML = `
+          <button
+            type="button"
+            disabled
+            class="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-stone-950/80 border border-stone-800 text-stone-500 font-black text-xs uppercase tracking-wider cursor-not-allowed">
+            ${window.UI_ICONS.reroll}<span>${isUkP ? `Рероли вичерпано (0/${rerollsMax})` : `No Rerolls Left (0/${rerollsMax})`}</span>
+          </button>`;
+      }
+
       return `
         <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
           <div class="ui-modal-frame w-full max-w-md space-y-2 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
@@ -3637,14 +3700,7 @@ window.AppUI = {
               </div>
             </div>
             <div class="space-y-1.5">${cards}</div>
-            ${rerollsLeft > 0 ? `
-              <button
-                type="button"
-                onclick="AppUI.rerollPerks()"
-                class="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-gradient-to-b from-cyan-400 to-sky-600 border border-cyan-200/80 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition cursor-pointer shadow-lg">
-                ${window.UI_ICONS.reroll}<span>${t('perk.reroll_btn', { n: rerollsLeft })}</span>
-              </button>
-            ` : ''}
+            ${rerollBtnHTML}
           </div>
         </div>
       `;

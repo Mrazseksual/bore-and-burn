@@ -82,13 +82,13 @@ window.rollPerkRarity = function(boosted = false, luckLvl = 0) {
   return 'epic';
 };
 
-window.MAX_ACTIVE_PERKS = 5;
+window.MAX_ACTIVE_PERKS = 6;
 
 window.rollPerkChoices = function(currentPerks, count = 3, opts = {}) {
   const banned = new Set(Array.isArray(opts.bannedPerks) ? opts.bannedPerks : []);
   const exclude = new Set(Array.isArray(opts.excludeIds) ? opts.excludeIds : []);
   const luckLvl = opts.luckLvl || 0;
-  const maxSlots = window.MAX_ACTIVE_PERKS || 5;
+  const maxSlots = window.MAX_ACTIVE_PERKS || 6;
 
   const ownedIds = new Set(
     Object.keys(currentPerks || {}).filter(id => (currentPerks[id] || 0) > 0)
