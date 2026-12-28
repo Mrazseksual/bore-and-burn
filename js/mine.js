@@ -308,29 +308,49 @@ window.MineGame = {
           continue;
         }
 
-        // Визначення породи за глибиною (пропорційно від 0 до playRows)
-        // Кожен новий рівень відкриває нову найглибшу породу з 30-рівневої шкали (ковзне вікно з 4 шарів!)
-        // Рів.1: 1..3 (+рідкісний 4) | Рів.2: 1..4 | Рів.3: 2..5 | ... | Рів.28+: 27..30 (+depthScale)
+        // Визначення породи за глибиною (природне змішування, як на 1-му рівні, на ВСІХ рівнях!)
+        // Суцільний шар найміцнішої породи (t3) починається лише на останніх ~20 м з природними «впадинами» і вкрапленнями t1/t2
         const baseTier = params.level <= 2 ? 1 : Math.min(27, params.level - 1);
         const t0 = baseTier;
         const t1 = Math.min(30, baseTier + 1);
         const t2 = Math.min(30, baseTier + 2);
         const t3 = Math.min(30, baseTier + 3);
-        const ratio = depthIdx / playRows;
+        const rowsFromBottom = (playRows - 1) - depthIdx;
+        const colWave = Math.sin(c * 0.45 + params.level * 1.7) * 2.8 + Math.cos(c * 0.92 + params.level * 0.9) * 1.4;
+        const crustDepth = Math.max(14, Math.min(26, Math.round(20 + colWave + (Math.random() - 0.5) * 2.0)));
+        const upperRows = Math.max(10, playRows - crustDepth);
+        const uRatio = Math.max(0, Math.min(1, depthIdx / upperRows));
         let bType = t0;
         const rnd = Math.random();
 
-        if (params.level === 1) {
-          if (ratio < 0.30) bType = (rnd < 0.08 && depthIdx > 10) ? t1 : t0;
-          else if (ratio < 0.42) bType = rnd < (ratio - 0.30) / 0.12 ? t1 : t0;
-          else if (ratio < 0.67) bType = rnd < 0.12 ? t0 : (ratio > 0.58 && rnd > 0.90 ? t2 : t1);
-          else if (ratio < 0.74) bType = rnd < (ratio - 0.67) / 0.07 ? t2 : t1;
-          else bType = (ratio > 0.88 && rnd < 0.22) ? t3 : (rnd < 0.06 ? t1 : t2);
+        if (rowsFromBottom <= crustDepth) {
+          // Останні ~20 м: щільний шар найміцнішої породи (t3) з рідкісними вкрапленнями t1/t2
+          if (rnd < 0.05) bType = t1;
+          else if (rnd < 0.15) bType = t2;
+          else bType = t3;
+        } else if (uRatio < 0.34) {
+          // Верхній ярус: переважно t0 + поодинокі блоки t1/t2 (як пісок із глиною на 1-му рівні)
+          if (depthIdx > 6 && rnd < 0.09) bType = t1;
+          else if (uRatio > 0.22 && rnd > 0.97) bType = t2;
+          else bType = t0;
+        } else if (uRatio < 0.46) {
+          // М'який хвилястий перехід t0 → t1
+          const blend = (uRatio - 0.34) / 0.12;
+          bType = rnd < blend ? t1 : t0;
+        } else if (uRatio < 0.72) {
+          // Середній ярус: переважно t1 + кишені t0 та t2
+          if (rnd < 0.14) bType = t0;
+          else if (rnd > 0.89) bType = t2;
+          else bType = t1;
+        } else if (uRatio < 0.82) {
+          // М'який хвилястий перехід t1 → t2
+          const blend = (uRatio - 0.72) / 0.10;
+          bType = rnd < blend ? t2 : t1;
         } else {
-          if (ratio < 0.24) bType = rnd < 0.12 ? t1 : t0;
-          else if (ratio < 0.50) bType = rnd < 0.12 ? t0 : (rnd > 0.88 ? t2 : t1);
-          else if (ratio < 0.76) bType = rnd < 0.12 ? t1 : (rnd > 0.88 ? t3 : t2);
-          else bType = rnd < 0.12 ? t2 : t3;
+          // Перед донним шаром: переважно t2 + кишені t1 і перші «вузли» t3
+          if (rnd < 0.12) bType = t1;
+          else if (uRatio > 0.90 && rnd > 0.90) bType = t3;
+          else bType = t2;
         }
 
         const def = BLOCK_DEFS[bType] || BLOCK_DEFS[1];
@@ -347,36 +367,40 @@ window.MineGame = {
       grid.push(row);
     }
 
-    // Природні жили породи: піщані «дороги втечі» крізь глину/гравій + гравійні бар'єри для тактики
+    // Природні жили породи: м'які «дороги втечі» (t0) та міцні гряди-щити (t2) відповідно до поточного рівня
+    const levelBaseTier = params.level <= 2 ? 1 : Math.min(27, params.level - 1);
+    const veinSoft = levelBaseTier;
+    const veinHard = Math.min(30, levelBaseTier + 2);
     const setBlock = (rr, cc, bType) => {
       if (rr <= surfaceOffset + 1 || rr >= totalRows - 2 || cc <= 1 || cc >= totalCols - 2) return;
       if (grid[rr][cc].type === B_EMPTY || grid[rr][cc].type === B_WALL) return;
-      const bDef = BLOCK_DEFS[bType];
-      grid[rr][cc] = { type: bType, hp: bDef.hp, maxHp: bDef.hp, gold: 0, artifact: null, seed: Math.random() };
+      const bDef = BLOCK_DEFS[bType] || BLOCK_DEFS[1];
+      const sHp = Math.round(bDef.hp * (params.depthScale || 1));
+      grid[rr][cc] = { type: bType, hp: sHp, maxHp: sHp, gold: 0, artifact: null, seed: Math.random() };
     };
-    // 10 піщаних жил (швидкі маршрути втечі)
+    // 10 м'яких жил (швидкі маршрути втечі)
     for (let sv = 0; sv < 10; sv++) {
-      let vr = surfaceOffset + Math.floor((0.22 + (sv / 10) * 0.68) * playRows);
+      let vr = surfaceOffset + Math.floor((0.20 + (sv / 10) * 0.68) * playRows);
       let vc = 2 + Math.floor(Math.random() * (playCols - 3));
-      const vLen = 12 + Math.floor(Math.random() * 14);
+      const vLen = 10 + Math.floor(Math.random() * 12);
       let dCol = Math.random() < 0.5 ? 1 : -1;
       for (let s = 0; s < vLen; s++) {
-        setBlock(vr, vc, B_SAND);
-        setBlock(vr + 1, vc, B_SAND);
+        setBlock(vr, vc, veinSoft);
+        setBlock(vr + 1, vc, veinSoft);
         if (Math.random() < 0.6) vc += dCol;
         else vr += Math.random() < 0.65 ? 1 : -1;
         if (vc <= 2) dCol = 1;
         if (vc >= totalCols - 3) dCol = -1;
       }
     }
-    // 8 гравійних гряд (природні стіни-щити, які треба обходити або використовувати як укриття)
+    // 8 міцних гряд (природні стіни-щити, які треба обходити або використовувати як укриття)
     for (let gv = 0; gv < 8; gv++) {
-      let gr = surfaceOffset + Math.floor((0.16 + (gv / 8) * 0.66) * playRows);
+      let gr = surfaceOffset + Math.floor((0.14 + (gv / 8) * 0.68) * playRows);
       let gc = 3 + Math.floor(Math.random() * (playCols - 5));
-      const gLen = 6 + Math.floor(Math.random() * 8);
+      const gLen = 5 + Math.floor(Math.random() * 7);
       for (let s = 0; s < gLen; s++) {
-        setBlock(gr, gc, B_GRAVEL);
-        if (Math.random() < 0.45) setBlock(gr + 1, gc, B_GRAVEL);
+        setBlock(gr, gc, veinHard);
+        if (Math.random() < 0.45) setBlock(gr + 1, gc, veinHard);
         gc += Math.random() < 0.75 ? 1 : -1;
         if (Math.random() < 0.35) gr += Math.random() < 0.5 ? 1 : -1;
       }

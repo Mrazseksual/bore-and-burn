@@ -2730,12 +2730,17 @@
       // Compact Mini-Radar (bottom-left)
       this._drawMiniRadar(g, st, w, h);
 
-      // Event banner
+      // Event banner (placed cleanly below pause button row, auto-fit to screen width)
       if (st.eventBanner && st.eventBanner.life > 0) {
         this.bannerText.visible = true;
         this.bannerText.text = st.eventBanner.text;
         this.bannerText.style.fill = st.eventBanner.color || '#fde047';
-        this.bannerText.position.set(w / 2, 108);
+        this.bannerText.scale.set(1);
+        const maxW = Math.max(180, w - 28);
+        if (this.bannerText.width > maxW) {
+          this.bannerText.scale.set(maxW / this.bannerText.width);
+        }
+        this.bannerText.position.set(w / 2, 134);
         this.bannerText.alpha = Math.min(1, st.eventBanner.life * 2);
       } else {
         this.bannerText.visible = false;
