@@ -835,6 +835,26 @@ window.formatTimeMMSS = function formatTimeMMSS(sec) {
 // Якщо модульні спрайти (assets/rig/*.png) завантажені — бур збирається по якорях у js/rig.js,
 // інакше — запасний векторний рендер нижче.
 window.drawDrillRig = function drawDrillRig(ctx, opts) {
+  const rigId = opts.rigId || (window.AppState && window.AppState.save && window.AppState.save.selectedRig) || 'standard';
+  if (rigId !== 'standard') {
+    const customImg = window.getLoadedImage(`rig.${rigId}`);
+    if (customImg) {
+      if (opts.layers === 'ground') return;
+      const tier = Math.max(1, Math.min(6, opts.tier || 1));
+      const scale = (opts.scale || 1.0) * (0.94 + (tier - 1) * 0.055);
+      const maxDim = 92;
+      const asp = customImg.naturalWidth / Math.max(1, customImg.naturalHeight);
+      const dw = asp >= 1 ? maxDim : maxDim * asp;
+      const dh = asp >= 1 ? maxDim / asp : maxDim;
+      ctx.save();
+      ctx.translate(opts.x || 0, opts.y || 0);
+      ctx.rotate(opts.angle || 0);
+      ctx.scale(scale, scale);
+      ctx.drawImage(customImg, -dw * 0.5, -dh * 0.5, dw, dh);
+      ctx.restore();
+      return;
+    }
+  }
   if (window.RIG && window.RIG.spritesReady()) {
     window.RIG.draw(ctx, opts);
     return;
