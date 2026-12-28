@@ -51,6 +51,11 @@ window.ASSET_PATHS = {
     obsidian: 'assets/blocks/obsidian.webp',   // Обсидіан (порода #12)
     sulfur: 'assets/blocks/sulfur.webp',       // Сірчана порода (порода #13)
     malachite: 'assets/blocks/malachite.webp', // Малахіт (порода #14)
+    cobalt: 'assets/blocks/cobalt.webp',       // Кобальт (порода #15)
+    titanium: 'assets/blocks/titanium.webp',   // Титан (порода #16)
+    tungsten: 'assets/blocks/tungsten.webp',   // Вольфрам (порода #17)
+    amethyst: 'assets/blocks/amethyst.webp',   // Аметист (порода #18)
+    ruby: 'assets/blocks/ruby.webp',           // Рубін (порода #19)
     tunnelFloor: 'assets/blocks/tunnel_floor.webp', // Безшовна текстура проритого дна тунелю
     shaftWall: 'assets/blocks/shaft_wall.webp',     // Сталеві клепані боки шахти
     launchBay: 'assets/blocks/launch_bay.webp',     // Стартовий шлюз із броневоротами
@@ -131,7 +136,7 @@ window.ASSET_PATHS = {
 
 window.IMAGES = {};
 
-window.ASSET_VER = '20261227f';
+window.ASSET_VER = '20261227g';
 
 window.loadConfiguredAssets = function loadConfiguredAssets() {
   function walk(group, prefix) {
