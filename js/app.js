@@ -3727,24 +3727,24 @@ window.AppUI = {
           <button
             type="button"
             onclick="AppUI.showRerollLockedHint()"
-            class="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-stone-900/90 border border-stone-600/80 text-stone-300 font-black text-xs uppercase tracking-wider hover:border-amber-400/60 active:scale-[0.98] transition cursor-pointer">
-            ${window.UI_ICONS.lock}<span>${isUkP ? 'Рерол (відкрий у Лабораторії)' : 'Reroll (Unlock in Lab)'}</span>
+            class="ui-btn-reroll ui-btn-reroll-dim w-full inline-flex items-center justify-center gap-2 text-stone-200 font-black text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition cursor-pointer">
+            ${window.getIconSVG('reroll', 'w-5 h-5 opacity-75')}${window.UI_ICONS.lock}<span>${isUkP ? 'Рерол (відкрий у Лабораторії)' : 'Reroll (Unlock in Lab)'}</span>
           </button>`;
       } else if (rerollsLeft > 0) {
         rerollBtnHTML = `
           <button
             type="button"
             onclick="AppUI.rerollPerks()"
-            class="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-gradient-to-b from-cyan-400 to-sky-600 border border-cyan-200/80 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition cursor-pointer shadow-lg">
-            ${window.UI_ICONS.reroll}<span>${t('perk.reroll_btn', { n: rerollsLeft })}</span>
+            class="ui-btn-reroll w-full inline-flex items-center justify-center gap-2 text-cyan-200 font-black text-xs uppercase tracking-wider hover:brightness-115 active:scale-[0.98] transition cursor-pointer">
+            ${window.getIconSVG('reroll', 'w-5 h-5')}<span>${t('perk.reroll_btn', { n: rerollsLeft })}</span>
           </button>`;
       } else {
         rerollBtnHTML = `
           <button
             type="button"
             disabled
-            class="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-stone-950/80 border border-stone-800 text-stone-500 font-black text-xs uppercase tracking-wider cursor-not-allowed">
-            ${window.UI_ICONS.reroll}<span>${isUkP ? `Рероли вичерпано (0/${rerollsMax})` : `No Rerolls Left (0/${rerollsMax})`}</span>
+            class="ui-btn-reroll ui-btn-reroll-dim w-full inline-flex items-center justify-center gap-2 text-stone-400 font-black text-xs uppercase tracking-wider cursor-not-allowed">
+            ${window.getIconSVG('reroll', 'w-5 h-5 opacity-60')}<span>${isUkP ? `Рероли вичерпано (0/${rerollsMax})` : `No Rerolls Left (0/${rerollsMax})`}</span>
           </button>`;
       }
 
