@@ -2432,53 +2432,53 @@ window.AppUI = {
               </div>
 
               <!-- Нижній 1-тап Док Бази: Гараж · Завод · [СПУСК] · Перки · Гільдія -->
-              <nav class="hub-dock absolute bottom-0 inset-x-0 z-20 px-2 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] pointer-events-auto">
+              <nav class="hub-dock absolute bottom-0 inset-x-0 z-20 px-4 pt-2.5 pb-[max(12px,env(safe-area-inset-bottom))] pointer-events-auto">
                 <div class="w-full max-w-lg mx-auto grid grid-cols-5 items-end gap-1.5">
                   <button
                     type="button"
                     onclick="event.stopPropagation(); AppUI.openHubGroup('garage')"
-                    class="hub-dock-btn relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-stone-200 hover:border-amber-400/70 active:scale-95 transition cursor-pointer">
+                    class="hub-dock-btn relative flex flex-col items-center justify-center gap-0.5 py-2 px-1.5 text-stone-200 active:scale-95 transition cursor-pointer">
                     ${n.garageDot ? `<span class="${dotCls}"></span>` : ''}
                     ${window.getIconSVG('drillDmg', 'w-5 h-5')}
-                    <span class="text-[9.5px] font-black uppercase tracking-tight leading-none text-amber-100/95 truncate max-w-full">${isUk ? 'Гараж' : 'Garage'}</span>
+                    <span class="text-[9px] font-black uppercase tracking-tight leading-none text-amber-100/95 truncate max-w-full">${isUk ? 'Гараж' : 'Garage'}</span>
                   </button>
 
                   <button
                     type="button"
                     onclick="event.stopPropagation(); AppUI.openHubGroup('plant')"
-                    class="hub-dock-btn relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-stone-200 hover:border-amber-400/70 active:scale-95 transition cursor-pointer">
+                    class="hub-dock-btn relative flex flex-col items-center justify-center gap-0.5 py-2 px-1.5 text-stone-200 active:scale-95 transition cursor-pointer">
                     ${n.plantReady > 0
-                      ? `<span class="absolute -top-1.5 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-amber-400 border border-stone-950 text-stone-950 text-[9px] font-mono font-black flex items-center justify-center shadow-[0_0_8px_rgba(251,191,36,0.9)]">+${n.plantReady}</span>`
+                      ? `<span class="absolute -top-1 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-amber-400 border border-stone-950 text-stone-950 text-[9px] font-mono font-black flex items-center justify-center shadow-[0_0_8px_rgba(251,191,36,0.9)]">+${n.plantReady}</span>`
                       : (n.plantDot ? `<span class="${dotCls}"></span>` : '')}
                     ${window.UI_ICONS.ingot}
-                    <span class="text-[9.5px] font-black uppercase tracking-tight leading-none text-amber-100/95 truncate max-w-full">${isUk ? 'Завод' : 'Plant'}</span>
+                    <span class="text-[9px] font-black uppercase tracking-tight leading-none text-amber-100/95 truncate max-w-full">${isUk ? 'Завод' : 'Plant'}</span>
                   </button>
 
                   <button
                     type="button"
                     onclick="event.stopPropagation(); AppUI.openHubGroup('mine')"
-                    class="hub-launch-btn relative -mt-4 flex flex-col items-center justify-center gap-0.5 py-2.5 px-1 rounded-2xl text-stone-950 hover:brightness-110 active:scale-95 transition cursor-pointer">
-                    ${n.mineDailyReady ? `<span class="absolute -top-1.5 -right-1 px-1.5 py-0.2 rounded-full bg-cyan-400 border border-stone-950 text-stone-950 text-[8px] font-black uppercase tracking-tight shadow-[0_0_8px_rgba(34,211,238,0.9)]">${isUk ? 'ДНЯ' : 'DAY'}</span>` : ''}
-                    <span class="text-xs sm:text-[13px] font-black uppercase tracking-wider leading-none">${isUk ? 'СПУСК' : 'PLAY'}</span>
-                    <span class="text-[9.5px] font-mono font-black leading-none opacity-85">LV.${mineParams.level}</span>
+                    class="hub-launch-btn relative -mt-5 flex flex-col items-center justify-center gap-0.5 py-2.5 px-2 text-stone-950 hover:brightness-110 active:scale-95 transition cursor-pointer">
+                    ${n.mineDailyReady ? `<span class="absolute -top-1 -right-0.5 px-1.5 py-0.2 rounded-full bg-cyan-400 border border-stone-950 text-stone-950 text-[8px] font-black uppercase tracking-tight shadow-[0_0_8px_rgba(34,211,238,0.9)]">${isUk ? 'ДНЯ' : 'DAY'}</span>` : ''}
+                    <span class="text-[11px] sm:text-xs font-black uppercase tracking-wider leading-none">${isUk ? 'СПУСК' : 'PLAY'}</span>
+                    <span class="text-[9.5px] font-mono font-black leading-none opacity-90">LV.${mineParams.level}</span>
                   </button>
 
                   <button
                     type="button"
                     onclick="event.stopPropagation(); AppUI.openHubGroup('perks')"
-                    class="hub-dock-btn relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-stone-200 hover:border-amber-400/70 active:scale-95 transition cursor-pointer">
+                    class="hub-dock-btn relative flex flex-col items-center justify-center gap-0.5 py-2 px-1.5 text-stone-200 active:scale-95 transition cursor-pointer">
                     ${n.perksDot ? `<span class="${dotCls}"></span>` : ''}
                     ${window.getIconSVG('reroll', 'w-5 h-5')}
-                    <span class="text-[9.5px] font-black uppercase tracking-tight leading-none text-amber-100/95 truncate max-w-full">${isUk ? 'Перки' : 'Perks'}</span>
+                    <span class="text-[9px] font-black uppercase tracking-tight leading-none text-amber-100/95 truncate max-w-full">${isUk ? 'Перки' : 'Perks'}</span>
                   </button>
 
                   <button
                     type="button"
                     onclick="event.stopPropagation(); AppUI.openHubGroup('guild')"
-                    class="hub-dock-btn relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-stone-200 hover:border-amber-400/70 active:scale-95 transition cursor-pointer">
-                    ${n.guildCount > 0 ? `<span class="absolute -top-1.5 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-emerald-400 border border-stone-950 text-stone-950 text-[9px] font-mono font-black flex items-center justify-center shadow-[0_0_8px_rgba(52,211,153,0.95)]">+${n.guildCount}</span>` : ''}
+                    class="hub-dock-btn relative flex flex-col items-center justify-center gap-0.5 py-2 px-1.5 text-stone-200 active:scale-95 transition cursor-pointer">
+                    ${n.guildCount > 0 ? `<span class="absolute -top-1 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-emerald-400 border border-stone-950 text-stone-950 text-[9px] font-mono font-black flex items-center justify-center shadow-[0_0_8px_rgba(52,211,153,0.95)]">+${n.guildCount}</span>` : ''}
                     ${window.UI_ICONS.relic}
-                    <span class="text-[9.5px] font-black uppercase tracking-tight leading-none text-amber-100/95 truncate max-w-full">${isUk ? 'Гільдія' : 'Guild'}</span>
+                    <span class="text-[9px] font-black uppercase tracking-tight leading-none text-amber-100/95 truncate max-w-full">${isUk ? 'Гільдія' : 'Guild'}</span>
                   </button>
                 </div>
               </nav>
