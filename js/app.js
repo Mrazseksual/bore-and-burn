@@ -1377,9 +1377,21 @@ window.AppUI = {
       arsenalPerks: window.getBuildingLevel(save, 'arsenal') > 0 ? (save.arsenalPerks || {}) : {},
       excludeIds: prevIds
     }) : [];
+    window.AppState.inspectedPerkId = null;
     window.AppState.perkChoices = offers;
     window.MineGame.ensureAudio();
     window.MineGame.beep(480, 0.08, 'triangle', 0.05, 160);
+    this.renderModalOnly();
+  },
+
+  inspectOwnedPerk(pid) {
+    window.AppState.inspectedPerkId = (window.AppState.inspectedPerkId === pid) ? null : pid;
+    this.renderModalOnly();
+  },
+
+  closeInspectedPerk() {
+    if (!window.AppState.inspectedPerkId) return;
+    window.AppState.inspectedPerkId = null;
     this.renderModalOnly();
   },
 
@@ -1440,6 +1452,7 @@ window.AppUI = {
 
   choosePerk(idx) {
     const offer = window.AppState.perkChoices[idx];
+    window.AppState.inspectedPerkId = null;
     window.AppState.modal = null;
     this.renderModalOnly();
     if (offer) {
@@ -4293,18 +4306,53 @@ window.AppUI = {
       const slotsLabel = ownedPerksCount >= maxPerkSlots
         ? (isUkP ? `Слоти: ${ownedPerksCount}/${maxPerkSlots} · Тільки покращення` : `Slots: ${ownedPerksCount}/${maxPerkSlots} · Upgrades only`)
         : (isUkP ? `Слоти перків: ${ownedPerksCount}/${maxPerkSlots}` : `Perk Slots: ${ownedPerksCount}/${maxPerkSlots}`);
+      const inspectedPid = window.AppState.inspectedPerkId;
+      const inspectedEntry = inspectedPid ? ownedEntries.find(([id]) => id === inspectedPid) : null;
       const buildSlotsHTML = Array.from({ length: maxPerkSlots }, (_, si) => {
         const entry = ownedEntries[si];
         if (!entry) {
           return `<div class="h-8 rounded-lg border border-dashed border-stone-700/70 bg-stone-950/50 flex items-center justify-center text-[9px] font-mono text-stone-600">${si + 1}</div>`;
         }
         const [pid, plvl] = entry;
+        const isSel = inspectedPid === pid;
         return `
-          <div class="relative h-8 rounded-lg border border-amber-500/55 bg-stone-950/90 flex items-center justify-center" title="${t(`perk.${pid}.name`)} LV.${plvl}">
+          <button
+            type="button"
+            onclick="event.stopPropagation(); AppUI.inspectOwnedPerk('${pid}')"
+            class="relative h-8 rounded-lg border ${isSel ? 'border-amber-300 ring-2 ring-amber-400/60 bg-amber-950/70' : 'border-amber-500/55 bg-stone-950/90 hover:border-amber-300'} flex items-center justify-center active:scale-95 transition cursor-pointer"
+            title="${t(`perk.${pid}.name`)} LV.${plvl}">
             ${window.getIconSVG(pid, 'w-5 h-5')}
             <span class="absolute -bottom-1 -right-1 px-1 rounded bg-stone-950 border border-amber-400/70 text-[8px] font-mono font-black text-amber-200 leading-tight">${plvl}</span>
-          </div>`;
+          </button>`;
       }).join('');
+
+      let inspectedOverlayHTML = '';
+      if (inspectedEntry) {
+        const [ipid, ilvl] = inspectedEntry;
+        const deltaInfo = this.getPerkLevelDeltaText(ipid, ilvl);
+        inspectedOverlayHTML = `
+          <div
+            onclick="event.stopPropagation(); AppUI.closeInspectedPerk()"
+            class="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4 cursor-pointer">
+            <div class="w-full max-w-xs rounded-2xl bg-gradient-to-b from-stone-900/98 to-stone-950/98 border-2 border-amber-400/80 shadow-[0_14px_38px_rgba(0,0,0,0.95),0_0_24px_rgba(245,158,11,0.28)] p-4 space-y-2.5 text-left">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-10 h-10 rounded-xl bg-stone-950 border border-amber-500/60 flex items-center justify-center shrink-0">
+                    ${window.getIconSVG(ipid, 'w-7 h-7')}
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-sm font-black uppercase tracking-wider text-amber-200 leading-tight truncate">${t(`perk.${ipid}.name`)}</div>
+                    <div class="text-[10px] font-mono text-stone-400">${isUkP ? 'Активний перк' : 'Active Perk'}</div>
+                  </div>
+                </div>
+                <span class="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/70 text-amber-200 text-xs font-mono font-black shrink-0">LV.${ilvl}</span>
+              </div>
+              <p class="text-xs text-stone-200 leading-relaxed">${t(`perk.${ipid}.desc`)}</p>
+              ${deltaInfo ? `<div class="px-2.5 py-1 rounded-lg bg-emerald-950/65 border border-emerald-500/45 text-emerald-200 text-[11px] font-bold">${deltaInfo}</div>` : ''}
+              <div class="text-center text-[10px] text-stone-400 pt-0.5">${isUkP ? 'Натисни будь-де, щоб закрити' : 'Tap anywhere to close'}</div>
+            </div>
+          </div>`;
+      }
 
       let rerollBtnHTML = '';
       if (rerollsMax <= 0) {
@@ -4351,6 +4399,7 @@ window.AppUI = {
             <div class="space-y-1.5">${cards}</div>
             ${rerollBtnHTML}
           </div>
+          ${inspectedOverlayHTML}
         </div>
       `;
     }
