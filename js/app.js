@@ -545,6 +545,12 @@ window.AppUI = {
 
   openBuilding(id) {
     const save = window.AppState.save;
+    if (id === 'updates') {
+      window.AppState.selectedUpdateId = null;
+      window.AppState.modal = 'updates';
+      this.render();
+      return;
+    }
     if (id === 'guild') {
       this.openContracts('contracts');
       return;
@@ -580,6 +586,29 @@ window.AppUI = {
       return;
     }
     this.showToast(window.I18N.t('building.coming_soon'));
+  },
+
+  openUpdateDetail(updateId) {
+    const save = window.AppState.save;
+    if (typeof window.markUpdateRead === 'function' && window.markUpdateRead(save, updateId)) {
+      window.writeSave(save);
+    }
+    window.AppState.selectedUpdateId = updateId;
+    window.AppState.modal = 'updates';
+    this.render();
+  },
+
+  backToUpdatesList() {
+    window.AppState.selectedUpdateId = null;
+    this.render();
+  },
+
+  markAllUpdatesRead() {
+    const save = window.AppState.save;
+    if (typeof window.markAllUpdatesRead === 'function' && window.markAllUpdatesRead(save)) {
+      window.writeSave(save);
+    }
+    this.render();
   },
 
   upgradeArsenalPerk(perkId) {
@@ -1832,11 +1861,19 @@ window.AppUI = {
         sprite: bLvl('arsenal') > 0 ? bPaths.arsenal : bPaths.ruins,
         title: t('building.arsenal.name'),
         unlocked: bLvl('arsenal') > 0
+      },
+      {
+        id: 'updates',
+        x: 15.8, y: 69.5, w: 11.4,
+        sprite: bPaths.updates,
+        title: t('building.updates.name'),
+        unlocked: true,
+        highlight: (typeof window.getUnreadUpdatesCount === 'function' ? window.getUnreadUpdatesCount(save) : 0) > 0
       }
     ].sort((a, b) => a.y - b.y);
 
     const nodesHTML = buildings.map(b => {
-      const nextInfo = b.id !== 'mine' ? window.getBuildingNextCost(save, b.id) : null;
+      const nextInfo = (b.id !== 'mine' && b.id !== 'updates') ? window.getBuildingNextCost(save, b.id) : null;
       const canAffordBuild = !b.unlocked && nextInfo
         && (!nextInfo.reqMineLvl || (save.mineLevel || 1) >= nextInfo.reqMineLvl)
         && (nextInfo.currency === 'gold' ? (save.gold || 0) >= nextInfo.cost : (save.ingots || 0) >= nextInfo.cost);
@@ -1845,7 +1882,7 @@ window.AppUI = {
         ? 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.9)]'
         : (canAffordBuild
           ? 'drop-shadow-[0_0_16px_rgba(52,211,153,0.95)] town-build-glow'
-          : (b.highlight ? 'drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]' : 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.8)]'));
+          : (b.highlight ? 'drop-shadow-[0_0_12px_rgba(251,191,36,0.65)]' : 'drop-shadow-[0_8px_12px_rgba(0,0,0,0.8)]'));
 
       // Парящий маркер над дахом — живі події або яскравий пульсуючий маркер «ПОБУДУВАТИ»!
       let bubbleText = '';
@@ -1863,6 +1900,13 @@ window.AppUI = {
         if (claimN > 0) {
           bubbleText = `+${claimN}`;
           bubbleTone = 'bg-gradient-to-b from-emerald-300 to-emerald-500 text-stone-950 border-emerald-100';
+        }
+      } else if (b.id === 'updates') {
+        const unreadN = typeof window.getUnreadUpdatesCount === 'function' ? window.getUnreadUpdatesCount(save) : 0;
+        if (unreadN > 0) {
+          bubbleText = `${unreadN}`;
+          bubbleTone = 'bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-stone-950 border-amber-100 ring-2 ring-amber-300/75 shadow-[0_0_16px_rgba(251,191,36,0.85)]';
+          bubbleAnim = 'town-build-pulse';
         }
       } else if (b.id === 'hangar' && b.highlight) {
         bubbleText = 'NEW';
@@ -1890,6 +1934,15 @@ window.AppUI = {
             <div class="town-bob mb-[-14px] z-10 relative flex items-center justify-center pointer-events-none">
               <img src="${window.ASSET_PATHS.ui.badgeReward}" alt="" draggable="false" class="w-10 h-9 object-contain drop-shadow-[0_4px_10px_rgba(16,185,129,0.75)]" />
               <span class="absolute text-[10px] font-mono font-black text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">+${claimN}</span>
+            </div>
+          `;
+        }
+      } else if (b.id === 'updates') {
+        const unreadN = typeof window.getUnreadUpdatesCount === 'function' ? window.getUnreadUpdatesCount(save) : 0;
+        if (unreadN > 0) {
+          bubbleHTML = `
+            <div class="town-build-pulse mb-[-10px] z-10 min-w-[26px] h-[26px] px-2 rounded-full border-2 border-amber-100 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-stone-950 text-xs font-mono font-black flex items-center justify-center shadow-[0_0_18px_rgba(251,191,36,0.95)] pointer-events-none">
+              ${unreadN}
             </div>
           `;
         }
@@ -2932,6 +2985,135 @@ window.AppUI = {
             <div class="space-y-1.5 overflow-y-auto flex-1 pr-0.5">
               ${perksHTML}
             </div>
+            <button
+              type="button"
+              onclick="AppUI.closeModal()"
+              class="w-full py-2 px-3 rounded-lg bg-stone-900/90 border border-stone-500/70 text-stone-200 font-extrabold text-xs uppercase tracking-wider hover:border-amber-400 cursor-pointer">
+              ${t('common.close')}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    if (modal === 'updates') {
+      const isUk = window.I18N.lang !== 'en';
+      const list = window.GAME_UPDATES || [];
+      const readSet = new Set(Array.isArray(save.readUpdates) ? save.readUpdates : []);
+      const unreadCount = typeof window.getUnreadUpdatesCount === 'function' ? window.getUnreadUpdatesCount(save) : 0;
+      const selId = window.AppState.selectedUpdateId;
+      const selUpd = selId ? list.find(u => u.id === selId) : null;
+
+      if (selUpd) {
+        const loc = isUk ? selUpd.uk : selUpd.en;
+        const sectionsHTML = (loc.sections || []).map(sec => `
+          <div class="bcard space-y-2 text-left">
+            <h3 class="text-xs font-black uppercase tracking-wider text-amber-300 border-b border-amber-500/30 pb-1">${sec.heading}</h3>
+            <ul class="space-y-1.5">
+              ${(sec.items || []).map(item => `
+                <li class="flex items-start gap-2 text-xs text-stone-200/95 leading-snug">
+                  <span class="mt-1.5 w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"></span>
+                  <span class="break-words">${item}</span>
+                </li>
+              `).join('')}
+            </ul>
+          </div>
+        `).join('');
+
+        return `
+          <div class="bscreen bscreen-updates">
+            <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
+              <div class="flex items-center justify-between gap-2 min-w-0">
+                <button
+                  type="button"
+                  onclick="AppUI.backToUpdatesList()"
+                  class="px-3 py-1.5 rounded-lg bg-stone-900/90 border border-amber-500/55 text-amber-200 font-black text-[11px] uppercase tracking-wider hover:brightness-110 active:scale-95 transition cursor-pointer shrink-0">
+                  ◀ ${isUk ? 'До списку' : 'All Updates'}
+                </button>
+                <span class="text-[11px] font-mono font-bold text-stone-300/90 truncate">${selUpd.date} · ${selUpd.time}</span>
+              </div>
+
+              <div class="space-y-2.5 overflow-y-auto flex-1 pr-0.5 min-h-0">
+                <div class="bcard bcard-gold space-y-1.5 text-left">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10px] font-black uppercase tracking-wider text-amber-300">${loc.tags}</span>
+                    <span class="px-2 py-0.5 rounded bg-emerald-950/85 border border-emerald-400/50 text-[9px] font-black uppercase text-emerald-300">${isUk ? 'Прочитано' : 'Read'}</span>
+                  </div>
+                  <h2 class="text-base sm:text-lg font-black text-amber-100 leading-tight break-words">${loc.title}</h2>
+                  <p class="text-xs text-stone-200/90 leading-snug break-words">${loc.summary}</p>
+                </div>
+                ${sectionsHTML}
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onclick="AppUI.backToUpdatesList()"
+                  class="ui-btn-secondary w-full py-2 px-3 font-extrabold text-xs uppercase tracking-wider cursor-pointer">
+                  ◀ ${isUk ? 'Назад' : 'Back'}
+                </button>
+                <button
+                  type="button"
+                  onclick="AppUI.closeModal()"
+                  class="w-full py-2 px-3 rounded-lg bg-stone-900/90 border border-stone-500/70 text-stone-200 font-extrabold text-xs uppercase tracking-wider hover:border-amber-400 cursor-pointer">
+                  ${t('common.close')}
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      const cardsHTML = list.map(u => {
+        const loc = isUk ? u.uk : u.en;
+        const isUnread = !readSet.has(u.id);
+        return `
+          <button
+            type="button"
+            onclick="AppUI.openUpdateDetail('${u.id}')"
+            class="bcard ${isUnread ? 'bcard-gold' : ''} w-full text-left space-y-1.5 hover:brightness-110 active:scale-[0.985] transition cursor-pointer">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] font-mono font-bold ${isUnread ? 'text-amber-300' : 'text-stone-400'}">${u.date} · ${u.time}</span>
+              ${isUnread
+                ? `<span class="px-2 py-0.5 rounded-full bg-amber-400 text-stone-950 text-[9px] font-black uppercase tracking-wider shadow-[0_0_10px_rgba(251,191,36,0.6)]">${isUk ? 'НОВЕ' : 'NEW'}</span>`
+                : `<span class="text-[9px] font-bold uppercase tracking-wider text-stone-500">${isUk ? 'Прочитано' : 'Read'}</span>`}
+            </div>
+            <div class="text-sm font-black ${isUnread ? 'text-amber-100' : 'text-stone-200'} leading-snug break-words">${loc.title}</div>
+            <div class="text-[10px] font-extrabold uppercase tracking-wider ${isUnread ? 'text-cyan-300' : 'text-stone-400'}">${loc.tags}</div>
+            <p class="text-[11px] text-stone-300/90 leading-snug line-clamp-2 break-words">${loc.summary}</p>
+            <div class="flex justify-end pt-0.5">
+              <span class="text-[10px] font-black uppercase tracking-wider ${isUnread ? 'text-amber-300' : 'text-stone-400'}">${isUk ? 'Детальніше ▶' : 'Read more ▶'}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div class="bscreen bscreen-updates">
+          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
+            <div class="flex items-start justify-between gap-2 min-w-0">
+              <div class="min-w-0">
+                <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 truncate">${isUk ? 'ЖУРНАЛ ОНОВЛЕНЬ' : 'PATCH NOTES'}</h2>
+                <p class="text-[10px] text-stone-300/90 leading-snug">
+                  ${unreadCount > 0
+                    ? (isUk ? `Непрочитаних оновлень: ${unreadCount} · Натисни для опису` : `Unread updates: ${unreadCount} · Tap to read`)
+                    : (isUk ? 'Усі оновлення прочитано' : 'All updates read')}
+                </p>
+              </div>
+              ${unreadCount > 0 ? `
+                <button
+                  type="button"
+                  onclick="AppUI.markAllUpdatesRead()"
+                  class="shrink-0 px-2.5 py-1 rounded-lg bg-stone-950/90 border border-amber-400/60 text-[10px] font-black uppercase tracking-wider text-amber-200 hover:brightness-110 active:scale-95 transition cursor-pointer">
+                  ${isUk ? 'Прочитати все' : 'Mark all read'}
+                </button>
+              ` : ''}
+            </div>
+
+            <div class="space-y-2 overflow-y-auto flex-1 pr-0.5 min-h-0">
+              ${cardsHTML}
+            </div>
+
             <button
               type="button"
               onclick="AppUI.closeModal()"

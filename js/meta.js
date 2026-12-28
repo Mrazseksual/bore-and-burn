@@ -550,8 +550,346 @@ window.createDefaultSave = function createDefaultSave() {
       postRun: false,
       smelter: false
     },
-    bestDepth: 0
+    bestDepth: 0,
+    firstSeenAt: Date.now(),
+    readUpdates: (window.GAME_UPDATES || []).filter(u => u.category === 'archive').map(u => u.id)
   };
+};
+
+// Журнал оновлень гри (українською та англійською). Нові записи додаються зверху!
+window.GAME_UPDATES = [
+  {
+    id: '2026-12-28-perks-10',
+    date: '28.12.2026',
+    time: '19:30',
+    ts: Date.UTC(2026, 11, 28, 19, 30),
+    category: 'major',
+    uk: {
+      title: '10 нових перків, 5 синергій та дизельпанк-рерол',
+      tags: 'Нові перки · Синергії · Інтерфейс',
+      summary: 'Арсенал бойових перків розширено до 36, додано 5 комбо-синергій, чесне масштабування всіх рівнів і нову плашку реролу.',
+      sections: [
+        {
+          heading: '10 нових бойових і бурових перків',
+          items: [
+            'Кислотний гель — роз’їдає броню жуків (DoT + до +42% вразливості до всієї шкоди).',
+            'Гарпунний захват — пробиває найближчого жука електрогарпуном, оглушає та підтягує під бур.',
+            'Авто-мортира — навісом накриває скупчення жуків фугасними снарядами прямо крізь стіни.',
+            'Шипастий бампер — зменшує контактну шкоду та відбиває потужний удар назад у жука.',
+            'Кріо-пульс — періодична крижана хвиля навколо корпусу заморожує весь рій поруч.',
+            'Касетні заряди — серія вбивств (або таймер у бою з босом) розкидає вибухові мікро-гранати.',
+            'ЕМІ-розрядник — знищує ворожі снаряди у повітрі та оглушає жуків в радіусі.',
+            'Вихровий шнек — посилює ДПС бура та випускає ударний конус вперед під час буріння.',
+            'Нано-регенерація — додає макс. ХП і поступово лагодить корпус під час руху.',
+            'Критичне ядро — шанс критичного удару (до ×2.5) для турелі та всіх бойових перків.'
+          ]
+        },
+        {
+          heading: '5 нових синергій та аудит посилень',
+          items: [
+            'Додано синергії: Кислотний дощ, Крижаний шквал, Залізна фортеця, Вихровий гарпун і Перевантаження криту.',
+            'Виправлено прокачку Кріо-ядер, Жадібного двигуна, Берсерк-реактора та Фазового ривка — тепер кожен рівень LV.1–LV.5 дає відчутний приріст.',
+            'На картках вибору перків з’явились точні цифри посилення для всіх 36 перків, ліміт активних слотів піднято до 6.',
+            'Додано мальовану дизельпанк-плашку та іконку Реролу (відкривається у Лабораторії).'
+          ]
+        }
+      ]
+    },
+    en: {
+      title: '10 New Perks, 5 Synergies & Dieselpunk Reroll',
+      tags: 'New Perks · Synergies · UI',
+      summary: 'Expanded the combat perk pool to 36, added 5 combo synergies, audited every level 1–5 upgrade, and painted a custom Reroll plate.',
+      sections: [
+        {
+          heading: '10 New Combat & Drilling Perks',
+          items: [
+            'Acid Gel — corrodes bug armor with DoT and amplifies all incoming damage up to +42%.',
+            'Harpoon Taser — skewers, stuns, and yanks the nearest bug straight toward your drill.',
+            'Auto-Mortar — lobs explosive shells over rock walls onto bug clusters (2 shells at LV.4+).',
+            'Spiked Bumper — reduces contact damage while reflecting heavy spikes and knockback.',
+            'Cryo Pulse — periodic freezing shockwave around the rig chilling nearby swarms.',
+            'Cluster Charges — kill streaks or boss-fight timer scatter bouncing micro-grenades.',
+            'EMP Disruptor — erases enemy projectiles mid-air and stuns nearby enemies.',
+            'Vortex Auger — boosts drill DPS and blasts forward rock-shredding cones while drilling.',
+            'Nano-Regen — boosts Max HP and steadily repairs your hull while moving and drilling.',
+            'Crit Core — grants critical strike chance (up to ×2.5) to turret shots and combat perks.'
+          ]
+        },
+        {
+          heading: '5 New Synergies & Scaling Audit',
+          items: [
+            'Added synergies: Toxic Rain, Shatter Storm, Iron Fortress, Vortex Harpoon, and Overclock Crit.',
+            'Fixed Cryo Rounds, Greed Engine, Berserk Reactor, and Phase Dash so every level 1–5 gives real power.',
+            'Added exact per-level stat previews on all 36 perk cards and raised active perk cap to 6.',
+            'Added hand-painted dieselpunk Reroll button plate and icon (unlocked via Base Laboratory).'
+          ]
+        }
+      ]
+    }
+  },
+  {
+    id: '2026-12-28-progression',
+    date: '28.12.2026',
+    time: '19:15',
+    ts: Date.UTC(2026, 11, 28, 19, 15),
+    category: 'balance',
+    uk: {
+      title: 'Чесна прогресія машин і баланс рівнів шахти',
+      tags: 'Баланс · Прогресія · Геймплей',
+      summary: 'Прибрано приховане підсилення жуків під прокачку гравця, додано індикатор готовності та перероблено дрони й тесла-кілки.',
+      sections: [
+        {
+          heading: 'Прогресія та складність шахти',
+          items: [
+            'Повністю прибрано автопідлаштування ворогів під рівень машини — кожен апгрейд у Майстерні та нова машина в Ангарі дають 100% чесну перевагу.',
+            'Запроваджено геометричне посилення ворогів за рівнем шахти: кожен новий рубіж вимагає апгрейдів або переходу на потужнішу машину.',
+            'На екрані вибору рівня шахти додано індикатор готовності (Міць машини проти рекомендованої) без блокування спуску.'
+          ]
+        },
+        {
+          heading: 'Покращення перків і шкала досвіду',
+          items: [
+            'Дрон-перехоплювач тепер додає рівно +1 дрона на кожному рівні (від 1 до 5 дронів).',
+            'Тесла-кілки перероблено: активно б’ють найближчих жуків і тягнуть живу електродугу прямо до бура під час руху.',
+            'Усі перки переведено на відсоткове масштабування від базової шкоди, ДПС бура та макс. ХП.',
+            'Додано мальовану шкалу досвіду під верхнім HUD і плавну криву набору рівнів у заїзді.'
+          ]
+        }
+      ]
+    },
+    en: {
+      title: 'Honest Rig Progression & Mine Scaling',
+      tags: 'Balance · Progression · Gameplay',
+      summary: 'Removed hidden enemy rubber-banding, added Mine Readiness indicator, and reworked Drones and Tesla Pylons.',
+      sections: [
+        {
+          heading: 'Progression & Mine Difficulty',
+          items: [
+            'Removed player-upgrade rubber-banding so Workshop upgrades and new Hangar rigs always grant honest power.',
+            'Added geometric enemy HP/DMG scaling per Mine Level so deeper tiers reward upgrading and unlocking stronger rigs.',
+            'Added a Power Readiness indicator on the Mine Descent screen without locking out risky runs.'
+          ]
+        },
+        {
+          heading: 'Perk Reworks & XP Bar',
+          items: [
+            'Orbital Saw-Drones now scale cleanly 1-to-1 per level (1 up to 5 drones).',
+            'Tesla Pylons now actively zap nearby bugs and tether a live electric arc straight to your moving rig.',
+            'Converted all remaining flat perk damages, DoTs, and heals to scale as percentages of base stats.',
+            'Added a painted dieselpunk XP bar under the top HUD and smoothed the in-run level-up curve.'
+          ]
+        }
+      ]
+    }
+  },
+  {
+    id: '2026-12-28-graphics-2',
+    date: '28.12.2026',
+    time: '18:15',
+    ts: Date.UTC(2026, 11, 28, 18, 15),
+    category: 'graphics',
+    uk: {
+      title: 'Графіка 2.1, Живе місто та 36 мальованих іконок',
+      tags: 'Графіка · Ефекти · Місто',
+      summary: 'Об’ємні 3D-тунелі, чисте освітлення без мила на Retina, мальовані ефекти вогню й диму, живе місто та повний набір іконок.',
+      sections: [
+        {
+          heading: 'Графіка в шахті та оптимізація',
+          items: [
+            'Додано тришарові 3D-фаски тунелів, динамічне світло від пострілів та контактні тіні під технікою.',
+            'Виправлено розмиття при русі на Retina-екранах і прибрано пересвітлення темних порід у шейдері.',
+            'Замінено старі кодові кружки та полігони на мальовані спрайти полум’я, диму, тріщин та опіків на підлозі.',
+            'Виправлено 360°-огляд еволюції машини: тепер показується саме обрана машина.'
+          ]
+        },
+        {
+          heading: 'Живе місто та іконки',
+          items: [
+            'У місті з’явились патрульні ремонтні дрони, хвилі радара, іскри зварювання, ліхтарі та тіні хмар.',
+            'Усі 36 іконок перків, мутаторів, витратників і майстерні замінено на мальовані дизельпанк-спрайти.'
+          ]
+        }
+      ]
+    },
+    en: {
+      title: 'Graphics 2.1, Living Town & 36 Painted Icons',
+      tags: 'Graphics · VFX · Town',
+      summary: '3D sculptural tunnel bevels, crisp Retina rendering, painted flame/smoke/scorch VFX, living base animations, and 36 custom icons.',
+      sections: [
+        {
+          heading: 'Mine Visuals & Sharpness',
+          items: [
+            'Added 3-layer sculptural 3D tunnel bevels, dynamic combat wall-bounce lighting, and grounded contact shadows.',
+            'Fixed Retina motion blur and removed shader midtone washout for deep, crisp underground lighting.',
+            'Replaced procedural circles and polygons with hand-painted flame jets, smoke clouds, floor cracks, and scorch decals.',
+            'Fixed 360° evolution showcase to display your currently selected custom rig.'
+          ]
+        },
+        {
+          heading: 'Living Town & Icon Overhaul',
+          items: [
+            'Added patrolling repair drones, radar waves, welding flashes, streetlamp glows, and drifting canyon clouds in town.',
+            'Replaced all 36 flat SVG icons for perks, mutators, consumables, and workshop stats with hand-painted WebP art.'
+          ]
+        }
+      ]
+    }
+  },
+  {
+    id: '2026-12-28-base-ui',
+    date: '28.12.2026',
+    time: '15:50',
+    ts: Date.UTC(2026, 11, 28, 15, 50),
+    category: 'major',
+    uk: {
+      title: 'Нові будівлі бази та дизельпанк-інтерфейс',
+      tags: 'Нові будівлі · UI · База',
+      summary: 'Додано Склад артефактів, Арсенал, Штаб гільдії, Антену постачання та повноцінні повноекранні інтер’єри будівель.',
+      sections: [
+        {
+          heading: 'Нові будівлі на карті бази',
+          items: [
+            'Склад артефактів — зберігає колекцію знайдених реліквій і дає постійні пасивні бонуси.',
+            'Арсенал — дозволяє прокачувати стартовий рівень відкритих перків (до LV.3) за злитки.',
+            'Штаб гільдії — замінив стару нижню кнопку контрактів та досягнень на повноцінну будівлю.',
+            'Антена постачання — скидає у кожен заїзд капсулу постачання з підсвіткою на міні-карті.',
+            'Усі будівлі вирівняно по бетонних майданчиках бази, а невідкриті показано як недобудови.'
+          ]
+        },
+        {
+          heading: 'Повноекранні вікна та металеві рамки',
+          items: [
+            'Усі 11 екранів будівель і спуску в шахту переведено на повноекранний формат із власними фонами та 9-slice дизельпанк-рамками.'
+          ]
+        }
+      ]
+    },
+    en: {
+      title: 'New Base Buildings & Dieselpunk UI Frames',
+      tags: 'Buildings · UI · Base',
+      summary: 'Added Artifact Vault, Arsenal, Guild HQ, Supply Antenna, and full-screen building interiors with custom metal frames.',
+      sections: [
+        {
+          heading: 'New Town Buildings',
+          items: [
+            'Artifact Vault — stores collected relics and grants permanent passive tier bonuses.',
+            'Arsenal — permanently upgrades discovered perks to start at LV.2 or LV.3 during runs.',
+            'Guild HQ — replaced the old bottom button with a dedicated base building for contracts & achievements.',
+            'Supply Antenna — deploys a supply drop pod with radar ping into every descent.',
+            'Aligned all town buildings onto concrete pads with construction-site ruins before unlocking.'
+          ]
+        },
+        {
+          heading: 'Full-Screen Interiors & 9-Slice Plates',
+          items: [
+            'Upgraded all 11 building screens and mine descent screen to full-screen layouts with custom backgrounds and riveted metal UI frames.'
+          ]
+        }
+      ]
+    }
+  },
+  {
+    id: '2026-12-27-strata-smelter',
+    date: '27.12.2026',
+    time: '20:00',
+    ts: Date.UTC(2026, 11, 27, 20, 0),
+    category: 'archive',
+    uk: {
+      title: 'Глибокі породи, плавильня та індивідуальна прокачка машин',
+      tags: 'Породи · Плавильня · Виправлення',
+      summary: '20+ нових спрайтів порід, фіксовані тиглі плавильні (6/10/15 хв), окремі стелі прокачки машин і виправлення спавну босів.',
+      sections: [
+        {
+          heading: 'Коротко про зміни',
+          items: [
+            'Додано унікальні спрайти для всіх глибоких шарів порід (до 30-го рівня) і природне вкраплення блоків.',
+            'Тиглі плавильні переведено на фіксований час (6 / 10 / 15 хв) з однаковою ціною.',
+            'Кожна машина тепер має власну незалежну прокачку в Майстерні та свою стелю рівнів.',
+            'Виправлено спавн босів, щоб вони не застрягали у суцільній породі.'
+          ]
+        }
+      ]
+    },
+    en: {
+      title: 'Deep Strata, Smelter Crucibles & Per-Rig Upgrades',
+      tags: 'Strata · Smelter · Fixes',
+      summary: '20+ deep rock strata sprites, fixed-time Smelter crucibles (6/10/15 min), independent rig upgrades, and boss spawn fix.',
+      sections: [
+        {
+          heading: 'Summary',
+          items: [
+            'Added custom sprites for all deep rock strata up to level 30 with natural vein/pocket distribution.',
+            'Reworked Smelter crucibles to fixed durations (6 / 10 / 15 min) with consistent cost.',
+            'Separated Workshop upgrades per rig with tier-based level caps.',
+            'Fixed boss spawning inside solid rock blocks.'
+          ]
+        }
+      ]
+    }
+  },
+  {
+    id: '2026-12-26-sprites-vfx',
+    date: '26.12.2026',
+    time: '18:00',
+    ts: Date.UTC(2026, 11, 26, 18, 0),
+    category: 'archive',
+    uk: {
+      title: 'Велике оновлення спрайтів і артефактів',
+      tags: 'Спрайти · Артефакти · Візуал',
+      summary: 'Замінено заглушки-кружки на повноцінні спрайти для динаміту, ракет, дронів, скринь, нір, капсули евакуації та артефактів.',
+      sections: [
+        {
+          heading: 'Коротко про зміни',
+          items: [
+            'Додано мальовані спрайти для динаміту, ракет, дронів, мортир, гравішарів, скринь, нір, капсули евакуації та реліквій.',
+            'Оновлено вигляд золотих та рідкісних жил, а також додано відмінне підсвічування для пілонів боса.'
+          ]
+        }
+      ]
+    },
+    en: {
+      title: 'Major Sprite & Artifact Overhaul',
+      tags: 'Sprites · Artifacts · Visuals',
+      summary: 'Replaced placeholder circles with custom sprites for dynamite, missiles, drones, chests, burrows, extraction pod, and artifacts.',
+      sections: [
+        {
+          heading: 'Summary',
+          items: [
+            'Added painted sprites for dynamite, missiles, drones, mortar shells, gravity orbs, chests, burrows, extraction pod, and relics.',
+            'Updated ore veins and added distinct visual glow for boss pylons.'
+          ]
+        }
+      ]
+    }
+  }
+];
+
+window.getUnreadUpdatesCount = function getUnreadUpdatesCount(save) {
+  const list = window.GAME_UPDATES || [];
+  const readSet = new Set(Array.isArray(save && save.readUpdates) ? save.readUpdates : []);
+  let cnt = 0;
+  for (const u of list) {
+    if (!readSet.has(u.id)) cnt++;
+  }
+  return cnt;
+};
+
+window.markUpdateRead = function markUpdateRead(save, updateId) {
+  if (!save || !updateId) return false;
+  if (!Array.isArray(save.readUpdates)) save.readUpdates = [];
+  if (!save.readUpdates.includes(updateId)) {
+    save.readUpdates.push(updateId);
+    return true;
+  }
+  return false;
+};
+
+window.markAllUpdatesRead = function markAllUpdatesRead(save) {
+  if (!save) return false;
+  const list = window.GAME_UPDATES || [];
+  const before = window.getUnreadUpdatesCount(save);
+  save.readUpdates = list.map(u => u.id);
+  return before > 0;
 };
 
 window.loadSave = function loadSave() {
@@ -664,7 +1002,11 @@ window.loadSave = function loadSave() {
         const rawArts = Array.isArray(parsed.artifacts) ? parsed.artifacts : [];
         return rawArts.slice(Math.floor(rawArts.length / 3) * 3);
       })(),
-      ingots: Math.max(0, Math.floor(parsed.ingots || 0)) + Math.floor((Array.isArray(parsed.artifacts) ? parsed.artifacts.length : 0) / 3)
+      ingots: Math.max(0, Math.floor(parsed.ingots || 0)) + Math.floor((Array.isArray(parsed.artifacts) ? parsed.artifacts.length : 0) / 3),
+      firstSeenAt: typeof parsed.firstSeenAt === 'number' ? parsed.firstSeenAt : Date.UTC(2026, 11, 26, 0, 0),
+      readUpdates: Array.isArray(parsed.readUpdates)
+        ? parsed.readUpdates
+        : (window.GAME_UPDATES || []).filter(u => u.category === 'archive').map(u => u.id)
     };
     if (typeof window.ensureContracts === 'function') window.ensureContracts(loaded);
     return loaded;

@@ -39,6 +39,7 @@ window.ASSET_PATHS = {
     vault: 'assets/town/vault.webp',     // Склад артефактів
     guild: 'assets/town/guild.webp',     // Штаб гільдії
     arsenal: 'assets/town/arsenal.webp', // Арсенал
+    updates: 'assets/town/updates.webp', // Вісник оновлень
     ruins: 'assets/town/ruins.webp'
   },
   blocks: {
@@ -159,7 +160,7 @@ window.ASSET_PATHS = {
 
 window.IMAGES = {};
 
-window.ASSET_VER = '20261229b';
+window.ASSET_VER = '20261229c';
 
 window.loadConfiguredAssets = function loadConfiguredAssets() {
   function walk(group, prefix) {
