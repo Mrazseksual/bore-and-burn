@@ -819,9 +819,29 @@ window.getMineParams = function getMineParams(save, overrideLevel) {
   const displayDepth = rows;
   const surviveSec = Math.min(480, 300 + (level - 1) * 30);
   const depthScale = Math.min(1.5, 1 + Math.max(0, level - 5) * 0.025);
-  const enemyScale = 1 + (level - 1) * 0.20;
+  // Геометричне посилення ворогів за рівнем шахти: +5 рівнів машини або нова машина кожні ~3 рівні
+  const enemyScale = Number(Math.pow(1.48, level - 1).toFixed(2));
+  const enemyDmgScale = Number(Math.pow(1.24, level - 1).toFixed(2));
+  const spawnPaceMult = Math.max(0.55, Number((1 - (level - 1) * 0.04).toFixed(2)));
   const mutator = level >= 2 ? window.MINE_MUTATORS[(level - 2) % window.MINE_MUTATORS.length] : null;
-  return { level, maxUnlocked, cols, rows, displayDepth, surviveSec, depthScale, enemyScale, mutator };
+  return { level, maxUnlocked, cols, rows, displayDepth, surviveSec, depthScale, enemyScale, enemyDmgScale, spawnPaceMult, mutator };
+};
+
+// Оцінка готовності поточної машини до обраного рівня шахти (індикатор складності без блокування входу)
+window.getMineReadiness = function getMineReadiness(save, level) {
+  const L = Math.max(1, Math.floor(level || 1));
+  const rig = window.getSelectedRig ? window.getSelectedRig(save) : { id: 'standard', tier: 1, dmgMult: 1, drillMult: 1, hpMult: 1 };
+  const rigUpg = window.getRigUpgrades ? window.getRigUpgrades(save, rig.id) : (save && save.upgrades) || {};
+  const avgUpg = ((rigUpg.drillDmg || 0) + (rigUpg.speed || 0) + (rigUpg.drillSize || 0) + (rigUpg.turretDmg || 0)) / 4;
+  // Потужність машини: базовий клас (tier) + прокачка в Майстерні
+  const tierPower = Math.pow(1.42, Math.max(0, (rig.tier || 1) - 1));
+  const upgPower = 1 + avgUpg * 0.145;
+  const curPower = Math.round(100 * tierPower * upgPower);
+  // Цільова потужність рівня: LV.1 = 100 (базова), LV.2 = ~165 (T1 ~5 ур.), LV.3 = ~235 (T1 ~9-10 ур.), LV.4 = ~325 (потрібна 2-га машина!)
+  const recPower = Math.round(100 * Math.pow(1.48, L - 1) * (L === 1 ? 1.0 : 0.96));
+  const pct = Math.round((curPower / Math.max(1, recPower)) * 100);
+  const status = pct >= 95 ? 'ready' : (pct >= 70 ? 'challenging' : 'danger');
+  return { status, pct, curPower, recPower };
 };
 
 window.formatTimeMMSS = function formatTimeMMSS(sec) {

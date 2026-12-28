@@ -655,6 +655,8 @@ window.MineGame = {
       mineLevel: params.level || 1,
       depthScale: params.depthScale || 1,
       enemyScale: params.enemyScale || 1,
+      enemyDmgScale: params.enemyDmgScale || 1,
+      spawnPaceMult: params.spawnPaceMult || 1,
       mutator: params.mutator || null,
       timeRemaining: params.surviveSec + ((window.getVaultBonuses && window.getVaultBonuses(save).extraSec) || 0),
       totalDuration: params.surviveSec + ((window.getVaultBonuses && window.getVaultBonuses(save).extraSec) || 0),
@@ -2107,21 +2109,22 @@ window.MineGame = {
       }
     }
     const progress = st.elapsed / Math.max(1, st.totalDuration);
-    const lvlScale = 1 + p.totalLvl * 0.045;
-    const perkScale = 1 + this.getTotalPerkPower() * 0.17 + Math.max(0, progress - 0.35) * 0.6;
+    // Без автоскейлінгу під прокачку гравця: покращення машини в Майстерні та Ангарі дають 100% чесну перевагу!
+    const perkScale = 1 + this.getTotalPerkPower() * 0.09 + Math.max(0, progress - 0.35) * 0.55;
     const miniMult = opts.mini ? 0.55 : 1.0;
     const bossMult = opts.boss ? 3.4 : 1.0;
     const greedSpdMult = p.perks.greed_engine > 0 ? 1.20 : 1.0;
 
     const lvlMult = (st.enemyScale || 1) * (st.mutator ? (st.mutator.enemyHpMult || 1) : 1);
+    const dmgLvlMult = st.enemyDmgScale || Math.pow(1.24, Math.max(0, (st.mineLevel || 1) - 1));
     const isLv1 = (st.mineLevel || 1) === 1;
     const isNewbie = isLv1 && st.bestiarySave && (st.bestiarySave.runsCompleted || 0) < 2;
     const earlyHpMult = isLv1 ? (st.elapsed < 90 ? 0.62 : 0.78) : 1.0;
     const earlySpdMult = isLv1 ? (st.elapsed < 60 ? 0.72 : (st.elapsed < 120 ? 0.84 : 0.92)) : 1.0;
     const earlyDmgMult = isNewbie ? 0.55 : (isLv1 ? (st.elapsed < 90 ? 0.62 : 0.75) : 1.0);
-    const baseHp = def.hp * (1 + progress * 1.15) * lvlScale * perkScale * miniMult * bossMult * lvlMult * earlyHpMult;
+    const baseHp = def.hp * (1 + progress * 1.15) * perkScale * miniMult * bossMult * lvlMult * earlyHpMult;
     const baseSpd = (def.speed + progress * 24 + (aggressiveSurge ? 28 : 0)) * (opts.mini ? 1.15 : (opts.boss ? 0.92 : 1.0)) * greedSpdMult * earlySpdMult;
-    const baseDmg = def.dmg * (1 + progress * 0.45 + this.getTotalPerkPower() * 0.04) * (opts.mini ? 0.65 : (opts.boss ? 1.35 : 1.0)) * (1 + ((st.mineLevel || 1) - 1) * 0.12) * earlyDmgMult;
+    const baseDmg = def.dmg * (1 + progress * 0.45 + this.getTotalPerkPower() * 0.03) * (opts.mini ? 0.65 : (opts.boss ? 1.35 : 1.0)) * dmgLvlMult * earlyDmgMult;
 
     const BOSS_ROTATION = ['alpha', 'queen', 'cryo', 'magma', 'volt', 'titan'];
     const mineLvl = Math.max(1, st.mineLevel || 1);
@@ -4185,9 +4188,10 @@ window.MineGame = {
       this.spawnMonster(isStalling);
       if (isStalling || (isLv1Swarm ? progress > 0.38 : (progress > 0.24 || (progress > 0.08 && Math.random() < 0.45)))) this.spawnMonster(isStalling);
       if (isStalling || (!isLv1Swarm && progress > 0.55 && Math.random() < 0.55)) this.spawnMonster(isStalling);
+      const pace = st.spawnPaceMult || 1;
       st.spawnTimer = isLv1Swarm
         ? Math.max(1.35, 3.6 - progress * 2.0)
-        : Math.max(0.95, 2.55 - progress * 1.5);
+        : Math.max(0.65, (2.55 - progress * 1.5) * pace);
     }
 
     // Рух ворогів + ТВЕРДЕ ВИШТОВХУВАННЯ з корпусу бура (жук ніколи не заїде всередину!)

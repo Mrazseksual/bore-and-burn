@@ -2350,6 +2350,31 @@ window.AppUI = {
       const armed = Array.isArray(save.activeConsumables) ? save.activeConsumables : [];
       const mutLabel = mp.mutator ? t(`mutator.${mp.mutator.id}`) : (isUk ? 'Чистий спуск без модифікаторів' : 'Clean descent with no anomalies');
       const unit = isUk ? 'м' : 'm';
+      const rd = window.getMineReadiness ? window.getMineReadiness(save, mp.level) : { status: 'ready', pct: 100, curPower: 100, recPower: 100 };
+      const rdCfg = rd.status === 'ready'
+        ? {
+            label: isUk ? 'Готовий до спуску' : 'Ready for Descent',
+            textCls: 'text-emerald-300',
+            barCls: 'bg-emerald-400',
+            ringCls: 'border-emerald-400/55',
+            dotCls: 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]'
+          }
+        : rd.status === 'challenging'
+          ? {
+              label: isUk ? 'Важкий спуск · Потрібен скіл' : 'Challenging · Skill Needed',
+              textCls: 'text-amber-300',
+              barCls: 'bg-amber-400',
+              ringCls: 'border-amber-400/65',
+              dotCls: 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.85)]'
+            }
+          : {
+              label: isUk ? 'Небезпечно! Покращ машину або купи нову' : 'Dangerous! Upgrade or Buy a Better Rig',
+              textCls: 'text-red-300',
+              barCls: 'bg-red-500',
+              ringCls: 'border-red-500/75',
+              dotCls: 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.9)]'
+            };
+      const rdBarW = Math.max(8, Math.min(100, rd.pct));
 
       return `
         <div class="bscreen bscreen-mine">
@@ -2391,6 +2416,19 @@ window.AppUI = {
                 <div class="min-w-0 flex-1">
                   <div class="text-[10px] font-black uppercase tracking-wider text-stone-400">${isUk ? 'Аномалія рівня' : 'Level Anomaly'}</div>
                   <div class="text-sm font-extrabold ${mp.mutator ? 'text-amber-200' : 'text-stone-200'} leading-snug break-words">${mutLabel}</div>
+                </div>
+              </div>
+
+              <div class="bcard ${rdCfg.ringCls} flex flex-col gap-1.5 text-left py-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0 ${rdCfg.dotCls}"></span>
+                    <span class="text-xs font-extrabold ${rdCfg.textCls} leading-tight break-words">${rdCfg.label}</span>
+                  </div>
+                  <span class="text-[11px] font-mono font-black text-stone-200 shrink-0">${isUk ? 'Міць' : 'Power'} ${rd.curPower}/${rd.recPower}</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-stone-950/90 border border-stone-800 overflow-hidden">
+                  <div class="h-full ${rdCfg.barCls} transition-all duration-200" style="width:${rdBarW}%"></div>
                 </div>
               </div>
 
