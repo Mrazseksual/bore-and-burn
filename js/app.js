@@ -619,6 +619,138 @@ window.AppUI = {
     this.render();
   },
 
+  openHubGroup(group) {
+    const save = window.AppState.save;
+    const bLvl = id => (window.getBuildingLevel ? window.getBuildingLevel(save, id) : 0);
+    if (group === 'mine') { this.openBuilding('mine'); return; }
+    if (group === 'guild') { this.openBuilding('guild'); return; }
+    if (group === 'garage') {
+      const order = ['workshop', 'hangar', 'merchant'];
+      const firstOpen = order.find(id => bLvl(id) > 0) || 'workshop';
+      this.openBuilding(firstOpen);
+      return;
+    }
+    if (group === 'plant') {
+      const sm = window.getSmelterStatus ? window.getSmelterStatus(save) : { readyCount: 0 };
+      const am = window.getAutoMineStatus ? window.getAutoMineStatus(save) : { unlocked: false, storedGold: 0 };
+      if (bLvl('smelter') > 0 && sm.readyCount > 0) { this.openBuilding('smelter'); return; }
+      if (bLvl('automine') > 0 && am.unlocked && am.storedGold >= 15) { this.openBuilding('automine'); return; }
+      const order = ['smelter', 'automine', 'radar'];
+      const firstOpen = order.find(id => bLvl(id) > 0) || 'smelter';
+      this.openBuilding(firstOpen);
+      return;
+    }
+    if (group === 'perks') {
+      const order = ['lab', 'arsenal', 'vault'];
+      const firstOpen = order.find(id => bLvl(id) > 0) || 'vault';
+      this.openBuilding(firstOpen);
+      return;
+    }
+  },
+
+  getHubNotifications(save) {
+    const bLvl = id => (window.getBuildingLevel ? window.getBuildingLevel(save, id) : 0);
+    const canBuild = (id) => {
+      if (bLvl(id) > 0) return false;
+      const info = window.getBuildingNextCost ? window.getBuildingNextCost(save, id) : null;
+      if (!info) return false;
+      if (info.reqMineLvl && (save.mineLevel || 1) < info.reqMineLvl) return false;
+      return info.currency === 'gold' ? (save.gold || 0) >= info.cost : (save.ingots || 0) >= info.cost;
+    };
+
+    // Garage: affordable workshop upgrade, new rig, or buildable garage building
+    let garageDot = canBuild('workshop') || canBuild('hangar') || canBuild('merchant');
+    if (!garageDot && bLvl('workshop') > 0) {
+      const rig = window.getSelectedRigClass ? window.getSelectedRigClass(save) : { id: 'standard', tier: 1 };
+      const ru = window.getRigUpgrades ? window.getRigUpgrades(save, rig.id) : (save.upgrades || {});
+      const lim = Math.min(window.getRigMaxStatLevel ? window.getRigMaxStatLevel(rig) : 10, window.getWorkshopStatCap ? window.getWorkshopStatCap(save) : 5);
+      garageDot = (window.WORKSHOP_UPGRADES || []).some(u => (ru[u.id] || 0) < lim && (save.gold || 0) >= window.getUpgradeCost(u, ru[u.id] || 0, rig.tier || 1));
+    }
+    if (!garageDot && bLvl('hangar') > 0) {
+      garageDot = (window.RIG_CLASSES || []).some(r => !(save.unlockedRigs || ['standard']).includes(r.id) && (save.ingots || 0) >= (r.ingotCost || 0));
+    }
+
+    // Plant: ready ingots, stored Auto-Mine gold, or buildable plant building
+    const sm = window.getSmelterStatus ? window.getSmelterStatus(save) : { readyCount: 0 };
+    const am = window.getAutoMineStatus ? window.getAutoMineStatus(save) : { unlocked: false, storedGold: 0 };
+    const plantReady = (bLvl('smelter') > 0 ? (sm.readyCount || 0) : 0) + (bLvl('automine') > 0 && am.unlocked && am.storedGold >= 15 ? 1 : 0);
+    const plantDot = plantReady > 0 || canBuild('smelter') || canBuild('automine') || canBuild('radar');
+
+    // Perks: affordable Lab upgrade, Arsenal upgrade, or buildable perks building
+    let perksDot = canBuild('lab') || canBuild('arsenal') || canBuild('vault');
+    if (!perksDot && bLvl('lab') > 0) {
+      const lab = save.lab || {};
+      perksDot = (window.LAB_UPGRADES || []).some(u => {
+        const cur = lab[u.id] || 0;
+        if (cur >= u.max) return false;
+        const c = window.getLabUpgradeCost(u, cur, save);
+        return (save.gold || 0) >= (c.gold || 0) && (save.ingots || 0) >= (c.ingots || 0);
+      });
+    }
+    if (!perksDot && bLvl('arsenal') > 0) {
+      const disc = Array.isArray(save.discoveredPerks) ? save.discoveredPerks : [];
+      perksDot = disc.some(pid => {
+        const cur = window.getArsenalPerkLevel ? window.getArsenalPerkLevel(save, pid) : 0;
+        if (cur >= 2) return false;
+        const cost = (window.ARSENAL_COSTS && window.ARSENAL_COSTS[cur + 1]) || 24;
+        return (save.ingots || 0) >= cost;
+      });
+    }
+
+    const guildCount = typeof window.getClaimableRetentionCount === 'function' ? window.getClaimableRetentionCount(save) : 0;
+    const updatesCount = typeof window.getUnreadUpdatesCount === 'function' ? window.getUnreadUpdatesCount(save) : 0;
+    const daily = window.getDailyExpeditionInfo ? window.getDailyExpeditionInfo(save) : null;
+    const mineDailyReady = Boolean(daily && !daily.done && (save.runsCompleted || 0) >= 1);
+
+    return { garageDot, plantDot, plantReady, perksDot, guildCount, updatesCount, mineDailyReady };
+  },
+
+  renderHubTabsHTML(group, activeId) {
+    const save = window.AppState.save;
+    const isUk = window.I18N.lang !== 'en';
+    const bLvl = id => (window.getBuildingLevel ? window.getBuildingLevel(save, id) : 0);
+    const groups = {
+      garage: [
+        { id: 'workshop', uk: 'Прокачка', en: 'Upgrades' },
+        { id: 'hangar',   uk: 'Машини',   en: 'Rigs' },
+        { id: 'merchant', uk: 'Витратники', en: 'Supplies' }
+      ],
+      plant: [
+        { id: 'smelter',  uk: 'Плавильня', en: 'Smelter' },
+        { id: 'automine', uk: 'Автошахта', en: 'Auto-Mine' },
+        { id: 'radar',    uk: 'Антена',    en: 'Antenna' }
+      ],
+      perks: [
+        { id: 'lab',      uk: 'Лабораторія', en: 'Lab' },
+        { id: 'arsenal',  uk: 'Арсенал',     en: 'Arsenal' },
+        { id: 'vault',    uk: 'Склад',       en: 'Vault' }
+      ]
+    };
+    const tabs = groups[group] || [];
+    if (!tabs.length) return '';
+    return `
+      <div class="grid grid-cols-3 gap-1.5 shrink-0">
+        ${tabs.map(tb => {
+          const isAct = tb.id === activeId;
+          const unlocked = bLvl(tb.id) > 0;
+          return `
+            <button
+              type="button"
+              onclick="AppUI.openBuilding('${tb.id}')"
+              class="py-1.5 px-1.5 rounded-lg border text-[10px] font-black uppercase tracking-wider inline-flex items-center justify-center gap-1 truncate transition cursor-pointer ${
+                isAct
+                  ? 'bg-amber-500/25 border-amber-400 text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.22)]'
+                  : 'bg-stone-950/80 border-stone-700/80 text-stone-400 hover:border-amber-500/50 hover:text-stone-200'
+              }">
+              ${!unlocked ? `<span class="opacity-75">${window.UI_ICONS.lock}</span>` : ''}
+              <span class="truncate">${isUk ? tb.uk : tb.en}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `;
+  },
+
   openBuilding(id) {
     const save = window.AppState.save;
     if (id === 'updates') {
@@ -2247,19 +2379,81 @@ window.AppUI = {
             ${nodesHTML}
           </div>
 
-          <!-- Нижня кнопка Налаштувань (Контракти перенесено в Штаб гільдії на карті бази) -->
+          <!-- Верхні швидкі кнопки праворуч: Оновлення (з лічильником) + Налаштування -->
           ${(() => {
             const isUk = window.I18N.lang !== 'en';
+            const n = this.getHubNotifications(save);
+            const dotCls = 'absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-stone-950 shadow-[0_0_8px_rgba(52,211,153,0.95)]';
             return `
-              <div style="bottom: calc(14px + env(safe-area-inset-bottom)); right: calc(12px + env(safe-area-inset-right));" class="absolute z-20 flex items-center gap-2 pointer-events-auto">
+              <div style="top: calc(68px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right));" class="absolute z-20 flex flex-col items-end gap-2 pointer-events-auto">
                 <button
                   type="button"
                   onclick="event.stopPropagation(); AppUI.openSettings()"
                   aria-label="${isUk ? 'Налаштування' : 'Settings'}"
-                  class="flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-b from-stone-800/95 to-stone-950/95 border border-stone-600/80 text-stone-200 hover:border-amber-400 active:scale-95 shadow-[0_6px_16px_rgba(0,0,0,0.85)] transition cursor-pointer">
+                  class="flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-b from-stone-800/95 to-stone-950/95 border border-stone-600/80 text-stone-200 hover:border-amber-400 active:scale-95 shadow-[0_4px_12px_rgba(0,0,0,0.85)] transition cursor-pointer">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                 </button>
+                <button
+                  type="button"
+                  onclick="event.stopPropagation(); AppUI.openBuilding('updates')"
+                  aria-label="${isUk ? 'Оновлення' : 'Updates'}"
+                  class="relative flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-b from-stone-800/95 to-stone-950/95 border ${n.updatesCount > 0 ? 'border-amber-400/85 text-amber-200' : 'border-stone-600/80 text-stone-200'} hover:border-amber-400 active:scale-95 shadow-[0_4px_12px_rgba(0,0,0,0.85)] transition cursor-pointer">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>
+                  ${n.updatesCount > 0 ? `<span class="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-b from-amber-300 to-orange-500 border border-amber-100 text-stone-950 text-[10px] font-mono font-black flex items-center justify-center shadow-[0_0_10px_rgba(251,191,36,0.9)]">${n.updatesCount}</span>` : ''}
+                </button>
               </div>
+
+              <!-- Нижній 1-тап Док Бази: Гараж · Завод · [СПУСК] · Перки · Гільдія -->
+              <nav class="hub-dock absolute bottom-0 inset-x-0 z-20 px-2 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] pointer-events-auto">
+                <div class="w-full max-w-lg mx-auto grid grid-cols-5 items-end gap-1.5">
+                  <button
+                    type="button"
+                    onclick="event.stopPropagation(); AppUI.openHubGroup('garage')"
+                    class="hub-dock-btn relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-stone-200 hover:border-amber-400/70 active:scale-95 transition cursor-pointer">
+                    ${n.garageDot ? `<span class="${dotCls}"></span>` : ''}
+                    ${window.getIconSVG('drillDmg', 'w-5 h-5')}
+                    <span class="text-[9.5px] font-black uppercase tracking-tight leading-none text-amber-100/95 truncate max-w-full">${isUk ? 'Гараж' : 'Garage'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onclick="event.stopPropagation(); AppUI.openHubGroup('plant')"
+                    class="hub-dock-btn relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-stone-200 hover:border-amber-400/70 active:scale-95 transition cursor-pointer">
+                    ${n.plantReady > 0
+                      ? `<span class="absolute -top-1.5 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-amber-400 border border-stone-950 text-stone-950 text-[9px] font-mono font-black flex items-center justify-center shadow-[0_0_8px_rgba(251,191,36,0.9)]">+${n.plantReady}</span>`
+                      : (n.plantDot ? `<span class="${dotCls}"></span>` : '')}
+                    ${window.UI_ICONS.ingot}
+                    <span class="text-[9.5px] font-black uppercase tracking-tight leading-none text-amber-100/95 truncate max-w-full">${isUk ? 'Завод' : 'Plant'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onclick="event.stopPropagation(); AppUI.openHubGroup('mine')"
+                    class="hub-launch-btn relative -mt-4 flex flex-col items-center justify-center gap-0.5 py-2.5 px-1 rounded-2xl text-stone-950 hover:brightness-110 active:scale-95 transition cursor-pointer">
+                    ${n.mineDailyReady ? `<span class="absolute -top-1.5 -right-1 px-1.5 py-0.2 rounded-full bg-cyan-400 border border-stone-950 text-stone-950 text-[8px] font-black uppercase tracking-tight shadow-[0_0_8px_rgba(34,211,238,0.9)]">${isUk ? 'ДНЯ' : 'DAY'}</span>` : ''}
+                    <span class="text-xs sm:text-[13px] font-black uppercase tracking-wider leading-none">${isUk ? 'СПУСК' : 'PLAY'}</span>
+                    <span class="text-[9.5px] font-mono font-black leading-none opacity-85">LV.${mineParams.level}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onclick="event.stopPropagation(); AppUI.openHubGroup('perks')"
+                    class="hub-dock-btn relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-stone-200 hover:border-amber-400/70 active:scale-95 transition cursor-pointer">
+                    ${n.perksDot ? `<span class="${dotCls}"></span>` : ''}
+                    ${window.getIconSVG('reroll', 'w-5 h-5')}
+                    <span class="text-[9.5px] font-black uppercase tracking-tight leading-none text-amber-100/95 truncate max-w-full">${isUk ? 'Перки' : 'Perks'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onclick="event.stopPropagation(); AppUI.openHubGroup('guild')"
+                    class="hub-dock-btn relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-stone-200 hover:border-amber-400/70 active:scale-95 transition cursor-pointer">
+                    ${n.guildCount > 0 ? `<span class="absolute -top-1.5 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-emerald-400 border border-stone-950 text-stone-950 text-[9px] font-mono font-black flex items-center justify-center shadow-[0_0_8px_rgba(52,211,153,0.95)]">+${n.guildCount}</span>` : ''}
+                    ${window.UI_ICONS.relic}
+                    <span class="text-[9.5px] font-black uppercase tracking-tight leading-none text-amber-100/95 truncate max-w-full">${isUk ? 'Гільдія' : 'Guild'}</span>
+                  </button>
+                </div>
+              </nav>
             `;
           })()}
         </div>
@@ -2992,6 +3186,7 @@ window.AppUI = {
       return `
         <div class="bscreen bscreen-merchant">
           <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
+            ${this.renderHubTabsHTML('garage', 'merchant')}
             <div class="flex items-start justify-between gap-2">
               <div>
                 <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${t('merchant.title')} · LV.${mods.lvl}</h2>
@@ -3054,6 +3249,7 @@ window.AppUI = {
       return `
         <div class="bscreen bscreen-vault">
           <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
+            ${this.renderHubTabsHTML('perks', 'vault')}
             <div class="min-w-0">
               <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 truncate">${t('vault.title')}</h2>
               <p class="text-[10px] text-stone-300/90 leading-snug">${t('vault.subtitle')}</p>
@@ -3117,6 +3313,7 @@ window.AppUI = {
       return `
         <div class="bscreen bscreen-arsenal">
           <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
+            ${this.renderHubTabsHTML('perks', 'arsenal')}
             <div class="flex items-start justify-between gap-2 min-w-0">
               <div class="min-w-0">
                 <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-orange-300 truncate">${t('arsenal.title')}</h2>
@@ -3300,6 +3497,7 @@ window.AppUI = {
       return `
         <div class="bscreen bscreen-radar">
           <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
+            ${this.renderHubTabsHTML('plant', 'radar')}
             <div class="flex items-start justify-between gap-2">
               <div>
                 <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-cyan-300 drop-shadow">${t('radar.title')} · LV.${rLvl}</h2>
@@ -3350,6 +3548,7 @@ window.AppUI = {
       return `
         <div class="bscreen bscreen-automine">
           <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
+            ${this.renderHubTabsHTML('plant', 'automine')}
             <div class="flex items-start justify-between gap-2">
               <div>
                 <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${t('automine.title')}${am.unlocked ? ` · LV.${am.lvl}` : ''}</h2>
@@ -3493,6 +3692,7 @@ window.AppUI = {
       return `
         <div class="bscreen bscreen-workshop">
           <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
+            ${this.renderHubTabsHTML('garage', 'workshop')}
             <div class="flex items-center justify-between gap-2 min-w-0">
               <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 drop-shadow truncate">${t('workshop.title')} · LV.${wsLvl}</h2>
               <div class="flex items-center gap-1 shrink-0">
@@ -3631,6 +3831,7 @@ window.AppUI = {
       return `
         <div class="bscreen bscreen-smelter">
           <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
+            ${this.renderHubTabsHTML('plant', 'smelter')}
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-orange-300 drop-shadow truncate">${t('smelter.title')} · LV.${sm.lvl || 1}</h2>
@@ -3757,6 +3958,7 @@ window.AppUI = {
       return `
         <div class="bscreen bscreen-hangar">
           <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
+            ${this.renderHubTabsHTML('garage', 'hangar')}
             <div class="flex items-start justify-between gap-2 min-w-0">
               <div class="min-w-0 flex-1">
                 <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 drop-shadow truncate">${t('hangar.title')}</h2>
@@ -3917,6 +4119,7 @@ window.AppUI = {
       return `
         <div class="bscreen bscreen-lab">
           <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
+            ${this.renderHubTabsHTML('perks', 'lab')}
             <div class="flex items-center justify-between gap-2">
               <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-cyan-300 drop-shadow truncate">${t('lab.title')}</h2>
               <span class="px-2 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-xs font-mono font-black text-amber-300 shrink-0">

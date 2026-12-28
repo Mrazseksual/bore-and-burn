@@ -114,7 +114,7 @@
     .bscreen-vault     { --b-glow: rgba(34,211,238,0.20); --b-top: #14171d; --b-accent: rgba(250,204,21,0.48); background-image: linear-gradient(180deg, rgba(10,12,14,0.52), rgba(10,12,14,0.70) 55%, rgba(10,12,14,0.82)), url('assets/ui/bg_vault.webp?v=20261228i'); background-size: cover; background-position: center; }
     .bscreen-arsenal   { --b-glow: rgba(239,68,68,0.22);  --b-top: #201110; --b-accent: rgba(249,115,22,0.48); background-image: linear-gradient(180deg, rgba(14,10,10,0.50), rgba(14,10,10,0.68) 55%, rgba(14,10,10,0.82)), url('assets/ui/bg_arsenal.webp?v=20261228i'); background-size: cover; background-position: center; }
     .bscreen-guild     { --b-glow: rgba(251,191,36,0.20); --b-top: #1d160e; --b-accent: rgba(251,191,36,0.48); background-image: linear-gradient(180deg, rgba(12,10,8,0.50), rgba(12,10,8,0.68) 55%, rgba(12,10,8,0.82)), url('assets/ui/bg_guild.webp?v=20261228i'); background-size: cover; background-position: center; }
-    .bscreen-updates   { --b-glow: rgba(56,189,248,0.22); --b-top: #131820; --b-accent: rgba(251,191,36,0.52); background-image: linear-gradient(180deg, rgba(10,12,16,0.44), rgba(10,12,16,0.62) 55%, rgba(10,12,16,0.78)), url('assets/ui/bg_updates.webp?v=20261229f'); background-size: cover; background-position: center; }
+    .bscreen-updates   { --b-glow: rgba(56,189,248,0.22); --b-top: #131820; --b-accent: rgba(251,191,36,0.52); background-image: linear-gradient(180deg, rgba(10,12,16,0.44), rgba(10,12,16,0.62) 55%, rgba(10,12,16,0.78)), url('assets/ui/bg_updates.webp?v=20261229g'); background-size: cover; background-position: center; }
     .bscreen-mine      { --b-glow: rgba(245,158,11,0.26); --b-top: #1c130b; --b-accent: rgba(251,191,36,0.55); background-image: linear-gradient(180deg, rgba(12,10,8,0.48), rgba(12,10,8,0.68) 55%, rgba(12,10,8,0.80)), url('assets/ui/bg_mine.webp?v=20261228k'); background-size: cover; background-position: center; }
     .bscreen > div {
       padding-top: max(22px, calc(env(safe-area-inset-top, 0px) + 14px)) !important;
@@ -212,7 +212,7 @@
       padding-bottom: 2px !important;
     }
     .ui-btn-reroll {
-      background: url('assets/ui/btn_reroll.webp?v=20261229f') center / 100% 100% no-repeat;
+      background: url('assets/ui/btn_reroll.webp?v=20261229g') center / 100% 100% no-repeat;
       min-height: 50px;
       padding: 10px 30px;
       border: 0;
@@ -221,6 +221,23 @@
     }
     .ui-btn-reroll-dim {
       filter: grayscale(0.72) brightness(0.74) drop-shadow(0 5px 12px rgba(0, 0, 0, 0.8));
+    }
+    /* Нижня панель навігації Бази (1-тап Док у стилі Brawl Stars / Survivor.io) */
+    .hub-dock {
+      background: linear-gradient(180deg, rgba(28, 22, 18, 0.94) 0%, rgba(12, 10, 9, 0.98) 100%);
+      border-top: 2px solid rgba(217, 159, 68, 0.55);
+      box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 226, 168, 0.16);
+    }
+    .hub-dock-btn {
+      background: linear-gradient(180deg, rgba(44, 37, 32, 0.92), rgba(20, 17, 15, 0.95));
+      border: 1px solid rgba(120, 104, 88, 0.45);
+      box-shadow: inset 0 1px 0 rgba(255, 230, 185, 0.12), 0 3px 8px rgba(0, 0, 0, 0.65);
+    }
+    .hub-launch-btn {
+      background: linear-gradient(180deg, #fcd34d 0%, #f59e0b 48%, #b45309 100%);
+      border: 2px solid #fef3c7;
+      box-shadow: 0 0 22px rgba(245, 158, 11, 0.65), 0 8px 18px rgba(0, 0, 0, 0.85), inset 0 2px 0 rgba(255, 255, 255, 0.45);
+      text-shadow: 0 1px 0 rgba(255, 240, 195, 0.55);
     }
     /* Нативні ігрові підписи будівель у стилі Clash of Clans (без прямокутних веб-плашок) */
     .town-label-text {
@@ -354,16 +371,16 @@
     <div id="toastBox" style="bottom: calc(20px + env(safe-area-inset-bottom));" class="hidden fixed left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-stone-900/95 border border-amber-400/60 text-amber-200 text-xs font-bold shadow-2xl pointer-events-none"></div>
   </div>
 
-  <script src="js/vendor/pixi.min.js?v=20261229f"></script>
-  <script src="js/i18n.js?v=20261229f"></script>
-  <script src="js/assets.js?v=20261229f"></script>
-  <script src="js/rig.js?v=20261229f"></script>
-  <script src="js/meta.js?v=20261229f"></script>
-  <script src="js/perks.js?v=20261229f"></script>
-  <script src="js/audio_haptics.js?v=20261229f"></script>
-  <script src="js/pixi_engine.js?v=20261229f"></script>
-  <script src="js/mine.js?v=20261229f"></script>
-  <script src="js/app.js?v=20261229f"></script>
+  <script src="js/vendor/pixi.min.js?v=20261229g"></script>
+  <script src="js/i18n.js?v=20261229g"></script>
+  <script src="js/assets.js?v=20261229g"></script>
+  <script src="js/rig.js?v=20261229g"></script>
+  <script src="js/meta.js?v=20261229g"></script>
+  <script src="js/perks.js?v=20261229g"></script>
+  <script src="js/audio_haptics.js?v=20261229g"></script>
+  <script src="js/pixi_engine.js?v=20261229g"></script>
+  <script src="js/mine.js?v=20261229g"></script>
+  <script src="js/app.js?v=20261229g"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {
