@@ -1038,6 +1038,7 @@ window.AppUI = {
     const ctx = c.getContext('2d');
     const save = window.AppState.save;
     const skin = window.getSkinTierInfo(save);
+    const rigId = (save && save.selectedRig) || 'standard';
 
     ctx.clearRect(0, 0, c.width, c.height);
     const grad = ctx.createRadialGradient(c.width / 2, c.height / 2, 8, c.width / 2, c.height / 2, 72);
@@ -1046,12 +1047,28 @@ window.AppUI = {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, c.width, c.height);
 
+    const customImg = (rigId !== 'standard' && window.getLoadedImage) ? window.getLoadedImage(`rig.${rigId}`) : null;
+    if (customImg && (customImg.naturalWidth || customImg.width) > 0) {
+      const iw = customImg.naturalWidth || customImg.width;
+      const ih = customImg.naturalHeight || customImg.height;
+      const maxW = c.width * 0.82;
+      const maxH = c.height * 0.82;
+      const s = Math.min(maxW / iw, maxH / ih);
+      const dw = iw * s;
+      const dh = ih * s;
+      ctx.save();
+      ctx.drawImage(customImg, (c.width - dw) / 2, (c.height - dh) / 2, dw, dh);
+      ctx.restore();
+      return;
+    }
+
     window.drawDrillRig(ctx, {
       x: c.width / 2 - 8,
       y: c.height / 2,
       angle: 0,
       turretAngle: -0.25,
       tier: skin.tier,
+      rigId,
       scale: 0.96,
       spinPhase: 1.1,
       isDrilling: false,
