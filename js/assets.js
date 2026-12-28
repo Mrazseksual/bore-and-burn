@@ -148,12 +148,17 @@ window.ASSET_PATHS = {
     obsidian_idol: 'assets/artifacts/obsidian_idol.webp',
     core_shard: 'assets/artifacts/core_shard.webp',
     star_compass: 'assets/artifacts/star_compass.webp'
+  },
+  fx: {
+    flamePuff: 'assets/fx/flame_puff.webp',
+    smokeCloud: 'assets/fx/smoke_cloud.webp',
+    floorCrack: 'assets/fx/floor_crack.webp'
   }
 };
 
 window.IMAGES = {};
 
-window.ASSET_VER = '20261228o';
+window.ASSET_VER = '20261228p';
 
 window.loadConfiguredAssets = function loadConfiguredAssets() {
   function walk(group, prefix) {

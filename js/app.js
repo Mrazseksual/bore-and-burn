@@ -1885,17 +1885,18 @@ window.AppUI = {
       `;
     }).join('');
 
-    // Жива атмосфера бази: димок над Шахтою та Плавильнею + теплі мерехтливі ліхтарі на побудованих будівлях
+    // Жива атмосфера бази: реалістичний мальований дим над Шахтою та Плавильнею + теплі мерехтливі ліхтарі
+    const smokeUrl = (window.ASSET_PATHS.fx && window.ASSET_PATHS.fx.smokeCloud) || 'assets/fx/smoke_cloud.webp';
     const ambientParts = [
-      // Димок і тепле світло прожектора біля Спуску в шахту
-      `<div style="left:31.5%; top:44.5%; z-index:120;" class="town-smoke absolute w-8 h-8 rounded-full bg-stone-300/35 blur-md pointer-events-none"></div>`,
-      `<div style="left:31.5%; top:44.5%; z-index:120; animation-delay:1.7s;" class="town-smoke absolute w-9 h-9 rounded-full bg-stone-400/30 blur-md pointer-events-none"></div>`,
+      // Дим і тепле світло прожектора біля Спуску в шахту
+      `<img src="${smokeUrl}" alt="" draggable="false" style="left:31.5%; top:44.0%; z-index:120;" class="town-smoke absolute w-11 h-11 object-contain pointer-events-none select-none" />`,
+      `<img src="${smokeUrl}" alt="" draggable="false" style="left:31.5%; top:44.0%; z-index:120; animation-delay:1.8s;" class="town-smoke absolute w-12 h-12 object-contain pointer-events-none select-none" />`,
       `<div style="left:30.8%; top:52.0%; z-index:115;" class="town-lantern absolute w-24 h-24 rounded-full bg-amber-400/20 blur-xl pointer-events-none"></div>`
     ];
     if (bLvl('smelter') > 0) {
       ambientParts.push(
-        `<div style="left:38.2%; top:8.0%; z-index:120;" class="town-smoke absolute w-9 h-9 rounded-full bg-orange-200/35 blur-md pointer-events-none"></div>`,
-        `<div style="left:38.2%; top:8.0%; z-index:120; animation-delay:1.6s;" class="town-smoke absolute w-10 h-10 rounded-full bg-stone-300/30 blur-md pointer-events-none"></div>`,
+        `<img src="${smokeUrl}" alt="" draggable="false" style="left:38.2%; top:7.5%; z-index:120;" class="town-smoke absolute w-12 h-12 object-contain pointer-events-none select-none" />`,
+        `<img src="${smokeUrl}" alt="" draggable="false" style="left:38.2%; top:7.5%; z-index:120; animation-delay:1.7s;" class="town-smoke absolute w-14 h-14 object-contain pointer-events-none select-none" />`,
         `<div style="left:37.5%; top:16.5%; z-index:115; animation-delay:0.6s;" class="town-lantern absolute w-24 h-24 rounded-full bg-orange-500/25 blur-xl pointer-events-none"></div>`
       );
     }

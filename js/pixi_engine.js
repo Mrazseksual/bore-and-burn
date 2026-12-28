@@ -529,8 +529,9 @@
       this.floorSprite.tileScale.set(0.5);
       this.world.addChild(this.floorSprite);
 
-      this.floorDetailGfx = new PIXI.Graphics();
-      this.world.addChild(this.floorDetailGfx);
+      this.floorDecalsLayer = new PIXI.Container();
+      this.world.addChild(this.floorDecalsLayer);
+      this.floorDecalPool = createSpritePool(this.floorDecalsLayer, PIXI.Texture.WHITE);
 
       this.chunksLayer = new PIXI.Container();
       this.world.addChild(this.chunksLayer);
@@ -773,9 +774,11 @@
       const minY = st.camY - h / 2 - 96;
       const maxY = st.camY + h / 2 + 96;
 
-      // 0b) Procedural tunnel floor pebbles & hairline cracks (masked strictly under rock chunks!)
-      if (this.floorDetailGfx) {
-        this._drawFloorDetails(this.floorDetailGfx, st, minX, maxX, minY, maxY);
+      // 0b) Hand-painted tunnel floor crack & rubble decals (masked strictly under rock chunks!)
+      if (this.floorDecalPool) {
+        this.floorDecalPool.begin();
+        this._drawFloorDetails(st, minX, maxX, minY, maxY);
+        this.floorDecalPool.end();
       }
 
       // 1) Sync visible terrain chunks to GPU sprites (only re-upload dirty chunks!)
@@ -987,12 +990,13 @@
       return sp;
     },
 
-    _drawFloorDetails(g, st, minX, maxX, minY, maxY) {
-      g.clear();
+    _drawFloorDetails(st, minX, maxX, minY, maxY) {
+      const crackTex = this.getAssetTexture('fx.floorCrack');
+      if (!crackTex) return;
       const surfY = (st.surfaceOffset || 0) * TILE;
       const yStart = Math.max(surfY, minY);
       if (yStart >= maxY) return;
-      const cell = 96;
+      const cell = 152;
       const cx0 = Math.floor(minX / cell);
       const cx1 = Math.ceil(maxX / cell);
       const cy0 = Math.floor(yStart / cell);
@@ -1001,51 +1005,20 @@
       for (let cy = cy0; cy <= cy1; cy++) {
         for (let cx = cx0; cx <= cx1; cx++) {
           const h = Math.imul(cx * 374761393 + cy * 668265263, 1274126177) >>> 0;
-          const bx = cx * cell;
-          const by = cy * cell;
-
-          // Subtle dark floor depression / dust patch (~35% of cells)
-          if ((h & 7) < 3) {
-            const px = bx + ((h >> 3) & 63) + 16;
-            const py = by + ((h >> 9) & 63) + 16;
-            const rx = 14 + ((h >> 15) & 15);
-            const ry = 10 + ((h >> 19) & 11);
-            g.beginFill(0x090705, 0.16);
-            g.drawEllipse(px, py, rx, ry);
-            g.endFill();
-          }
-
-          // Scattered grounded pebbles with contact shadow + warm stone highlight
-          const pebCount = 1 + (h & 1);
-          for (let k = 0; k < pebCount; k++) {
-            const hk = Math.imul(h ^ (k * 2246822519), 3266489917) >>> 0;
-            const px = bx + 10 + ((hk & 255) / 255) * (cell - 20);
-            const py = by + 10 + (((hk >> 8) & 255) / 255) * (cell - 20);
-            const r = 1.8 + (((hk >> 16) & 15) / 15) * 2.4;
-            g.beginFill(0x070503, 0.42);
-            g.drawEllipse(px + 1.0, py + 1.2, r * 1.15, r * 0.85);
-            g.endFill();
-            g.beginFill((hk & 512) ? 0x6b5c4d : 0x52483e, 0.55);
-            g.drawEllipse(px, py, r, r * 0.78);
-            g.endFill();
-          }
-
-          // Hairline rock floor fracture (~28% of cells)
-          if (((h >> 22) & 7) < 2) {
-            const fx0 = bx + 14 + ((h >> 4) & 63);
-            const fy0 = by + 14 + ((h >> 11) & 63);
-            const ang = (((h >> 18) & 255) / 255) * Math.PI * 2;
-            const l1 = 10 + ((h >> 26) & 15);
-            const fx1 = fx0 + Math.cos(ang) * l1;
-            const fy1 = fy0 + Math.sin(ang) * l1;
-            const fx2 = fx1 + Math.cos(ang + 0.55) * (l1 * 0.72);
-            const fy2 = fy1 + Math.sin(ang + 0.55) * (l1 * 0.72);
-            g.lineStyle(1.3, 0x070503, 0.34);
-            g.moveTo(fx0, fy0);
-            g.lineTo(fx1, fy1);
-            g.lineTo(fx2, fy2);
-            g.lineStyle(0);
-          }
+          // Sparse organic placement (~55% of 152px cells) so tunnels feel natural, not cluttered
+          if ((h & 7) > 4) continue;
+          const px = cx * cell + 28 + (((h >> 3) & 255) / 255) * (cell - 56);
+          const py = cy * cell + 28 + (((h >> 11) & 255) / 255) * (cell - 56);
+          const sz = 62 + (((h >> 19) & 31) / 31) * 44;
+          const rot = (((h >> 24) & 255) / 255) * Math.PI * 2;
+          const sp = this.floorDecalPool.acquire(crackTex);
+          sp.anchor.set(0.5);
+          sp.position.set(px, py);
+          sp.width = sz;
+          sp.height = sz;
+          sp.rotation = rot;
+          sp.tint = (h & 8) ? 0xd6c7b4 : 0xbfb3a4;
+          sp.alpha = 0.56;
         }
       }
     },
@@ -2450,34 +2423,75 @@
     _drawCombatFX(fx, st, minX, maxX, minY, maxY) {
       const p = st.player;
 
-      // Pyro-Rig: multi-layered animated WebGL flamethrower jet!
+      // Pyro-Rig: roaring volumetric painted flame jet + trailing industrial smoke billows!
       if (p.flameActive > 0) {
         const a = p.turretAngle;
         const ca = Math.cos(a), sa = Math.sin(a);
         const px = -sa, py = ca;
-        const sx = p.x + ca * 18;
-        const sy = p.y + sa * 18;
-        const t = st.elapsed * 26;
+        const sx = p.x + ca * 20;
+        const sy = p.y + sa * 20;
+        const t = st.elapsed || 0;
         const intensity = Math.min(1, p.flameActive / 0.16);
-        const layers = [
-          { len: 174, spread: 48, col: 0xdc2626, alpha: 0.42 * intensity },
-          { len: 142, spread: 34, col: 0xf97316, alpha: 0.65 * intensity },
-          { len: 96,  spread: 18, col: 0xfef08a, alpha: 0.88 * intensity }
-        ];
-        for (let li = 0; li < layers.length; li++) {
-          const L = layers[li];
-          const sway = Math.sin(t + li * 2.1) * (10 - li * 2.5);
-          const tipL = L.len * (0.92 + Math.sin(t * 1.4 + li) * 0.1);
-          const midL = tipL * 0.55;
-          fx.beginFill(L.col, L.alpha);
-          fx.drawPolygon([
-            sx + px * 5, sy + py * 5,
-            sx + ca * midL + px * (L.spread * 0.8 + sway * 0.5), sy + sa * midL + py * (L.spread * 0.8 + sway * 0.5),
-            sx + ca * tipL + px * sway, sy + sa * tipL + py * sway,
-            sx + ca * midL - px * (L.spread * 0.8 - sway * 0.5), sy + sa * midL - py * (L.spread * 0.8 - sway * 0.5),
-            sx - px * 5, sy - py * 5
-          ]);
-          fx.endFill();
+        const flameTex = this.getAssetTexture('fx.flamePuff');
+        const smokeTex = this.getAssetTexture('fx.smokeCloud');
+
+        if (flameTex) {
+          // 1) Dark swirling industrial smoke curling off the outer flame tip
+          if (smokeTex) {
+            for (let i = 0; i < 5; i++) {
+              const phase = (t * 2.4 + i * 0.2) % 1;
+              const dist = 82 + phase * 108;
+              const sway = Math.sin(t * 7.5 + i * 2.1) * (12 + phase * 22);
+              const sp = this.fxSpritePool.acquire(smokeTex);
+              sp.blendMode = PIXI.BLEND_MODES.NORMAL;
+              sp.anchor.set(0.5);
+              sp.position.set(sx + ca * dist + px * sway, sy + sa * dist + py * sway);
+              const sz = 44 + phase * 48;
+              sp.width = sz;
+              sp.height = sz;
+              sp.rotation = a + phase * 2.1 + i * 1.3;
+              sp.tint = 0x574c44;
+              sp.alpha = (1 - phase) * 0.34 * intensity;
+            }
+          }
+          // 2) 16 overlapping roaring volumetric fire billows (white-hot nozzle -> amber mid -> ember red tips)
+          const puffs = 16;
+          for (let i = 0; i < puffs; i++) {
+            const phase = (t * 3.8 + i / puffs) % 1;
+            const dist = 12 + phase * 158;
+            const spread = Math.sin(t * 14 + i * 1.9) * (3 + phase * 20);
+            const sp = this.fxSpritePool.acquire(flameTex);
+            sp.blendMode = PIXI.BLEND_MODES.ADD;
+            sp.anchor.set(0.5);
+            sp.position.set(sx + ca * dist + px * spread, sy + sa * dist + py * spread);
+            const sz = 24 + phase * 58;
+            sp.width = sz * 1.15;
+            sp.height = sz * 0.92;
+            sp.rotation = a + Math.sin(t * 6 + i) * 0.65 + phase * (i % 2 === 0 ? 1.8 : -1.8);
+            sp.tint = phase < 0.28 ? 0xfff7cc : (phase < 0.65 ? 0xffae42 : 0xf95a22);
+            sp.alpha = Math.sin(Math.min(1, phase * 4.5) * Math.PI * 0.5) * (1 - phase * 0.82) * 0.92 * intensity;
+          }
+        } else {
+          // Fallback before texture finishes loading
+          const ft = t * 26;
+          const layers = [
+            { len: 164, spread: 42, col: 0xf97316, alpha: 0.58 * intensity },
+            { len: 100, spread: 20, col: 0xfef08a, alpha: 0.85 * intensity }
+          ];
+          for (let li = 0; li < layers.length; li++) {
+            const L = layers[li];
+            const sway = Math.sin(ft + li * 2.1) * (8 - li * 2);
+            const tipL = L.len * (0.92 + Math.sin(ft * 1.4 + li) * 0.1);
+            fx.beginFill(L.col, L.alpha);
+            fx.drawPolygon([
+              sx + px * 5, sy + py * 5,
+              sx + ca * tipL * 0.55 + px * L.spread * 0.7, sy + sa * tipL * 0.55 + py * L.spread * 0.7,
+              sx + ca * tipL + px * sway, sy + sa * tipL + py * sway,
+              sx + ca * tipL * 0.55 - px * L.spread * 0.7, sy + sa * tipL * 0.55 - py * L.spread * 0.7,
+              sx - px * 5, sy - py * 5
+            ]);
+            fx.endFill();
+          }
         }
         this._addLight(sx + ca * 28, sy + sa * 28, 72, 0xfef08a, 0.42 * intensity);
         this._addLight(sx + ca * 92, sy + sa * 92, 165, 0xf97316, 0.64 * intensity);
@@ -2799,14 +2813,16 @@
         const kind = pt.kind || 'shard';
 
         if (kind === 'smoke') {
-          const sp = this.debrisPool.acquire(this.smokeTex);
+          const sTex = this.getAssetTexture('fx.smokeCloud') || this.smokeTex;
+          const sp = this.debrisPool.acquire(sTex);
           sp.blendMode = PIXI.BLEND_MODES.NORMAL;
           sp.position.set(pt.x, pt.y);
-          const sz = (pt.size || 6) * (2.6 - a * 1.2);
+          const sz = (pt.size || 6) * (3.1 - a * 1.4);
           sp.width = sz;
           sp.height = sz;
+          sp.rotation = (pt.rot || i * 1.3) + (1 - a) * 0.9;
           sp.tint = col;
-          sp.alpha = a * 0.45;
+          sp.alpha = a * 0.52;
         } else if (kind === 'casing') {
           const sp = this.debrisPool.acquire(PIXI.Texture.WHITE);
           sp.blendMode = PIXI.BLEND_MODES.NORMAL;
