@@ -1902,7 +1902,15 @@ window.AppUI = {
     }
     if (bLvl('workshop') > 0) {
       ambientParts.push(
-        `<div style="left:48.5%; top:47.5%; z-index:115; animation-delay:0.9s;" class="town-lantern absolute w-20 h-20 rounded-full bg-amber-300/20 blur-xl pointer-events-none"></div>`
+        `<div style="left:48.5%; top:47.5%; z-index:115; animation-delay:0.9s;" class="town-lantern absolute w-20 h-20 rounded-full bg-amber-300/20 blur-xl pointer-events-none"></div>`,
+        // Спалахи зварювання біля Майстерні
+        `<div style="left:46.8%; top:46.2%; z-index:126;" class="town-weld absolute w-8 h-8 rounded-full bg-cyan-200/90 blur-sm pointer-events-none"></div>`
+      );
+    }
+    if (bLvl('hangar') > 0) {
+      ambientParts.push(
+        `<div style="left:59.0%; top:36.5%; z-index:115; animation-delay:1.2s;" class="town-lantern absolute w-22 h-22 rounded-full bg-sky-400/20 blur-xl pointer-events-none"></div>`,
+        `<div style="left:60.6%; top:37.2%; z-index:126; animation-delay:2.3s;" class="town-weld absolute w-8 h-8 rounded-full bg-amber-200/90 blur-sm pointer-events-none"></div>`
       );
     }
     if (bLvl('merchant') > 0) {
@@ -1917,7 +1925,10 @@ window.AppUI = {
     }
     if (bLvl('radar') > 0) {
       ambientParts.push(
-        `<div style="left:82.0%; top:31.5%; z-index:115; animation-delay:1.1s;" class="town-lantern absolute w-16 h-16 rounded-full bg-emerald-400/22 blur-xl pointer-events-none"></div>`
+        `<div style="left:82.0%; top:31.5%; z-index:115; animation-delay:1.1s;" class="town-lantern absolute w-16 h-16 rounded-full bg-emerald-400/22 blur-xl pointer-events-none"></div>`,
+        // Розбіжні радіохвилі Антени постачання
+        `<div style="left:82.0%; top:24.8%; z-index:126;" class="town-radar-wave absolute w-14 h-14 rounded-full border-2 border-emerald-400/75 pointer-events-none"></div>`,
+        `<div style="left:82.0%; top:24.8%; z-index:126; animation-delay:1.6s;" class="town-radar-wave absolute w-14 h-14 rounded-full border-2 border-emerald-300/60 pointer-events-none"></div>`
       );
     }
     if (bLvl('vault') > 0) {
@@ -1935,6 +1946,53 @@ window.AppUI = {
         `<div style="left:60.5%; top:85.0%; z-index:115; animation-delay:1.8s;" class="town-lantern absolute w-22 h-22 rounded-full bg-amber-400/22 blur-xl pointer-events-none"></div>`
       );
     }
+
+    // Припаркована обрана бурова машина на перехресті біля Шахти (працює на холостих із димком)
+    const activeRigId = save.selectedRig || 'standard';
+    const parkedRigUrl = (window.ASSET_PATHS.rig && (window.ASSET_PATHS.rig[activeRigId] || window.ASSET_PATHS.rig.chassis)) || '';
+    if (parkedRigUrl) {
+      ambientParts.push(
+        `<div style="left:39.2%; top:54.3%; z-index:52; transform:translate(-50%,-50%) rotate(22deg);" class="absolute w-14 h-9 rounded-full bg-black/55 blur-sm pointer-events-none"></div>`,
+        `<div style="left:41.0%; top:54.6%; z-index:52; transform:translate(-50%,-50%) rotate(22deg);" class="town-lantern absolute w-16 h-8 rounded-full bg-amber-300/25 blur-md pointer-events-none"></div>`,
+        `<img src="${smokeUrl}" alt="" draggable="false" style="left:38.2%; top:52.2%; z-index:55; animation-delay:0.5s;" class="town-smoke absolute w-6 h-6 object-contain pointer-events-none select-none" />`,
+        `<img src="${parkedRigUrl}" alt="" draggable="false" style="left:39.2%; top:53.4%; z-index:54;" class="town-rig-idle absolute w-14 h-auto object-contain pointer-events-none select-none drop-shadow-[0_3px_4px_rgba(0,0,0,0.85)]" />`
+      );
+    }
+
+    // Патрульні дрони-ремонтники, що літають маршрутами над базою
+    const townDroneUrl = (window.ASSET_PATHS.props && window.ASSET_PATHS.props.drone) || 'assets/props/drone.webp';
+    ambientParts.push(
+      `<div style="z-index:165;" class="town-drone-a absolute pointer-events-none select-none">
+        <div class="w-5 h-2.5 rounded-full bg-black/45 blur-[2px] translate-y-6 translate-x-1"></div>
+        <img src="${townDroneUrl}" alt="" draggable="false" class="w-7 h-7 object-contain -mt-2.5 drop-shadow-[0_0_6px_rgba(56,189,248,0.65)]" />
+      </div>`
+    );
+    if (bLvl('workshop') > 0 || bLvl('hangar') > 0) {
+      ambientParts.push(
+        `<div style="z-index:165; animation-delay:-9s;" class="town-drone-b absolute pointer-events-none select-none">
+          <div class="w-5 h-2.5 rounded-full bg-black/45 blur-[2px] translate-y-6 translate-x-1"></div>
+          <img src="${townDroneUrl}" alt="" draggable="false" class="w-7 h-7 object-contain -mt-2.5 drop-shadow-[0_0_6px_rgba(251,191,36,0.65)]" />
+        </div>`
+      );
+    }
+
+    // Теплі плями світла від вуличних ліхтарів уздовж доріг каньйону
+    const lampSpots = [
+      [21.6, 30.8, 0.2], [41.1, 44.3, 1.0], [34.1, 63.8, 1.7],
+      [60.7, 13.8, 0.6], [66.6, 32.8, 1.4], [67.7, 61.5, 2.1]
+    ];
+    for (const [lx, ly, ld] of lampSpots) {
+      ambientParts.push(
+        `<div style="left:${lx}%; top:${ly}%; z-index:40; animation-delay:${ld}s;" class="town-lantern absolute w-10 h-10 rounded-full bg-amber-300/28 blur-md pointer-events-none"></div>`
+      );
+    }
+
+    // М'які тіні хмар, що повільно пропливають через каньйон
+    ambientParts.push(
+      `<div style="left:0; top:12%; width:46%; height:36%; z-index:180;" class="town-cloud-shadow absolute rounded-full bg-black/45 blur-3xl pointer-events-none"></div>`,
+      `<div style="left:0; top:48%; width:52%; height:38%; z-index:180; animation-delay:-17s;" class="town-cloud-shadow absolute rounded-full bg-black/40 blur-3xl pointer-events-none"></div>`
+    );
+
     // Легкі теплі іскри з димарів бази
     const emberSpots = [
       [37.8, 12.0, 0.0], [39.2, 14.2, 1.4], [31.2, 47.0, 2.2],

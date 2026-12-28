@@ -265,6 +265,63 @@
       animation: townEmberDrift 4.8s ease-out infinite;
       box-shadow: 0 0 8px 2px rgba(251, 146, 60, 0.75);
     }
+    @keyframes townRigIdle {
+      0%, 100% { transform: translate(-50%, -50%) rotate(22deg) translateY(0px); }
+      50% { transform: translate(-50%, -50%) rotate(22deg) translateY(-1.5px); }
+    }
+    .town-rig-idle {
+      animation: townRigIdle 0.42s ease-in-out infinite;
+    }
+    @keyframes townRadarWave {
+      0% { transform: translate(-50%, -50%) scale(0.25); opacity: 0.75; }
+      100% { transform: translate(-50%, -50%) scale(2.6); opacity: 0; }
+    }
+    .town-radar-wave {
+      animation: townRadarWave 3.2s ease-out infinite;
+    }
+    @keyframes townWeldFlash {
+      0%, 72%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+      74% { opacity: 0.95; transform: translate(-50%, -50%) scale(1.15); }
+      76% { opacity: 0.15; transform: translate(-50%, -50%) scale(0.7); }
+      78% { opacity: 1; transform: translate(-50%, -50%) scale(1.3); }
+      81% { opacity: 0.25; transform: translate(-50%, -50%) scale(0.8); }
+      83% { opacity: 0.85; transform: translate(-50%, -50%) scale(1.05); }
+      87% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+    }
+    .town-weld {
+      animation: townWeldFlash 4.6s linear infinite;
+    }
+    @keyframes townDroneRouteA {
+      0%   { left: 32%; top: 50%; transform: translate(-50%, -50%) rotate(15deg); }
+      25%  { left: 48%; top: 44%; transform: translate(-50%, -50%) rotate(-12deg); }
+      50%  { left: 58%; top: 34%; transform: translate(-50%, -50%) rotate(-30deg); }
+      75%  { left: 42%; top: 24%; transform: translate(-50%, -50%) rotate(155deg); }
+      100% { left: 32%; top: 50%; transform: translate(-50%, -50%) rotate(15deg); }
+    }
+    @keyframes townDroneRouteB {
+      0%   { left: 72%; top: 58%; transform: translate(-50%, -50%) rotate(-140deg); }
+      33%  { left: 44%; top: 64%; transform: translate(-50%, -50%) rotate(-25deg); }
+      66%  { left: 56%; top: 48%; transform: translate(-50%, -50%) rotate(35deg); }
+      100% { left: 72%; top: 58%; transform: translate(-50%, -50%) rotate(-140deg); }
+    }
+    .town-drone-a {
+      animation: townDroneRouteA 22s ease-in-out infinite;
+    }
+    .town-drone-b {
+      animation: townDroneRouteB 26s ease-in-out infinite;
+    }
+    @keyframes townCloudDrift {
+      0%   { transform: translate(-25%, -10%) rotate(-14deg); opacity: 0; }
+      15%  { opacity: 0.22; }
+      85%  { opacity: 0.22; }
+      100% { transform: translate(120%, 22%) rotate(-14deg); opacity: 0; }
+    }
+    .town-cloud-shadow {
+      animation: townCloudDrift 34s linear infinite;
+    }
+    .town-building-btn:active {
+      transform: translate(-50%, -62%) scale(0.94) !important;
+    }
   </style>
 </head>
 <body class="antialiased">
@@ -285,16 +342,16 @@
     <div id="toastBox" style="bottom: calc(20px + env(safe-area-inset-bottom));" class="hidden fixed left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-stone-900/95 border border-amber-400/60 text-amber-200 text-xs font-bold shadow-2xl pointer-events-none"></div>
   </div>
 
-  <script src="js/vendor/pixi.min.js?v=20261228p"></script>
-  <script src="js/i18n.js?v=20261228p"></script>
-  <script src="js/assets.js?v=20261228p"></script>
-  <script src="js/rig.js?v=20261228p"></script>
-  <script src="js/meta.js?v=20261228p"></script>
-  <script src="js/perks.js?v=20261228p"></script>
-  <script src="js/audio_haptics.js?v=20261228p"></script>
-  <script src="js/pixi_engine.js?v=20261228p"></script>
-  <script src="js/mine.js?v=20261228p"></script>
-  <script src="js/app.js?v=20261228p"></script>
+  <script src="js/vendor/pixi.min.js?v=20261228q"></script>
+  <script src="js/i18n.js?v=20261228q"></script>
+  <script src="js/assets.js?v=20261228q"></script>
+  <script src="js/rig.js?v=20261228q"></script>
+  <script src="js/meta.js?v=20261228q"></script>
+  <script src="js/perks.js?v=20261228q"></script>
+  <script src="js/audio_haptics.js?v=20261228q"></script>
+  <script src="js/pixi_engine.js?v=20261228q"></script>
+  <script src="js/mine.js?v=20261228q"></script>
+  <script src="js/app.js?v=20261228q"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {
