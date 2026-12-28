@@ -302,15 +302,15 @@ window.getSmelterConfigForSave = function getSmelterConfigForSave(save) {
   const mult = window.getMineGoldMult ? window.getMineGoldMult(mineLvl) : 1;
   // Апгрейд Плавильні відкриває 2-й і 3-й тиглі + дає знижку на переплавку (-10% на LV.2, -20% на LV.3)
   const discount = lvl === 3 ? 0.80 : (lvl === 2 ? 0.90 : 1.00);
-  // Ціна 1 злитка ~1.5–2 переможні заїзди золота (рідкісна валюта без зайвого гринду)
+  // Однакова ціна для всіх 3 тиглів (~1.5–2 переможні заїзди золота)
   const scaledGoldCost = Math.round((900 * mult * discount) / 50) * 50;
-  // Час плавки: 6 хв за 1-й тигель, 10 хв за 2-й паралельно, 15 хв за 3-й паралельно (без 24-годинних таймерів!)
-  const activeJobs = (save && save.smelter && Array.isArray(save.smelter.jobs)) ? save.smelter.jobs.length : 0;
-  const minsBySlot = [6, 10, 15];
-  const mins = minsBySlot[Math.min(2, activeJobs)];
+  // Фіксовані тиглі за часом: Тигель 1 = 6 хв, Тигель 2 = 10 хв, Тигель 3 = 15 хв
+  const slotMins = [6, 10, 15];
+  const mins = slotMins[0];
   return {
     goldCost: Math.max(850, scaledGoldCost),
     maxSlots: lvl,
+    slotMins,
     durationMs: mins * 60 * 1000,
     durationMin: mins,
     discountPct: Math.round((1 - discount) * 100),
@@ -585,42 +585,66 @@ window.loadSave = function loadSave() {
 
 window.getSmelterStatus = function getSmelterStatus(save, nowMs = Date.now()) {
   const cfg = window.getSmelterConfigForSave(save);
+  const slotMins = cfg.slotMins || [6, 10, 15];
   const rawJobs = (save && save.smelter && Array.isArray(save.smelter.jobs)) ? save.smelter.jobs : [];
+  const usedSlots = new Set();
+  const slotJobs = Array.from({ length: cfg.maxSlots }, () => null);
   const jobs = rawJobs.map((j, idx) => {
-    const dur = j.durationMs || cfg.durationMs;
+    let slot = typeof j.slot === 'number' && j.slot >= 0 && j.slot < 3 ? j.slot : idx;
+    while (usedSlots.has(slot) && slot < 3) slot++;
+    if (usedSlots.has(slot)) slot = idx;
+    usedSlots.add(slot);
+    const durMin = slotMins[Math.min(2, slot)];
+    const dur = j.durationMs || (durMin * 60 * 1000);
     const elapsed = Math.max(0, nowMs - j.startedAt);
     const remainingMs = Math.max(0, dur - elapsed);
     const progress = Math.min(1, elapsed / dur);
-    return { idx, startedAt: j.startedAt, durationMs: dur, remainingMs, progress, ready: remainingMs <= 0 };
+    const info = { idx, slot, startedAt: j.startedAt, durationMs: dur, durationMin: Math.round(dur / 60000), remainingMs, progress, ready: remainingMs <= 0 };
+    if (slot >= 0 && slot < cfg.maxSlots) slotJobs[slot] = info;
+    return info;
   });
   const readyCount = jobs.filter(j => j.ready).length;
   const activeCount = jobs.length - readyCount;
-  const freeSlots = Math.max(0, cfg.maxSlots - jobs.length);
-  return { jobs, readyCount, activeCount, freeSlots, maxSlots: cfg.maxSlots, durationMin: cfg.durationMin, lvl: cfg.lvl };
+  const freeSlots = slotJobs.filter(s => !s).length;
+  return { jobs, slotJobs, readyCount, activeCount, freeSlots, maxSlots: cfg.maxSlots, slotMins, durationMin: cfg.durationMin, lvl: cfg.lvl };
 };
 
-window.startSmeltJob = function startSmeltJob(save, nowMs = Date.now()) {
+window.startSmeltJob = function startSmeltJob(save, slotIdx, nowMs = Date.now()) {
   const cfg = window.getSmelterConfigForSave(save);
+  const slotMins = cfg.slotMins || [6, 10, 15];
   if (!save.smelter || !Array.isArray(save.smelter.jobs)) save.smelter = { jobs: [] };
-  if (save.smelter.jobs.length >= cfg.maxSlots) return { ok: false, reason: 'full' };
+  const sm = window.getSmelterStatus(save, nowMs);
+  let targetSlot = (typeof slotIdx === 'number' && slotIdx >= 0 && slotIdx < cfg.maxSlots) ? slotIdx : -1;
+  if (targetSlot >= 0) {
+    if (sm.slotJobs[targetSlot]) return { ok: false, reason: 'full' };
+  } else {
+    targetSlot = sm.slotJobs.findIndex(s => !s);
+    if (targetSlot < 0) return { ok: false, reason: 'full' };
+  }
   if ((save.gold || 0) < cfg.goldCost) return { ok: false, reason: 'gold' };
+  const durMin = slotMins[Math.min(2, targetSlot)];
+  const durMs = durMin * 60 * 1000;
   save.gold -= cfg.goldCost;
-  save.smelter.jobs.push({ startedAt: nowMs, durationMs: cfg.durationMs });
+  // Normalize existing jobs to keep their fixed slots intact
+  save.smelter.jobs = sm.jobs.map(j => ({ slot: j.slot, startedAt: j.startedAt, durationMs: j.durationMs }));
+  save.smelter.jobs.push({ slot: targetSlot, startedAt: nowMs, durationMs: durMs });
+  save.smelter.jobs.sort((a, b) => a.slot - b.slot);
   window.writeSave(save);
-  return { ok: true };
+  return { ok: true, slot: targetSlot, durationMin: durMin };
 };
 
-window.claimSmeltJobs = function claimSmeltJobs(save, nowMs = Date.now()) {
-  const cfg = window.SMELTER_CONFIG;
+window.claimSmeltJobs = function claimSmeltJobs(save, nowMs = Date.now(), slotIdx) {
   if (!save.smelter || !Array.isArray(save.smelter.jobs)) return 0;
+  const sm = window.getSmelterStatus(save, nowMs);
+  const onlySlot = typeof slotIdx === 'number' && slotIdx >= 0 && slotIdx < 3 ? slotIdx : -1;
   let claimed = 0;
   const remaining = [];
-  for (const j of save.smelter.jobs) {
-    const dur = j.durationMs || cfg.durationMs;
-    if (nowMs - j.startedAt >= dur) {
+  for (const j of sm.jobs) {
+    const matchSlot = onlySlot < 0 || j.slot === onlySlot;
+    if (matchSlot && j.ready) {
       claimed++;
     } else {
-      remaining.push(j);
+      remaining.push({ slot: j.slot, startedAt: j.startedAt, durationMs: j.durationMs });
     }
   }
   if (claimed > 0) {

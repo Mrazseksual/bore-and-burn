@@ -428,9 +428,9 @@ window.AppUI = {
     this.render();
   },
 
-  startSmelting() {
+  startSmelting(slotIdx) {
     const save = window.AppState.save;
-    const res = window.startSmeltJob(save);
+    const res = window.startSmeltJob(save, slotIdx);
     if (!res.ok) {
       if (res.reason === 'gold') {
         const sCfg = window.getSmelterConfigForSave(save);
@@ -442,13 +442,13 @@ window.AppUI = {
     }
     window.MineGame.ensureAudio();
     window.MineGame.beep(260, 0.12, 'sawtooth', 0.04, 140);
-    this.showToast(window.I18N.t('smelter.started_toast'));
+    this.showToast(window.I18N.t('smelter.started_toast', { min: res.durationMin || 6 }));
     this.render();
   },
 
-  claimSmeltedIngots() {
+  claimSmeltedIngots(slotIdx) {
     const save = window.AppState.save;
-    const n = window.claimSmeltJobs(save);
+    const n = window.claimSmeltJobs(save, Date.now(), slotIdx);
     if (n <= 0) return;
     window.MineGame.ensureAudio();
     window.MineGame.beep(640, 0.14, 'triangle', 0.06, 220);
@@ -2842,12 +2842,12 @@ window.AppUI = {
       const isUk = window.I18N.lang !== 'en';
       const cfg = window.getSmelterConfigForSave(save);
       const sm = window.getSmelterStatus(save);
-      const canStart = sm.freeSlots > 0 && save.gold >= cfg.goldCost;
 
       const slotsHTML = Array.from({ length: sm.maxSlots }, (_, i) => {
-        const job = sm.jobs[i];
+        const job = (sm.slotJobs && sm.slotJobs[i]) || null;
+        const slotMins = (sm.slotMins || [6, 10, 15])[Math.min(2, i)];
+        const canStartSlot = !job && save.gold >= cfg.goldCost;
         if (!job) {
-          const slotMins = [6, 10, 15][Math.min(2, sm.jobs.length)];
           return `
             <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${cCommon}');">
               <div class="min-w-0">
@@ -2856,10 +2856,10 @@ window.AppUI = {
               </div>
               <button
                 type="button"
-                ${canStart ? '' : 'disabled'}
-                onclick="AppUI.startSmelting()"
+                ${canStartSlot ? '' : 'disabled'}
+                onclick="AppUI.startSmelting(${i})"
                 class="shrink-0 px-2.5 py-1.5 rounded text-[10px] font-black uppercase tracking-wide transition ${
-                  canStart
+                  canStartSlot
                     ? 'bg-gradient-to-b from-orange-400 to-amber-600 border border-amber-200/70 text-stone-950 hover:brightness-110 cursor-pointer'
                     : 'bg-stone-900/80 text-stone-500 border border-stone-700 cursor-not-allowed'
                 }">
@@ -2877,7 +2877,7 @@ window.AppUI = {
               </div>
               <button
                 type="button"
-                onclick="AppUI.claimSmeltedIngots()"
+                onclick="AppUI.claimSmeltedIngots(${i})"
                 class="shrink-0 px-2.5 py-1.5 rounded bg-gradient-to-b from-emerald-400 to-emerald-600 border border-emerald-200/80 text-stone-950 font-black text-[10px] uppercase tracking-wide hover:brightness-110 cursor-pointer">
                 ${t('smelter.claim_one')}
               </button>
