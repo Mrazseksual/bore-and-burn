@@ -1479,8 +1479,9 @@ window.MineGame = {
     const rMult = (window.PERK_RARITIES && window.PERK_RARITIES[rarity]) ? window.PERK_RARITIES[rarity].mult : 1.0;
 
     if (perkId === 'repair') {
-      p.maxHp += 15;
-      p.hp = Math.min(p.maxHp, p.hp + 35);
+      const hpBonus = Math.max(12, Math.round(p.maxHp * 0.12));
+      p.maxHp += hpBonus;
+      p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.30));
     } else if (p.perks[perkId] !== undefined) {
       const prevLvl = p.perks[perkId] || 0;
       const targetLvl = (typeof offer === 'object' && offer.nextLvl && prevLvl === 0)
@@ -1609,7 +1610,8 @@ window.MineGame = {
         const needKills = this.hasEvolution('blood_saw') ? 3 : 5;
         if (p.leechKills >= needKills) {
           p.leechKills = 0;
-          const heal = 6 + Math.round(this.getPerkPower('leech') * 4);
+          const lpwr = this.getPerkPower('leech');
+          const heal = Math.max(3, Math.round(p.maxHp * Math.min(0.14, 0.04 + lpwr * 0.02)));
           p.hp = Math.min(p.maxHp, p.hp + heal);
           this.addFloater(p.x, p.y - 26, `+${heal} HP`, '#4ade80', 13);
         }
@@ -1690,7 +1692,7 @@ window.MineGame = {
         const nx = d > 1 ? dx / d : 1, ny = d > 1 ? dy / d : 0;
         e.x += nx * 38;
         e.y += ny * 38;
-        this.damageEnemy(e, dmg, { isFire: true, isExplosion: true, burn: 3.0, burnDps: 10 + pwr * 4 });
+        this.damageEnemy(e, dmg, { isFire: true, isExplosion: true, burn: 3.0, burnDps: p.baseTurretDmg * (0.45 + pwr * 0.16) });
         if (this.hasSynergy('storm_core')) {
           const jumps = this.hasEvolution('storm_core') ? 5 : 2;
           this.triggerChainLightning(e.x, e.y, e, p.baseTurretDmg * 0.72, jumps);
@@ -1728,7 +1730,7 @@ window.MineGame = {
         r: hellEvo ? 68 : 44,
         life: hellEvo ? 5.5 : 3.5,
         maxLife: hellEvo ? 5.5 : 3.5,
-        dps: (hellEvo ? 24 : 16) + pwr * 6
+        dps: p.baseTurretDmg * ((hellEvo ? 1.2 : 0.8) + pwr * 0.28)
       });
     }
     for (const e of st.enemies) {
@@ -1744,7 +1746,7 @@ window.MineGame = {
           isFire: hell,
           stun: 1.4 + pwr * 0.25,
           burn: hell ? 3.5 : 0,
-          burnDps: hell ? 18 + pwr * 5 : 0
+          burnDps: hell ? p.baseTurretDmg * (0.85 + pwr * 0.24) : 0
         });
       }
     }
@@ -1781,7 +1783,7 @@ window.MineGame = {
     const r1 = Math.min(st.totalRows - 2, Math.floor((fy + radius) / TILE));
     const c0 = Math.max(1, Math.floor((fx - radius) / TILE));
     const c1 = Math.min(st.totalCols - 2, Math.floor((fx + radius) / TILE));
-    const blockDmg = 5 + pwr * 4.5;
+    const blockDmg = p.drillDps * (0.35 + pwr * 0.16);
     for (let rr = r0; rr <= r1; rr++) {
       for (let cc = c0; cc <= c1; cc++) {
         const cell = st.grid[rr][cc];
@@ -1845,7 +1847,8 @@ window.MineGame = {
       if (p.leechBlocks >= 4 && (st.elapsed - (p.leechBlockCd || -99)) >= 2.2) {
         p.leechBlocks = 0;
         p.leechBlockCd = st.elapsed;
-        const heal = 2 + Math.min(3, Math.floor(this.getPerkPower('leech') * 0.8));
+        const lpwr = this.getPerkPower('leech');
+        const heal = Math.max(2, Math.round(p.maxHp * Math.min(0.04, 0.015 + lpwr * 0.005)));
         p.hp = Math.min(p.maxHp, p.hp + heal);
         this.addFloater(p.x, p.y - 24, `+${heal} HP`, '#4ade80', 12);
       } else if (p.leechBlocks >= 4) {
@@ -2835,7 +2838,7 @@ window.MineGame = {
         r: 22 + pwr * 4,
         life: 3.6 + pwr * 0.5,
         maxLife: 3.6 + pwr * 0.5,
-        dps: 12 + pwr * 6
+        dps: p.baseTurretDmg * (0.65 + pwr * 0.28)
       });
     }
 
@@ -2890,7 +2893,7 @@ window.MineGame = {
       for (const e of st.enemies) {
         if (e.hp <= 0) continue;
         if (Math.hypot(e.x - p.x, e.y - p.y) <= flameR) {
-          this.damageEnemy(e, p.baseTurretDmg * (0.4 + pwr * 0.2), { isFire: true, burn: 2.5, burnDps: 10 + pwr * 4 });
+          this.damageEnemy(e, p.baseTurretDmg * (0.4 + pwr * 0.2), { isFire: true, burn: 2.5, burnDps: p.baseTurretDmg * (0.42 + pwr * 0.16) });
           hitAny = true;
         }
       }
@@ -3061,7 +3064,7 @@ window.MineGame = {
         y: p.y - Math.sin(p.angle) * 24,
         life: 14,
         maxLife: 14,
-        dps: 22 + pwr * 12
+        dps: p.baseTurretDmg * (1.1 + pwr * 0.50)
       });
       if (st.pylons.length > 7) st.pylons.shift();
     }
@@ -3094,7 +3097,7 @@ window.MineGame = {
         r: 95 + pwr * 14,
         life: 4.0 + pwr * 0.4,
         maxLife: 4.0 + pwr * 0.4,
-        dps: 8 + pwr * 5
+        dps: p.baseTurretDmg * (0.40 + pwr * 0.22)
       });
     }
     for (let i = st.gravWells.length - 1; i >= 0; i--) {
@@ -3187,7 +3190,7 @@ window.MineGame = {
         const rr = Math.floor(py / TILE), cc = Math.floor(px / TILE);
         const cell = st.grid[rr] && st.grid[rr][cc];
         if (cell && cell.type !== B_EMPTY && cell.type !== B_WALL) {
-          cell.hp -= 12 + pwr * 4;
+          cell.hp -= p.drillDps * (0.55 + pwr * 0.20);
           if (cell.hp <= 0) this.onBlockBroken(rr, cc, cell, true);
         }
       }
