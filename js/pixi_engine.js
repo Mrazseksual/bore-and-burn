@@ -836,18 +836,24 @@
       // 2) Launch bay, rails, armored blast doors, and outer wall bevels
       this._drawLaunchBay(bg, st, minY, maxY);
 
-      // 3) Track decals & persistent combat decals (blast scorch + bug ichor)
+      // 3) Track decals & persistent hand-painted scorch decals (charred soot marks, no flat neon circles!)
       if (st.scorchDecals && st.scorchDecals.length) {
-        for (let i = 0; i < st.scorchDecals.length; i++) {
-          const sd = st.scorchDecals[i];
-          if (sd.x < minX || sd.x > maxX || sd.y < minY || sd.y > maxY) continue;
-          const col = parseHex(sd.color, 0x090706);
-          bg.beginFill(col, sd.alpha * 0.55);
-          bg.drawCircle(sd.x, sd.y, sd.r);
-          bg.endFill();
-          bg.beginFill(col, sd.alpha * 0.85);
-          bg.drawCircle(sd.x + Math.cos(sd.rot) * sd.r * 0.18, sd.y + Math.sin(sd.rot) * sd.r * 0.18, sd.r * 0.56);
-          bg.endFill();
+        const scorchTex = this.getAssetTexture('fx.scorchSplat');
+        if (scorchTex) {
+          for (let i = 0; i < st.scorchDecals.length; i++) {
+            const sd = st.scorchDecals[i];
+            if (sd.x < minX || sd.x > maxX || sd.y < minY || sd.y > maxY) continue;
+            const sp = this.propPool.acquire(scorchTex);
+            sp.anchor.set(0.5);
+            sp.position.set(sd.x, sd.y);
+            const sz = Math.max(24, sd.r * 2.45);
+            sp.width = sz;
+            sp.height = sz;
+            sp.rotation = sd.rot || 0;
+            // Keep scorch marks grounded & atmospheric (natural soot, slightly tinted for blasts)
+            sp.tint = 0x9c8e82;
+            sp.alpha = Math.min(0.62, (sd.alpha || 0.45) * 0.95);
+          }
         }
       }
       if (st.trackDecals && st.trackDecals.length) {

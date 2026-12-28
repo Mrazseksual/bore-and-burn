@@ -1947,18 +1947,6 @@ window.AppUI = {
       );
     }
 
-    // Припаркована обрана бурова машина на перехресті біля Шахти (працює на холостих із димком)
-    const activeRigId = save.selectedRig || 'standard';
-    const parkedRigUrl = (window.ASSET_PATHS.rig && (window.ASSET_PATHS.rig[activeRigId] || window.ASSET_PATHS.rig.chassis)) || '';
-    if (parkedRigUrl) {
-      ambientParts.push(
-        `<div style="left:39.2%; top:54.3%; z-index:52; transform:translate(-50%,-50%) rotate(22deg);" class="absolute w-14 h-9 rounded-full bg-black/55 blur-sm pointer-events-none"></div>`,
-        `<div style="left:41.0%; top:54.6%; z-index:52; transform:translate(-50%,-50%) rotate(22deg);" class="town-lantern absolute w-16 h-8 rounded-full bg-amber-300/25 blur-md pointer-events-none"></div>`,
-        `<img src="${smokeUrl}" alt="" draggable="false" style="left:38.2%; top:52.2%; z-index:55; animation-delay:0.5s;" class="town-smoke absolute w-6 h-6 object-contain pointer-events-none select-none" />`,
-        `<img src="${parkedRigUrl}" alt="" draggable="false" style="left:39.2%; top:53.4%; z-index:54;" class="town-rig-idle absolute w-14 h-auto object-contain pointer-events-none select-none drop-shadow-[0_3px_4px_rgba(0,0,0,0.85)]" />`
-      );
-    }
-
     // Патрульні дрони-ремонтники, що літають маршрутами над базою
     const townDroneUrl = (window.ASSET_PATHS.props && window.ASSET_PATHS.props.drone) || 'assets/props/drone.webp';
     ambientParts.push(

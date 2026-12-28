@@ -152,13 +152,14 @@ window.ASSET_PATHS = {
   fx: {
     flamePuff: 'assets/fx/flame_puff.webp',
     smokeCloud: 'assets/fx/smoke_cloud.webp',
-    floorCrack: 'assets/fx/floor_crack.webp'
+    floorCrack: 'assets/fx/floor_crack.webp',
+    scorchSplat: 'assets/fx/scorch_splat.webp'
   }
 };
 
 window.IMAGES = {};
 
-window.ASSET_VER = '20261228s';
+window.ASSET_VER = '20261228t';
 
 window.loadConfiguredAssets = function loadConfiguredAssets() {
   function walk(group, prefix) {
