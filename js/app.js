@@ -1683,21 +1683,21 @@ window.AppUI = {
       },
       {
         id: 'radar',
-        x: 82.0, y: 34.5, w: 8.6,
+        x: 82.0, y: 34.0, w: 9.2,
         sprite: bLvl('radar') > 0 ? bPaths.radar : bPaths.ruins,
         title: t('building.radar.name'),
         unlocked: bLvl('radar') > 0
       },
       {
         id: 'workshop',
-        x: 48.5, y: 48.5, w: 11.8,
+        x: 48.5, y: 47.5, w: 11.8,
         sprite: bLvl('workshop') > 0 ? bPaths.workshop : bPaths.ruins,
         title: t('building.workshop.name'),
         unlocked: bLvl('workshop') > 0
       },
       {
         id: 'hangar',
-        x: 59.0, y: 37.5, w: 12.2,
+        x: 59.0, y: 36.5, w: 12.2,
         sprite: bLvl('hangar') > 0 ? bPaths.hangar : bPaths.ruins,
         title: t('building.hangar.name'),
         unlocked: bLvl('hangar') > 0,
@@ -1705,7 +1705,7 @@ window.AppUI = {
       },
       {
         id: 'mine',
-        x: 30.8, y: 53.5, w: 11.8,
+        x: 30.8, y: 53.0, w: 11.8,
         sprite: bPaths.mine,
         title: t('building.mine.name'),
         unlocked: true,
@@ -1713,7 +1713,7 @@ window.AppUI = {
       },
       {
         id: 'automine',
-        x: 74.5, y: 62.0, w: 11.8,
+        x: 74.5, y: 61.5, w: 11.8,
         sprite: bLvl('automine') > 0 ? bPaths.automine : bPaths.ruins,
         title: t('building.automine.name'),
         unlocked: bLvl('automine') > 0,
@@ -1721,7 +1721,7 @@ window.AppUI = {
       },
       {
         id: 'merchant',
-        x: 41.5, y: 68.0, w: 11.6,
+        x: 41.5, y: 67.5, w: 11.6,
         sprite: bLvl('merchant') > 0 ? bPaths.merchant : bPaths.ruins,
         title: t('building.merchant.name'),
         unlocked: bLvl('merchant') > 0,
@@ -1729,23 +1729,23 @@ window.AppUI = {
       },
       {
         id: 'guild',
-        x: 56.5, y: 72.0, w: 11.4,
-        sprite: bPaths.guild || bPaths.merchant,
+        x: 60.5, y: 86.0, w: 11.6,
+        sprite: bLvl('guild') > 0 ? bPaths.guild : bPaths.ruins,
         title: t('building.guild.name'),
-        unlocked: true,
+        unlocked: bLvl('guild') > 0,
         highlight: (typeof window.getClaimableRetentionCount === 'function' ? window.getClaimableRetentionCount(save) : 0) > 0
       },
       {
         id: 'vault',
-        x: 24.0, y: 31.0, w: 11.0,
-        sprite: bLvl('vault') > 0 ? (bPaths.vault || bPaths.smelter) : bPaths.ruins,
+        x: 23.0, y: 19.5, w: 11.4,
+        sprite: bLvl('vault') > 0 ? bPaths.vault : bPaths.ruins,
         title: t('building.vault.name'),
         unlocked: bLvl('vault') > 0
       },
       {
         id: 'arsenal',
-        x: 78.0, y: 19.5, w: 11.2,
-        sprite: bLvl('arsenal') > 0 ? (bPaths.arsenal || bPaths.hangar) : bPaths.ruins,
+        x: 14.5, y: 34.0, w: 11.6,
+        sprite: bLvl('arsenal') > 0 ? bPaths.arsenal : bPaths.ruins,
         title: t('building.arsenal.name'),
         unlocked: bLvl('arsenal') > 0
       }
@@ -2193,68 +2193,68 @@ window.AppUI = {
     if (!modal) return '';
 
     if (modal === 'mine_select') {
-      const mFrame = window.ASSET_PATHS.ui.mineSelectFrame || window.ASSET_PATHS.ui.modalFrame;
       const mp = window.getMineParams(save);
       const isUk = window.I18N.lang !== 'en';
       const goldMult = window.getMineGoldMult ? window.getMineGoldMult(mp.level) : 1;
       const armed = Array.isArray(save.activeConsumables) ? save.activeConsumables : [];
-      const mutName = mp.mutator ? t(`mut.${mp.mutator.id}.name`) : (isUk ? 'Стандартна шахта' : 'Standard Mine');
-      const mutDesc = mp.mutator ? t(`mut.${mp.mutator.id}.desc`) : (isUk ? 'Чистий спуск без модифікаторів' : 'Clean descent with no mutators');
+      const mutLabel = mp.mutator ? t(`mutator.${mp.mutator.id}`) : (isUk ? 'Чистий спуск без модифікаторів' : 'Clean descent with no anomalies');
       const unit = isUk ? 'м' : 'm';
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
-          <div class="ui-frame-mine-select w-full max-w-md space-y-2.5 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
-            <div class="text-center space-y-0.5">
-              <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${isUk ? 'ВИБІР РІВНЯ ШАХТИ' : 'SELECT MINE LEVEL'}</h2>
-              <p class="text-[11px] text-stone-300">${isUk ? `Відкрито рівнів: ${mp.maxUnlocked}` : `Unlocked levels: ${mp.maxUnlocked}`}</p>
+        <div class="bscreen bscreen-mine">
+          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-3 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
+            <div class="text-center space-y-0.5 pt-1">
+              <h2 class="text-lg sm:text-xl font-black uppercase tracking-wider text-amber-300 drop-shadow">${isUk ? 'ВИБІР РІВНЯ ШАХТИ' : 'SELECT MINE LEVEL'}</h2>
+              <p class="text-xs text-stone-300/90">${isUk ? `Відкрито рівнів: ${mp.maxUnlocked}` : `Unlocked levels: ${mp.maxUnlocked}`}</p>
             </div>
 
-            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-stone-950/90 border border-amber-500/45">
-              <button type="button" onclick="AppUI.stepMineLevel(-1)" ${mp.level <= 1 ? 'disabled' : ''} class="w-10 h-10 rounded-lg border font-black text-base flex items-center justify-center ${mp.level > 1 ? 'bg-stone-800 border-amber-400/70 text-amber-200 hover:brightness-110 cursor-pointer' : 'bg-stone-900 border-stone-800 text-stone-600 cursor-not-allowed'}">◀</button>
-              <div class="text-center flex-1">
-                <div class="text-xl font-mono font-black text-amber-300 leading-none">LV.${mp.level}</div>
-                <div class="text-[10px] font-bold text-stone-400 mt-1">${mp.level === mp.maxUnlocked ? (isUk ? 'НОВИЙ РУБІЖ' : 'FRONTIER') : (isUk ? 'ПОВТОРНИЙ ЗАЇЗД' : 'REPLAY')}</div>
+            <div class="flex-1 flex flex-col justify-center gap-3">
+              <div class="bcard bcard-gold flex items-center justify-between gap-3">
+                <button type="button" onclick="AppUI.stepMineLevel(-1)" ${mp.level <= 1 ? 'disabled' : ''} class="w-12 h-12 rounded-xl border font-black text-lg flex items-center justify-center shrink-0 ${mp.level > 1 ? 'bg-stone-900/90 border-amber-400/70 text-amber-200 hover:brightness-110 active:scale-95 cursor-pointer' : 'bg-stone-950/70 border-stone-800 text-stone-600 cursor-not-allowed'}">◀</button>
+                <div class="text-center flex-1 min-w-0">
+                  <div class="text-3xl font-mono font-black text-amber-300 leading-none">LV.${mp.level}</div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-amber-100/80 mt-1.5">${mp.level === mp.maxUnlocked ? (isUk ? 'НОВИЙ РУБІЖ' : 'FRONTIER') : (isUk ? 'ПОВТОРНИЙ ЗАЇЗД' : 'REPLAY')}</div>
+                </div>
+                <button type="button" onclick="AppUI.stepMineLevel(1)" ${mp.level >= mp.maxUnlocked ? 'disabled' : ''} class="w-12 h-12 rounded-xl border font-black text-lg flex items-center justify-center shrink-0 ${mp.level < mp.maxUnlocked ? 'bg-stone-900/90 border-amber-400/70 text-amber-200 hover:brightness-110 active:scale-95 cursor-pointer' : 'bg-stone-950/70 border-stone-800 text-stone-600 cursor-not-allowed'}">▶</button>
               </div>
-              <button type="button" onclick="AppUI.stepMineLevel(1)" ${mp.level >= mp.maxUnlocked ? 'disabled' : ''} class="w-10 h-10 rounded-lg border font-black text-base flex items-center justify-center ${mp.level < mp.maxUnlocked ? 'bg-stone-800 border-amber-400/70 text-amber-200 hover:brightness-110 cursor-pointer' : 'bg-stone-900 border-stone-800 text-stone-600 cursor-not-allowed'}">▶</button>
+
+              <div class="grid grid-cols-3 gap-2 text-center font-mono">
+                <div class="bcard py-3 px-2">
+                  <div class="text-[10px] text-stone-400 uppercase font-bold">${isUk ? 'Глибина' : 'Depth'}</div>
+                  <div class="text-base font-black text-stone-100 mt-0.5">${mp.displayDepth}${unit}</div>
+                </div>
+                <div class="bcard py-3 px-2">
+                  <div class="text-[10px] text-stone-400 uppercase font-bold">${isUk ? 'Час' : 'Time'}</div>
+                  <div class="text-base font-black text-amber-200 mt-0.5">${window.formatTimeMMSS(mp.surviveSec)}</div>
+                </div>
+                <div class="bcard py-3 px-2">
+                  <div class="text-[10px] text-stone-400 uppercase font-bold">${isUk ? 'Золото' : 'Gold'}</div>
+                  <div class="text-base font-black text-amber-300 mt-0.5">×${goldMult >= 10 ? Math.round(goldMult) : goldMult.toFixed(1)}</div>
+                </div>
+              </div>
+
+              <div class="bcard flex items-center gap-3 text-left">
+                <div class="w-10 h-10 rounded-lg bg-stone-950/90 border border-amber-500/45 flex items-center justify-center shrink-0">
+                  ${mp.mutator ? window.getIconSVG(mp.mutator.id, 'w-6 h-6') : window.UI_ICONS.depth}
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="text-[10px] font-black uppercase tracking-wider text-stone-400">${isUk ? 'Аномалія рівня' : 'Level Anomaly'}</div>
+                  <div class="text-sm font-extrabold ${mp.mutator ? 'text-amber-200' : 'text-stone-200'} leading-snug break-words">${mutLabel}</div>
+                </div>
+              </div>
+
+              ${armed.length > 0 ? `
+                <div class="flex items-center justify-center gap-1.5 flex-wrap">
+                  ${armed.map(cid => `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-950/85 border border-emerald-400/50 text-[11px] font-bold text-emerald-200">${window.getIconSVG(cid, 'w-4 h-4')} ${t(`cons.${cid}.name`)}</span>`).join('')}
+                </div>
+              ` : ''}
             </div>
 
-            <div class="grid grid-cols-3 gap-1.5 text-center text-[11px] font-mono">
-              <div class="p-2 rounded-lg bg-stone-950/85 border border-stone-800">
-                <div class="text-[9px] text-stone-400 uppercase">${isUk ? 'Глибина' : 'Depth'}</div>
-                <div class="font-black text-stone-100">${mp.displayDepth}${unit}</div>
-              </div>
-              <div class="p-2 rounded-lg bg-stone-950/85 border border-stone-800">
-                <div class="text-[9px] text-stone-400 uppercase">${isUk ? 'Час' : 'Time'}</div>
-                <div class="font-black text-amber-200">${window.formatTimeMMSS(mp.surviveSec)}</div>
-              </div>
-              <div class="p-2 rounded-lg bg-stone-950/85 border border-stone-800">
-                <div class="text-[9px] text-stone-400 uppercase">${isUk ? 'Золото' : 'Gold'}</div>
-                <div class="font-black text-amber-300">×${goldMult >= 10 ? Math.round(goldMult) : goldMult.toFixed(1)}</div>
-              </div>
-            </div>
-
-            <div class="p-2.5 rounded-xl bg-stone-950/80 border border-stone-700/70 flex items-center gap-2 text-left">
-              <div class="w-8 h-8 rounded bg-stone-900 border border-amber-500/40 flex items-center justify-center shrink-0">
-                ${mp.mutator ? window.getIconSVG(mp.mutator.id, 'w-5 h-5') : window.UI_ICONS.depth}
-              </div>
-              <div class="min-w-0">
-                <div class="text-xs font-extrabold text-amber-200 truncate">${mutName}</div>
-                <div class="text-[10px] text-stone-300 leading-snug">${mutDesc}</div>
-              </div>
-            </div>
-
-            ${armed.length > 0 ? `
-              <div class="flex items-center justify-center gap-1.5 flex-wrap">
-                ${armed.map(cid => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-950/85 border border-emerald-400/50 text-[10px] font-bold text-emerald-200">${window.getIconSVG(cid, 'w-3.5 h-3.5')} ${t(`cons.${cid}.name`)}</span>`).join('')}
-              </div>
-            ` : ''}
-
-            <div class="flex items-center gap-2 pt-1">
-              <button type="button" onclick="AppUI.closeModal()" class="px-3.5 py-2.5 rounded-xl bg-stone-900 border border-stone-600 text-stone-200 font-extrabold text-xs uppercase cursor-pointer hover:border-amber-400">
+            <div class="flex items-center gap-2.5 pt-1">
+              <button type="button" onclick="AppUI.closeModal()" class="px-4 py-3 rounded-xl bg-stone-900/95 border border-stone-600 text-stone-200 font-extrabold text-xs uppercase tracking-wider cursor-pointer hover:border-amber-400 active:scale-95 transition">
                 ${t('common.close')}
               </button>
-              <button type="button" onclick="AppUI.launchSelectedMine()" class="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/80 text-stone-950 font-black text-xs uppercase tracking-wider hover:brightness-110 cursor-pointer shadow-lg">
+              <button type="button" onclick="AppUI.launchSelectedMine()" class="flex-1 py-3 px-4 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/80 text-stone-950 font-black text-sm uppercase tracking-wider hover:brightness-110 active:scale-95 cursor-pointer shadow-lg transition">
                 ${isUk ? `СПУСК НА LV.${mp.level}` : `DESCEND LV.${mp.level}`}
               </button>
             </div>
