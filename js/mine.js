@@ -2976,8 +2976,8 @@ window.MineGame = {
       if (p.droneHitCd > 0) p.droneHitCd -= dt;
       if (p.droneHitCd <= 0) {
         p.droneHitCd = sawEvo ? 0.10 : 0.14;
-        const baseCnt = p.perks.drone > 0 ? Math.min(3, Math.max(1, Math.ceil(pwr / 1.8))) : 0;
-        const count = Math.min(4, baseCnt + (p.rigId === 'harvester' ? 1 : 0));
+        const baseCnt = p.perks.drone > 0 ? Math.min(5, Math.max(1, p.perks.drone)) : 0;
+        const count = Math.min(6, baseCnt + (p.rigId === 'harvester' ? 1 : 0));
         const orbitR = sawEvo ? 60 : 54;
         const hitR = sawEvo ? 26 : 18;
         for (let dIdx = 0; dIdx < count; dIdx++) {
@@ -3054,31 +3054,61 @@ window.MineGame = {
       }
     }
 
-    // Тесла-кілки (tesla_pylon): лишає електро-стовпи і тягне між сусідніми дугу струму!
+    // Тесла-кілки (tesla_pylon): активно б'ють найближчих жуків блискавкою + тягнуть дугу між собою ТА до самого бура!
     if (p.pylonCd > 0) p.pylonCd -= dt;
     if (p.perks.tesla_pylon > 0 && hasInput && p.pylonCd <= 0) {
       const pwr = this.getPerkPower('tesla_pylon');
-      p.pylonCd = Math.max(2.2, 4.4 - pwr * 0.4);
+      p.pylonCd = Math.max(2.0, 4.0 - pwr * 0.38);
       st.pylons.push({
         x: p.x - Math.cos(p.angle) * 24,
         y: p.y - Math.sin(p.angle) * 24,
         life: 14,
         maxLife: 14,
+        zapCd: 0.25,
+        zapRate: Math.max(0.32, 0.58 - pwr * 0.05),
         dps: p.baseTurretDmg * (1.1 + pwr * 0.50)
       });
       if (st.pylons.length > 7) st.pylons.shift();
     }
     for (let i = st.pylons.length - 1; i >= 0; i--) {
-      st.pylons[i].life -= dt;
-      if (st.pylons[i].life <= 0) st.pylons.splice(i, 1);
+      const py = st.pylons[i];
+      py.life -= dt;
+      if (py.life <= 0) { st.pylons.splice(i, 1); continue; }
+      // 1) Активний постріл блискавкою по найближчому жуку в радіусі 165px (корисний навіть коли 1 стовп і ти крутишся!)
+      py.zapCd = (py.zapCd || 0) - dt;
+      if (py.zapCd <= 0) {
+        let bestE = null, bestD = 165;
+        for (const e of st.enemies) {
+          if (e.hp <= 0) continue;
+          const d = Math.hypot(e.x - py.x, e.y - py.y);
+          if (d < bestD) { bestD = d; bestE = e; }
+        }
+        if (bestE) {
+          py.zapCd = py.zapRate || 0.45;
+          st.arcs.push({ x1: py.x, y1: py.y, x2: bestE.x, y2: bestE.y, life: 0.16, maxLife: 0.16 });
+          this.damageEnemy(bestE, py.dps * 0.48, { isExplosion: true, stun: 0.22 });
+        } else {
+          py.zapCd = 0.15;
+        }
+      }
+      // 2) Жива дуга струму між самим буром і найближчими пілонами (<= 240px) — смажить рій під час маневрів!
+      if (Math.hypot(p.x - py.x, p.y - py.y) <= 240) {
+        for (const e of st.enemies) {
+          if (e.hp <= 0) continue;
+          if (this.pointToSegmentDist(e.x, e.y, p.x, p.y, py.x, py.y) <= e.r + 12) {
+            this.damageEnemy(e, py.dps * 0.85 * dt, { isExplosion: true });
+          }
+        }
+      }
     }
+    // 3) Електричний бар'єр між сусідніми пілонами (<= 250px)
     for (let i = 0; i < st.pylons.length; i++) {
       for (let j = i + 1; j < st.pylons.length; j++) {
         const a = st.pylons[i], b = st.pylons[j];
-        if (Math.hypot(a.x - b.x, a.y - b.y) <= 210) {
+        if (Math.hypot(a.x - b.x, a.y - b.y) <= 250) {
           for (const e of st.enemies) {
             if (e.hp <= 0) continue;
-            if (this.pointToSegmentDist(e.x, e.y, a.x, a.y, b.x, b.y) <= e.r + 10) {
+            if (this.pointToSegmentDist(e.x, e.y, a.x, a.y, b.x, b.y) <= e.r + 12) {
               this.damageEnemy(e, a.dps * dt, { isExplosion: true });
             }
           }

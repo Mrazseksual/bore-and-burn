@@ -1262,9 +1262,24 @@
           bg.lineStyle(0);
         }
         this._addLight(py.x, py.y, 34, 0x22d3ee, 0.34);
+        // Live electric tether between player's rig and nearby pylons (<= 240px)
+        const pr = st.player;
+        if (pr && Math.hypot(pr.x - py.x, pr.y - py.y) <= 240) {
+          const mx = (py.x + pr.x) * 0.5 + (Math.random() - 0.5) * 14;
+          const my = (py.y + pr.y) * 0.5 + (Math.random() - 0.5) * 14;
+          fx.lineStyle(3.2, 0x22d3ee, 0.45);
+          fx.moveTo(py.x, py.y);
+          fx.lineTo(mx, my);
+          fx.lineTo(pr.x, pr.y);
+          fx.lineStyle(1.4, 0xe0f2fe, 0.90);
+          fx.moveTo(py.x, py.y);
+          fx.lineTo(mx, my);
+          fx.lineTo(pr.x, pr.y);
+          fx.lineStyle(0);
+        }
         for (let j = i + 1; j < st.pylons.length; j++) {
           const p2 = st.pylons[j];
-          if (Math.hypot(p2.x - py.x, p2.y - py.y) <= 230) {
+          if (Math.hypot(p2.x - py.x, p2.y - py.y) <= 250) {
             fx.lineStyle(2.5, 0x67e8f9, 0.78);
             fx.moveTo(py.x, py.y);
             const mx = (py.x + p2.x) * 0.5 + (Math.random() - 0.5) * 10;
@@ -2525,8 +2540,8 @@
       // Orbiting winged micro-drones (also active as built-in saw drone for Mag-Harvester!)
       if (p.perks.drone > 0 || p.rigId === 'harvester') {
         const droneTex = this.getAssetTexture('props.drone');
-        const baseCnt = p.perks.drone > 0 ? Math.min(3, Math.max(1, 1 + Math.floor(p.perks.drone / 2))) : 0;
-        const count = Math.min(4, baseCnt + (p.rigId === 'harvester' ? 1 : 0));
+        const baseCnt = p.perks.drone > 0 ? Math.min(5, Math.max(1, p.perks.drone)) : 0;
+        const count = Math.min(6, baseCnt + (p.rigId === 'harvester' ? 1 : 0));
         const orbitR = 54 + (p.sizeScale - 1) * 14;
         for (let i = 0; i < count; i++) {
           const a = p.droneAngle + (i / count) * Math.PI * 2;
