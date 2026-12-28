@@ -153,7 +153,7 @@ window.ASSET_PATHS = {
 
 window.IMAGES = {};
 
-window.ASSET_VER = '20261228g';
+window.ASSET_VER = '20261228h';
 
 window.loadConfiguredAssets = function loadConfiguredAssets() {
   function walk(group, prefix) {

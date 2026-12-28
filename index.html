@@ -104,11 +104,11 @@
       color: #f5f5f4;
       overflow: hidden;
     }
-    .bscreen-workshop  { --b-glow: rgba(245,158,11,0.22); --b-top: #1f1710; --b-accent: rgba(251,191,36,0.45); }
-    .bscreen-smelter   { --b-glow: rgba(249,115,22,0.26); --b-top: #231108; --b-accent: rgba(251,146,60,0.50); }
-    .bscreen-hangar    { --b-glow: rgba(56,189,248,0.22); --b-top: #0f1822; --b-accent: rgba(56,189,248,0.45); }
-    .bscreen-lab       { --b-glow: rgba(168,85,247,0.22); --b-top: #161024; --b-accent: rgba(192,132,252,0.45); }
-    .bscreen-merchant  { --b-glow: rgba(234,179,8,0.20);  --b-top: #1c180e; --b-accent: rgba(250,204,21,0.45); }
+    .bscreen-workshop  { --b-glow: rgba(245,158,11,0.22); --b-top: #1f1710; --b-accent: rgba(251,191,36,0.45); background-image: linear-gradient(180deg, rgba(12,10,9,0.52), rgba(12,10,9,0.72) 55%, rgba(12,10,9,0.82)), url('assets/ui/bg_workshop.webp?v=20261228h'); background-size: cover; background-position: center; }
+    .bscreen-smelter   { --b-glow: rgba(249,115,22,0.26); --b-top: #231108; --b-accent: rgba(251,146,60,0.50); background-image: linear-gradient(180deg, rgba(12,10,9,0.48), rgba(12,10,9,0.68) 55%, rgba(12,10,9,0.80)), url('assets/ui/bg_smelter.webp?v=20261228h'); background-size: cover; background-position: center; }
+    .bscreen-hangar    { --b-glow: rgba(56,189,248,0.22); --b-top: #0f1822; --b-accent: rgba(56,189,248,0.45); background-image: linear-gradient(180deg, rgba(10,12,15,0.54), rgba(10,12,15,0.72) 55%, rgba(10,12,15,0.84)), url('assets/ui/bg_hangar.webp?v=20261228h'); background-size: cover; background-position: center; }
+    .bscreen-lab       { --b-glow: rgba(168,85,247,0.22); --b-top: #161024; --b-accent: rgba(192,132,252,0.45); background-image: linear-gradient(180deg, rgba(12,10,16,0.52), rgba(12,10,16,0.70) 55%, rgba(12,10,16,0.82)), url('assets/ui/bg_lab.webp?v=20261228h'); background-size: cover; background-position: center; }
+    .bscreen-merchant  { --b-glow: rgba(234,179,8,0.20);  --b-top: #1c180e; --b-accent: rgba(250,204,21,0.45); background-image: linear-gradient(180deg, rgba(12,10,8,0.52), rgba(12,10,8,0.70) 55%, rgba(12,10,8,0.82)), url('assets/ui/bg_merchant.webp?v=20261228h'); background-size: cover; background-position: center; }
     .bscreen-radar     { --b-glow: rgba(52,211,153,0.22); --b-top: #0c1b18; --b-accent: rgba(52,211,153,0.48); }
     .bscreen-automine  { --b-glow: rgba(245,158,11,0.20); --b-top: #1a140d; --b-accent: rgba(251,191,36,0.42); }
     .bscreen-vault     { --b-glow: rgba(34,211,238,0.20); --b-top: #14171d; --b-accent: rgba(250,204,21,0.48); }
@@ -220,16 +220,16 @@
     <div id="toastBox" style="bottom: calc(20px + env(safe-area-inset-bottom));" class="hidden fixed left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-stone-900/95 border border-amber-400/60 text-amber-200 text-xs font-bold shadow-2xl pointer-events-none"></div>
   </div>
 
-  <script src="js/vendor/pixi.min.js?v=20261228g"></script>
-  <script src="js/i18n.js?v=20261228g"></script>
-  <script src="js/assets.js?v=20261228g"></script>
-  <script src="js/rig.js?v=20261228g"></script>
-  <script src="js/meta.js?v=20261228g"></script>
-  <script src="js/perks.js?v=20261228g"></script>
-  <script src="js/audio_haptics.js?v=20261228g"></script>
-  <script src="js/pixi_engine.js?v=20261228g"></script>
-  <script src="js/mine.js?v=20261228g"></script>
-  <script src="js/app.js?v=20261228g"></script>
+  <script src="js/vendor/pixi.min.js?v=20261228h"></script>
+  <script src="js/i18n.js?v=20261228h"></script>
+  <script src="js/assets.js?v=20261228h"></script>
+  <script src="js/rig.js?v=20261228h"></script>
+  <script src="js/meta.js?v=20261228h"></script>
+  <script src="js/perks.js?v=20261228h"></script>
+  <script src="js/audio_haptics.js?v=20261228h"></script>
+  <script src="js/pixi_engine.js?v=20261228h"></script>
+  <script src="js/mine.js?v=20261228h"></script>
+  <script src="js/app.js?v=20261228h"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {
