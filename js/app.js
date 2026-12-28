@@ -1909,6 +1909,41 @@ window.AppUI = {
         `<div style="left:41.5%; top:66.5%; z-index:115; animation-delay:1.3s;" class="town-lantern absolute w-20 h-20 rounded-full bg-amber-400/20 blur-xl pointer-events-none"></div>`
       );
     }
+    if (bLvl('lab') > 0) {
+      ambientParts.push(
+        `<div style="left:66.0%; top:18.5%; z-index:115; animation-delay:0.4s;" class="town-lantern absolute w-20 h-20 rounded-full bg-purple-400/20 blur-xl pointer-events-none"></div>`
+      );
+    }
+    if (bLvl('radar') > 0) {
+      ambientParts.push(
+        `<div style="left:82.0%; top:31.5%; z-index:115; animation-delay:1.1s;" class="town-lantern absolute w-16 h-16 rounded-full bg-emerald-400/22 blur-xl pointer-events-none"></div>`
+      );
+    }
+    if (bLvl('vault') > 0) {
+      ambientParts.push(
+        `<div style="left:23.0%; top:19.0%; z-index:115; animation-delay:1.5s;" class="town-lantern absolute w-20 h-20 rounded-full bg-cyan-400/18 blur-xl pointer-events-none"></div>`
+      );
+    }
+    if (bLvl('arsenal') > 0) {
+      ambientParts.push(
+        `<div style="left:14.5%; top:33.5%; z-index:115; animation-delay:0.7s;" class="town-lantern absolute w-20 h-20 rounded-full bg-orange-500/22 blur-xl pointer-events-none"></div>`
+      );
+    }
+    if (bLvl('guild') > 0) {
+      ambientParts.push(
+        `<div style="left:60.5%; top:85.0%; z-index:115; animation-delay:1.8s;" class="town-lantern absolute w-22 h-22 rounded-full bg-amber-400/22 blur-xl pointer-events-none"></div>`
+      );
+    }
+    // Легкі теплі іскри з димарів бази
+    const emberSpots = [
+      [37.8, 12.0, 0.0], [39.2, 14.2, 1.4], [31.2, 47.0, 2.2],
+      [49.0, 44.0, 0.8], [58.5, 34.0, 3.1], [29.8, 50.5, 3.9]
+    ];
+    for (const [ex, ey, ed] of emberSpots) {
+      ambientParts.push(
+        `<div style="left:${ex}%; top:${ey}%; z-index:125; animation-delay:${ed}s;" class="town-ember absolute w-1.5 h-1.5 rounded-full bg-amber-300 pointer-events-none"></div>`
+      );
+    }
     const ambientHTML = ambientParts.join('');
 
     const townHudUrl = window.ASSET_PATHS.ui.townHud;

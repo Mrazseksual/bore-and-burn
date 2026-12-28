@@ -4932,7 +4932,7 @@ window.MineGame = {
   stampChunkCarve(wx, wy, radius) {
     const st = this.state;
     if (!st || !st.chunks) return;
-    const pad = radius + 8;
+    const pad = radius + 14;
     const cMin = Math.max(0, Math.floor((wy - pad) / (CHUNK_ROWS * TILE)));
     const cMax = Math.floor((wy + pad) / (CHUNK_ROWS * TILE));
     for (let ci = cMin; ci <= cMax; ci++) {
@@ -4941,19 +4941,23 @@ window.MineGame = {
       const ly = wy - ci * CHUNK_ROWS * TILE;
       const cctx = chunk.ctx;
       cctx.save();
-      // 1) М'яка 3D-кромка тунелю: легкий верхній блік породи + глибока тінь обриву
+      // 1) Об'ємна 3D-кромка тунелю: широке AO-затемнення, теплий верхньо-лівий блік сколу та глибока тінь обриву
       cctx.globalCompositeOperation = 'source-atop';
-      cctx.fillStyle = 'rgba(255, 226, 178, 0.16)';
+      cctx.fillStyle = 'rgba(6, 4, 2, 0.24)';
       cctx.beginPath();
-      cctx.arc(wx, ly - 2.2, radius + 5.8, 0, Math.PI * 2);
+      cctx.arc(wx + 1.5, ly + 2.6, radius + 11.5, 0, Math.PI * 2);
       cctx.fill();
-      cctx.fillStyle = 'rgba(10, 6, 4, 0.45)';
+      cctx.fillStyle = 'rgba(255, 228, 182, 0.20)';
       cctx.beginPath();
-      cctx.arc(wx, ly + 1.2, radius + 7.5, 0, Math.PI * 2);
+      cctx.arc(wx - 1.6, ly - 2.8, radius + 6.4, 0, Math.PI * 2);
       cctx.fill();
-      cctx.fillStyle = 'rgba(8, 5, 3, 0.80)';
+      cctx.fillStyle = 'rgba(10, 6, 4, 0.52)';
       cctx.beginPath();
-      cctx.arc(wx, ly, radius + 4.2, 0, Math.PI * 2);
+      cctx.arc(wx + 0.8, ly + 1.6, radius + 7.6, 0, Math.PI * 2);
+      cctx.fill();
+      cctx.fillStyle = 'rgba(6, 4, 2, 0.86)';
+      cctx.beginPath();
+      cctx.arc(wx, ly + 0.4, radius + 4.0, 0, Math.PI * 2);
       cctx.fill();
       // 2) Плавний органічний виріз породи
       cctx.globalCompositeOperation = 'destination-out';
@@ -5206,10 +5210,10 @@ window.MineGame = {
     cctx.clearRect(0, 0, chunkW, chunkH);
 
     // М'який буфер для плавного розтушовування переходів між породами (без різких круглих латок!)
-    if (!this._blobScratch) {
+    if (!this._blobScratch || this._blobScratch.width !== 108) {
       const sc = document.createElement('canvas');
-      sc.width = 96;
-      sc.height = 96;
+      sc.width = 108;
+      sc.height = 108;
       this._blobScratch = sc;
       this._blobCtx = sc.getContext('2d');
     }
@@ -5225,8 +5229,8 @@ window.MineGame = {
       const imgH = img ? (img.naturalHeight || img.height) : 0;
       if (asBlob) {
         const j = (((r * 73856093) ^ (c * 19349663)) & 7) - 3.5;
-        const size = 90;
-        bCtx.clearRect(0, 0, 96, 96);
+        const size = 102;
+        bCtx.clearRect(0, 0, 108, 108);
         bCtx.save();
         bCtx.globalCompositeOperation = 'source-over';
         if (img && imgW > 0 && imgH > 0) {
@@ -5241,14 +5245,15 @@ window.MineGame = {
         }
         // М'яка радіальна альфа-маска: центр насичений, краї плавно розчиняються
         bCtx.globalCompositeOperation = 'destination-in';
-        const grad = bCtx.createRadialGradient(48, 48, 12, 48, 48, 44);
-        grad.addColorStop(0, 'rgba(0,0,0,0.92)');
-        grad.addColorStop(0.55, 'rgba(0,0,0,0.55)');
+        const grad = bCtx.createRadialGradient(54, 54, 14, 54, 54, 51);
+        grad.addColorStop(0, 'rgba(0,0,0,0.95)');
+        grad.addColorStop(0.52, 'rgba(0,0,0,0.60)');
+        grad.addColorStop(0.82, 'rgba(0,0,0,0.18)');
         grad.addColorStop(1, 'rgba(0,0,0,0)');
         bCtx.fillStyle = grad;
-        bCtx.fillRect(0, 0, 96, 96);
+        bCtx.fillRect(0, 0, 108, 108);
         bCtx.restore();
-        cctx.drawImage(bScr, x + TILE * 0.5 - 48 + j * 1.4, ly + TILE * 0.5 - 48 - j * 1.1);
+        cctx.drawImage(bScr, x + TILE * 0.5 - 54 + j * 1.6, ly + TILE * 0.5 - 54 - j * 1.2);
         return;
       }
       cctx.save();
@@ -5301,6 +5306,36 @@ window.MineGame = {
       }
     }
 
+    // 1б) Макро-антитайлінг породи: природні геологічні перепади тону та тіні без повторюваної сітки
+    cctx.save();
+    cctx.globalCompositeOperation = 'source-atop';
+    const patchStep = 3;
+    for (let pr = Math.floor(r0 / patchStep) * patchStep; pr < r1 + patchStep; pr += patchStep) {
+      if (pr < st.surfaceOffset) continue;
+      for (let pc = 1; pc < st.totalCols - 1; pc += patchStep) {
+        const h = Math.imul(pr * 374761393 + pc * 668265263, 1274126177) >>> 0;
+        const jx = ((h & 255) / 255 - 0.5) * TILE * 2.2;
+        const jy = (((h >> 8) & 255) / 255 - 0.5) * TILE * 2.2;
+        const rad = TILE * (1.8 + (((h >> 16) & 255) / 255) * 1.7);
+        const px = pc * TILE + jx;
+        const py = (pr - r0) * TILE + jy;
+        const isWarm = (h & 512) !== 0;
+        const g = cctx.createRadialGradient(px, py, rad * 0.12, px, py, rad);
+        if (isWarm) {
+          g.addColorStop(0, 'rgba(255, 224, 175, 0.065)');
+          g.addColorStop(1, 'rgba(255, 224, 175, 0)');
+        } else {
+          g.addColorStop(0, 'rgba(8, 5, 4, 0.17)');
+          g.addColorStop(1, 'rgba(8, 5, 4, 0)');
+        }
+        cctx.fillStyle = g;
+        cctx.beginPath();
+        cctx.arc(px, py, rad, 0, Math.PI * 2);
+        cctx.fill();
+      }
+    }
+    cctx.restore();
+
     // 2) Вирізаємо всі прориті мікро-комірки (subHp === 0) плавними органічними колами + 3D-кромкою!
     const subHp = st.subHp;
     const subCols = st.subCols;
@@ -5309,28 +5344,55 @@ window.MineGame = {
     const sr1 = Math.min(subRows - 1, r1 * SUB + 2);
     const chunkY = r0 * TILE;
 
-    // Прохід 2а: темна об'ємна кромка обриву по краю всіх тунелів і печер
-    cctx.save();
-    cctx.globalCompositeOperation = 'source-atop';
-    cctx.fillStyle = 'rgba(11, 7, 4, 0.76)';
-    cctx.beginPath();
+    // Збираємо граничні порожні мікро-комірки один раз для тришарового 3D-скосу
+    const rimPts = [];
     for (let sr = sr0; sr <= sr1; sr++) {
       const rowOff = sr * subCols;
       const ly = (sr + 0.5) * SUB_CELL - chunkY;
       for (let sc = SUB; sc < subCols - SUB; sc++) {
         if (subHp[rowOff + sc] !== 0) continue;
-        // Малюємо кромку лише для граничних порожніх клітинок (величезний приріст FPS!)
         if (
           sr > 0 && sr < subRows - 1 &&
           subHp[rowOff + sc - 1] === 0 && subHp[rowOff + sc + 1] === 0 &&
           subHp[rowOff - subCols + sc] === 0 && subHp[rowOff + subCols + sc] === 0
         ) continue;
-        const wx = (sc + 0.5) * SUB_CELL;
-        cctx.moveTo(wx + 17, ly);
-        cctx.arc(wx, ly, 17, 0, Math.PI * 2);
+        rimPts.push((sc + 0.5) * SUB_CELL, ly);
       }
     }
-    cctx.fill();
+
+    cctx.save();
+    cctx.globalCompositeOperation = 'source-atop';
+    if (rimPts.length > 0) {
+      // Прохід 2а-1: м'яке широке AO-затемнення навколо печер і тунелів
+      cctx.fillStyle = 'rgba(6, 4, 2, 0.28)';
+      cctx.beginPath();
+      for (let i = 0; i < rimPts.length; i += 2) {
+        const wx = rimPts[i] + 1.4, ly = rimPts[i + 1] + 2.2;
+        cctx.moveTo(wx + 23.5, ly);
+        cctx.arc(wx, ly, 23.5, 0, Math.PI * 2);
+      }
+      cctx.fill();
+
+      // Прохід 2а-2: теплий верхньо-лівий блік сколу породи (псевдо-3D об'єм)
+      cctx.fillStyle = 'rgba(255, 228, 182, 0.19)';
+      cctx.beginPath();
+      for (let i = 0; i < rimPts.length; i += 2) {
+        const wx = rimPts[i] - 1.8, ly = rimPts[i + 1] - 2.6;
+        cctx.moveTo(wx + 18.2, ly);
+        cctx.arc(wx, ly, 18.2, 0, Math.PI * 2);
+      }
+      cctx.fill();
+
+      // Прохід 2а-3: глибока темна кромка обриву
+      cctx.fillStyle = 'rgba(7, 4, 2, 0.84)';
+      cctx.beginPath();
+      for (let i = 0; i < rimPts.length; i += 2) {
+        const wx = rimPts[i], ly = rimPts[i + 1] + 0.5;
+        cctx.moveTo(wx + 16.8, ly);
+        cctx.arc(wx, ly, 16.8, 0, Math.PI * 2);
+      }
+      cctx.fill();
+    }
 
     // Прохід 2б: плавне органічне вирізання породи
     cctx.globalCompositeOperation = 'destination-out';

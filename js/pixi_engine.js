@@ -25,6 +25,13 @@
       return dot(c, vec3(0.299, 0.587, 0.114));
     }
 
+    vec3 filmicTone(vec3 x) {
+      // Soft ACES-inspired rolloff so highlights glow instead of clipping harshly
+      vec3 a = x * (2.25 * x + 0.045);
+      vec3 b = x * (2.10 * x + 0.42) + 0.055;
+      return clamp(a / max(b, vec3(0.0001)), 0.0, 1.0);
+    }
+
     void main(void) {
       vec2 uv = vTextureCoord;
       vec2 screenPos = clamp(uv, 0.0, 1.0);
@@ -55,44 +62,68 @@
       base.b = texture2D(uSampler, uv - caOff).b;
       base.a = 1.0;
 
-      // Fast 4-tap GPU emissive bloom on bright highlights (fire, sparks, plasma, veins)
-      vec2 px = vec2(2.8) / max(uRes, vec2(1.0));
-      vec3 b1 = texture2D(uSampler, uv + vec2(px.x, px.y)).rgb;
-      vec3 b2 = texture2D(uSampler, uv + vec2(-px.x, px.y)).rgb;
-      vec3 b3 = texture2D(uSampler, uv + vec2(px.x, -px.y)).rgb;
-      vec3 b4 = texture2D(uSampler, uv + vec2(-px.x, -px.y)).rgb;
-      vec3 bloomAvg = (b1 + b2 + b3 + b4) * 0.25;
-      float bright = smoothstep(0.68, 0.98, luma(bloomAvg));
-      vec3 col = base.rgb + bloomAvg * bright * 0.26;
+      // Dual-radius 8-tap GPU emissive bloom (tight core + soft atmospheric halo)
+      vec2 px1 = vec2(2.4) / max(uRes, vec2(1.0));
+      vec2 px2 = vec2(6.2) / max(uRes, vec2(1.0));
+      vec3 innerB = (
+        texture2D(uSampler, uv + vec2( px1.x,  px1.y)).rgb +
+        texture2D(uSampler, uv + vec2(-px1.x,  px1.y)).rgb +
+        texture2D(uSampler, uv + vec2( px1.x, -px1.y)).rgb +
+        texture2D(uSampler, uv + vec2(-px1.x, -px1.y)).rgb
+      ) * 0.25;
+      vec3 outerB = (
+        texture2D(uSampler, uv + vec2( px2.x, 0.0)).rgb +
+        texture2D(uSampler, uv + vec2(-px2.x, 0.0)).rgb +
+        texture2D(uSampler, uv + vec2(0.0,  px2.y)).rgb +
+        texture2D(uSampler, uv + vec2(0.0, -px2.y)).rgb
+      ) * 0.25;
+      float bIn  = smoothstep(0.60, 0.96, luma(innerB));
+      float bOut = smoothstep(0.54, 0.94, luma(outerB));
+      vec3 col = base.rgb + innerB * bIn * 0.24 + outerB * bOut * 0.18;
 
-      // Underground cave depth vignette + warm overheat/boost rim
-      float vig = smoothstep(0.38, 1.02, distCenter);
-      vec3 caveDark = mix(vec3(0.05, 0.04, 0.04), vec3(0.03, 0.05, 0.09), uDepth);
-      col = mix(col, col * 0.68 + caveDark * 0.16, vig * 0.45);
+      // Volumetric dusty headlight beam projecting ahead of the drill rig
+      vec2 toHL = (screenPos - uHeadlight.xy) * aspect;
+      float hlDist = length(toHL);
+      vec2 hlDir = normalize(uHeadlight.zw + vec2(0.0001, 0.0));
+      float hlFwd = dot(toHL / max(hlDist, 0.0001), hlDir);
+      float cone = smoothstep(0.72, 0.985, hlFwd) * (1.0 - smoothstep(0.04, 0.44, hlDist)) * smoothstep(0.015, 0.075, hlDist);
+      if (cone > 0.002) {
+        // Soft animated air-dust shimmer inside the headlight beam
+        float dustWave = 0.84 + 0.16 * sin(toHL.x * 38.0 + uTime * 1.4) * cos(toHL.y * 34.0 - uTime * 1.1);
+        vec3 beamCol = mix(vec3(1.0, 0.88, 0.66), vec3(1.0, 0.76, 0.48), uDepth);
+        col += beamCol * cone * dustWave * 0.115;
+      }
+
+      // Underground cave depth vignette + atmospheric shadow grading
+      float vig = smoothstep(0.36, 1.04, distCenter);
+      vec3 caveTint = mix(vec3(0.06, 0.045, 0.035), vec3(0.04, 0.045, 0.095), uDepth);
+      col = mix(col, col * 0.66 + caveTint * 0.18, vig * 0.46);
 
       // Low-HP danger heartbeat pulse along screen edges
       if (uLowHp > 0.01) {
         float beat = 0.55 + 0.45 * sin(uTime * 6.5);
-        col += vec3(0.85, 0.08, 0.06) * vig * uLowHp * beat * 0.42;
+        col += vec3(0.88, 0.08, 0.06) * vig * uLowHp * beat * 0.44;
       }
 
       // Warm rim glow during boost or high drill heat
-      float rimEnergy = max(uBoost * 0.75, max(0.0, uHeat - 0.55) * 0.9);
+      float rimEnergy = max(uBoost * 0.78, max(0.0, uHeat - 0.52) * 0.92);
       if (rimEnergy > 0.01) {
-        col += vec3(1.0, 0.42, 0.12) * vig * rimEnergy * 0.24;
+        col += vec3(1.0, 0.44, 0.12) * vig * rimEnergy * 0.26;
       }
 
       // Shockwave ring gleam + brief radial impact flash
       if (shockGlow > 0.005) {
-        col += vec3(1.0, 0.86, 0.62) * shockGlow * 0.28;
+        col += vec3(1.0, 0.88, 0.64) * shockGlow * 0.30;
       }
       if (uPulse > 0.01) {
-        col += vec3(1.0, 0.78, 0.45) * uPulse * (0.09 + (1.0 - vig) * 0.07);
+        col += vec3(1.0, 0.80, 0.48) * uPulse * (0.09 + (1.0 - vig) * 0.07);
       }
 
-      // Rich contrast curve so rock & sprites pop instead of looking flat
-      col = clamp((col - 0.015) * 1.06 + 0.01, 0.0, 1.0);
-      gl_FragColor = vec4(col, 1.0);
+      // Filmic contrast + gentle vibrance lift so rock textures & sprites look rich
+      vec3 toned = filmicTone(col * 1.14);
+      float lum = luma(toned);
+      toned = clamp(mix(vec3(lum), toned, 1.08), 0.0, 1.0);
+      gl_FragColor = vec4(toned, 1.0);
     }
   `;
 
@@ -838,6 +869,9 @@
       // 9) Physical spinning debris, smoke puffs, brass casings & glowing sparks
       this._drawParticles(st, minX, maxX, minY, maxY);
 
+      // 9b) Atmospheric floating cave dust, warm embers & deep crystal glints
+      this._drawAmbientMotes(st, minX, maxX, minY, maxY);
+
       // 10) Floating damage/gold/XP text
       this._drawFloaters(st, minX, maxX, minY, maxY);
 
@@ -938,6 +972,49 @@
         lm.alpha = Math.min(1, alpha * 1.45);
       }
       return sp;
+    },
+
+    _drawAmbientMotes(st, minX, maxX, minY, maxY) {
+      const spanX = Math.max(1, maxX - minX);
+      const spanY = Math.max(1, maxY - minY);
+      const t = st.elapsed || 0;
+      const depthRatio = Math.min(1, (st.maxDepthReached || 0) / Math.max(1, st.playRows || 1));
+      const lvl = st.level || 1;
+      const isMagma = (st.mutator && st.mutator.id === 'magma_vein') || lvl >= 12 || depthRatio > 0.65;
+      const isCryo = (st.mutator && st.mutator.id === 'cryo_caverns');
+      const count = 26;
+      for (let i = 0; i < count; i++) {
+        // Deterministic pseudo-random seed per mote (zero GC)
+        const s1 = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+        const f1 = s1 - Math.floor(s1);
+        const s2 = Math.sin(i * 269.5 + 183.3) * 43758.5453;
+        const f2 = s2 - Math.floor(s2);
+        const speedY = isMagma ? -(10 + f1 * 18) : (4 + f1 * 9);
+        const driftX = Math.sin(t * (0.55 + f2 * 0.75) + i * 2.1) * (14 + f1 * 18);
+        const rawX = f1 * 960 + driftX;
+        const rawY = f2 * 960 + t * speedY;
+        const wx = minX + (((rawX - minX) % spanX) + spanX) % spanX;
+        const wy = minY + (((rawY - minY) % spanY) + spanY) % spanY;
+        const pulse = 0.45 + 0.55 * Math.sin(t * (1.8 + f1 * 2.4) + i * 1.7);
+        const size = (isMagma && (i % 3 === 0)) ? (4.5 + f2 * 5.0) : (3.2 + f2 * 4.2);
+
+        const sp = this.lightPool.acquire(this.glowTex);
+        sp.blendMode = PIXI.BLEND_MODES.ADD;
+        sp.anchor.set(0.5);
+        sp.position.set(wx, wy);
+        sp.width = size * 2.2;
+        sp.height = size * 2.2;
+        if (isCryo && (i % 2 === 0)) {
+          sp.tint = 0x7dd3fc;
+          sp.alpha = 0.24 * pulse;
+        } else if (isMagma && (i % 3 === 0)) {
+          sp.tint = (i % 6 === 0) ? 0xfb923c : 0xfbbf24;
+          sp.alpha = 0.36 * pulse;
+        } else {
+          sp.tint = 0xffe7ba;
+          sp.alpha = 0.16 * pulse;
+        }
+      }
     },
 
     _drawLaunchBay(bg, st, minY, maxY) {
