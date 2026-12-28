@@ -676,18 +676,41 @@ window.MineGame = {
       }
     }
 
-    // Кристал Ядра на самому дні шахти: ховається ліворуч або праворуч (щоб його треба було шукати, а не просто копати прямо вниз!)
-    const coreR = Math.min(totalRows - 4, surfaceOffset + playRows - (5 + Math.floor(Math.random() * 6)));
+    // Кристал Ядра на самому дні шахти: ховається ліворуч або праворуч у фортеці з 2 шарів породи на +1 рівень міцнішої!
+    const coreR = Math.min(totalRows - 7, surfaceOffset + playRows - (7 + Math.floor(Math.random() * 5)));
     const coreSideLeft = Math.random() < 0.5;
     const coreFrac = coreSideLeft ? (0.14 + Math.random() * 0.24) : (0.62 + Math.random() * 0.24);
-    const coreC = Math.max(4, Math.min(playCols - 4, Math.round(playCols * coreFrac)));
-    for (let rr = coreR - 2; rr <= coreR + 2; rr++) {
-      for (let cc = coreC - 2; cc <= coreC + 2; cc++) {
-        if (grid[rr] && grid[rr][cc] && grid[rr][cc].type !== B_WALL) {
+    const coreC = Math.max(6, Math.min(playCols - 6, Math.round(playCols * coreFrac)));
+    const coreShellTier = Math.min(30, (params.level <= 2 ? 1 : Math.min(27, params.level - 1)) + 4);
+    const coreShellDef = BLOCK_DEFS[coreShellTier] || BLOCK_DEFS[5];
+    const coreShellHp = Math.round(coreShellDef.hp * (params.depthScale || 1));
+    const coreShellSubVal = Math.max(2, coreShellHp * 0.28);
+
+    for (let rr = coreR - 5; rr <= coreR + 5; rr++) {
+      for (let cc = coreC - 5; cc <= coreC + 5; cc++) {
+        if (!grid[rr] || !grid[rr][cc] || grid[rr][cc].type === B_WALL) continue;
+        const dRing = Math.hypot(rr - coreR, cc - coreC);
+        if (dRing <= 2.45) {
+          // Внутрішня зала для Кристала Ядра та Боса-Охоронця
           grid[rr][cc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
           for (let sr = rr * SUB; sr < (rr + 1) * SUB; sr++) {
             for (let sc = cc * SUB; sc < (cc + 1) * SUB; sc++) {
               if (sr >= 0 && sr < subRows && sc >= 0 && sc < subCols) subHp[sr * subCols + sc] = 0;
+            }
+          }
+        } else if (dRing <= 4.65) {
+          // 2-шарова броньована стіна з породи на +1 тір міцнішої за максимум цього рівня!
+          grid[rr][cc] = {
+            type: coreShellTier,
+            hp: coreShellHp,
+            maxHp: coreShellHp,
+            gold: 0,
+            artifact: null,
+            seed: Math.random()
+          };
+          for (let sr = rr * SUB; sr < (rr + 1) * SUB; sr++) {
+            for (let sc = cc * SUB; sc < (cc + 1) * SUB; sc++) {
+              if (sr >= 0 && sr < subRows && sc >= 0 && sc < subCols) subHp[sr * subCols + sc] = coreShellSubVal;
             }
           }
         }
@@ -701,7 +724,11 @@ window.MineGame = {
       hp: coreMaxHp,
       maxHp: coreMaxHp,
       flash: 0,
-      broken: false
+      broken: false,
+      guardianSpawned: false,
+      guardianRef: null,
+      shielded: false,
+      shieldWarnCd: 0
     };
 
     const startX = Math.ceil(playCols / 2) * TILE + TILE / 2;
@@ -4216,9 +4243,13 @@ window.MineGame = {
         if (st.coreCrystal && !st.coreCrystal.broken) {
           const cc = st.coreCrystal;
           if (Math.hypot(cc.x - b.x, cc.y - b.y) <= cc.r + b.r + 4) {
-            cc.hp -= b.dmg;
-            cc.flash = 0.1;
-            this.spawnParticles(b.x, b.y, '#fde047', 6, 110, 2.8);
+            if (cc.shielded) {
+              this.spawnParticles(b.x, b.y, '#ef4444', 5, 110, 2.6, 'spark');
+            } else {
+              cc.hp -= b.dmg;
+              cc.flash = 0.1;
+              this.spawnParticles(b.x, b.y, '#fde047', 6, 110, 2.8);
+            }
             if (b.isMortar) this.detonateRigMortar(b.x, b.y, b.dmg);
             else if (b.isGravOrb) this.spawnRigGravWell(b.x, b.y, b.dmg);
             st.bullets.splice(i, 1);
@@ -4613,17 +4644,63 @@ window.MineGame = {
       }
     }
 
-    // Кристал Ядра на самому дні шахти: розбивається буром або кулями -> джекпот +1 злиток + миттєва евакуація!
+    // Кристал Ядра на самому дні шахти: охороняється Босом-Охоронцем і 2-шаровою стіною (+1 тір породи)!
     if (st.coreCrystal && !st.coreCrystal.broken) {
       const cc = st.coreCrystal;
       if (cc.flash > 0) cc.flash = Math.max(0, cc.flash - dt);
+      if (cc.shieldWarnCd > 0) cc.shieldWarnCd = Math.max(0, cc.shieldWarnCd - dt);
       const dCore = Math.hypot(cc.x - p.x, cc.y - p.y);
+      // Наближення до фортеці Ядра пробуджує Боса-Охоронця прямо всередині зали!
+      if (!cc.guardianSpawned && dCore <= TILE * 7.2) {
+        cc.guardianSpawned = true;
+        const beforeLen = st.enemies.length;
+        this.spawnMonster(true, { type: 'brood', boss: true, x: cc.x, y: cc.y - 24 });
+        if (st.enemies.length > beforeLen) {
+          cc.guardianRef = st.enemies[st.enemies.length - 1];
+          cc.guardianRef.isCoreGuardian = true;
+          cc.shielded = true;
+        }
+        st.shake = Math.max(st.shake, 10);
+        this.beep(78, 0.35, 'sawtooth', 0.12, -35);
+        st.rings.push({ x: cc.x, y: cc.y, r: 16, maxR: 155, color: '#ef4444', life: 0.42, maxLife: 0.42, width: 7 });
+        st.eventBanner = {
+          text: window.I18N && window.I18N.lang === 'en'
+            ? 'CORE GUARDIAN AWAKENED! DEFEAT THE BOSS!'
+            : 'ОХОРОНЕЦЬ ЯДРА ПРОКИНУВСЯ! ЗНИЩ БОСА!',
+          color: '#f87171',
+          life: 3.8
+        };
+      }
+      // Щит тримається, доки живий Бос-Охоронець
+      const wasShielded = Boolean(cc.shielded);
+      const bossAlive = Boolean(cc.guardianRef && cc.guardianRef.hp > 0 && st.enemies.includes(cc.guardianRef));
+      cc.shielded = bossAlive;
+      if (wasShielded && !cc.shielded) {
+        st.rings.push({ x: cc.x, y: cc.y, r: 14, maxR: 130, color: '#38bdf8', life: 0.38, maxLife: 0.38, width: 6 });
+        this.spawnParticles(cc.x, cc.y, '#38bdf8', 22, 180, 4.2, 'spark');
+        this.beep(660, 0.22, 'triangle', 0.09, 260);
+        st.eventBanner = {
+          text: window.I18N && window.I18N.lang === 'en'
+            ? 'CORE SHIELD DOWN! SHATTER THE CRYSTAL!'
+            : 'ЩИТ ЯДРА ЗНЯТО! РОЗБИЙ КРИСТАЛ!',
+          color: '#38bdf8',
+          life: 3.2
+        };
+      }
       if (dCore <= bodyRadius + cc.r + 18) {
-        const odDrill = (p.overdriveBurstTimer || 0) > 0 ? 1.6 : 1.0;
-        cc.hp -= p.baseDrillDps * dt * 1.45 * odDrill;
-        cc.flash = 0.12;
-        if (Math.random() < 0.65) {
-          this.spawnParticles(cc.x + (Math.random() - 0.5) * 26, cc.y + (Math.random() - 0.5) * 26, '#fde047', 2, 130, 3.2, 'spark');
+        if (cc.shielded) {
+          if (cc.shieldWarnCd <= 0) {
+            cc.shieldWarnCd = 1.1;
+            this.spawnParticles(cc.x, cc.y, '#ef4444', 8, 120, 3.0, 'spark');
+            this.addFloater(cc.x, cc.y - 26, window.I18N && window.I18N.lang === 'en' ? 'DEFEAT GUARDIAN!' : 'ЗНИЩ БОСА!', '#fca5a5', 13);
+          }
+        } else {
+          const odDrill = (p.overdriveBurstTimer || 0) > 0 ? 1.6 : 1.0;
+          cc.hp -= p.baseDrillDps * dt * 1.45 * odDrill;
+          cc.flash = 0.12;
+          if (Math.random() < 0.65) {
+            this.spawnParticles(cc.x + (Math.random() - 0.5) * 26, cc.y + (Math.random() - 0.5) * 26, '#fde047', 2, 130, 3.2, 'spark');
+          }
         }
       }
       if (cc.hp <= 0) {

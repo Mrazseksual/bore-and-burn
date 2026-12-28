@@ -1606,9 +1606,14 @@
           const tNow = st.elapsed || 0;
           const pulse = 0.9 + Math.sin(tNow * 5) * 0.1;
           const isFlash = (cc.flash || 0) > 0;
-          bg.lineStyle(2.5, 0xfacc15, 0.55 * pulse);
-          bg.drawCircle(cc.x, cc.y, cc.r * (1.42 + Math.sin(tNow * 3.5) * 0.1));
-          bg.lineStyle(1.8, 0x38bdf8, 0.45);
+          bg.lineStyle(2.5, cc.shielded ? 0xef4444 : 0xfacc15, (cc.shielded ? 0.85 : 0.55) * pulse);
+          bg.drawCircle(cc.x, cc.y, cc.r * (1.42 + Math.sin(tNow * (cc.shielded ? 8 : 3.5)) * 0.1));
+          if (cc.shielded) {
+            bg.beginFill(0xef4444, 0.14 * pulse);
+            bg.drawCircle(cc.x, cc.y, cc.r * 1.42);
+            bg.endFill();
+          }
+          bg.lineStyle(1.8, cc.shielded ? 0xfca5a5 : 0x38bdf8, 0.45);
           bg.drawCircle(cc.x, cc.y, cc.r * 1.15);
           bg.lineStyle(2.5, isFlash ? 0xffffff : 0xfef08a, 0.98);
           bg.beginFill(isFlash ? 0xffffff : 0xf59e0b, 0.92);
