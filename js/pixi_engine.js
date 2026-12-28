@@ -529,6 +529,9 @@
       this.floorSprite.tileScale.set(0.5);
       this.world.addChild(this.floorSprite);
 
+      this.floorDetailGfx = new PIXI.Graphics();
+      this.world.addChild(this.floorDetailGfx);
+
       this.chunksLayer = new PIXI.Container();
       this.world.addChild(this.chunksLayer);
 
@@ -753,17 +756,27 @@
       const offY = h * 0.5 - st.camY + sy + kickY;
       this.world.position.set(offX, offY);
 
-      // Update tiled tunnel floor to cover viewport
+      // Update tiled tunnel floor to cover viewport + depth-adaptive ambient tint
       this.floorSprite.position.set(st.camX - w / 2 - 48, st.camY - h / 2 - 48);
       this.floorSprite.width = w + 96;
       this.floorSprite.height = h + 96;
       this.floorSprite.tilePosition.set(-(st.camX - w / 2 - 48), -(st.camY - h / 2 - 48));
+      const fDepth = Math.min(1, (st.maxDepthReached || 0) / Math.max(1, st.playRows || 1));
+      const fr = Math.round(0xe8 - fDepth * 0x26);
+      const fg = Math.round(0xe0 - fDepth * 0x2c);
+      const fb = Math.round(0xd6 - fDepth * 0x18);
+      this.floorSprite.tint = (fr << 16) | (fg << 8) | fb;
 
       // Visible world bounds
       const minX = st.camX - w / 2 - 96;
       const maxX = st.camX + w / 2 + 96;
       const minY = st.camY - h / 2 - 96;
       const maxY = st.camY + h / 2 + 96;
+
+      // 0b) Procedural tunnel floor pebbles & hairline cracks (masked strictly under rock chunks!)
+      if (this.floorDetailGfx) {
+        this._drawFloorDetails(this.floorDetailGfx, st, minX, maxX, minY, maxY);
+      }
 
       // 1) Sync visible terrain chunks to GPU sprites (only re-upload dirty chunks!)
       const startR = Math.max(0, Math.floor((st.camY - h / 2) / TILE) - 1);
@@ -972,6 +985,69 @@
         lm.alpha = Math.min(1, alpha * 1.45);
       }
       return sp;
+    },
+
+    _drawFloorDetails(g, st, minX, maxX, minY, maxY) {
+      g.clear();
+      const surfY = (st.surfaceOffset || 0) * TILE;
+      const yStart = Math.max(surfY, minY);
+      if (yStart >= maxY) return;
+      const cell = 96;
+      const cx0 = Math.floor(minX / cell);
+      const cx1 = Math.ceil(maxX / cell);
+      const cy0 = Math.floor(yStart / cell);
+      const cy1 = Math.ceil(maxY / cell);
+
+      for (let cy = cy0; cy <= cy1; cy++) {
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const h = Math.imul(cx * 374761393 + cy * 668265263, 1274126177) >>> 0;
+          const bx = cx * cell;
+          const by = cy * cell;
+
+          // Subtle dark floor depression / dust patch (~35% of cells)
+          if ((h & 7) < 3) {
+            const px = bx + ((h >> 3) & 63) + 16;
+            const py = by + ((h >> 9) & 63) + 16;
+            const rx = 14 + ((h >> 15) & 15);
+            const ry = 10 + ((h >> 19) & 11);
+            g.beginFill(0x090705, 0.16);
+            g.drawEllipse(px, py, rx, ry);
+            g.endFill();
+          }
+
+          // Scattered grounded pebbles with contact shadow + warm stone highlight
+          const pebCount = 1 + (h & 1);
+          for (let k = 0; k < pebCount; k++) {
+            const hk = Math.imul(h ^ (k * 2246822519), 3266489917) >>> 0;
+            const px = bx + 10 + ((hk & 255) / 255) * (cell - 20);
+            const py = by + 10 + (((hk >> 8) & 255) / 255) * (cell - 20);
+            const r = 1.8 + (((hk >> 16) & 15) / 15) * 2.4;
+            g.beginFill(0x070503, 0.42);
+            g.drawEllipse(px + 1.0, py + 1.2, r * 1.15, r * 0.85);
+            g.endFill();
+            g.beginFill((hk & 512) ? 0x6b5c4d : 0x52483e, 0.55);
+            g.drawEllipse(px, py, r, r * 0.78);
+            g.endFill();
+          }
+
+          // Hairline rock floor fracture (~28% of cells)
+          if (((h >> 22) & 7) < 2) {
+            const fx0 = bx + 14 + ((h >> 4) & 63);
+            const fy0 = by + 14 + ((h >> 11) & 63);
+            const ang = (((h >> 18) & 255) / 255) * Math.PI * 2;
+            const l1 = 10 + ((h >> 26) & 15);
+            const fx1 = fx0 + Math.cos(ang) * l1;
+            const fy1 = fy0 + Math.sin(ang) * l1;
+            const fx2 = fx1 + Math.cos(ang + 0.55) * (l1 * 0.72);
+            const fy2 = fy1 + Math.sin(ang + 0.55) * (l1 * 0.72);
+            g.lineStyle(1.3, 0x070503, 0.34);
+            g.moveTo(fx0, fy0);
+            g.lineTo(fx1, fy1);
+            g.lineTo(fx2, fy2);
+            g.lineStyle(0);
+          }
+        }
+      }
     },
 
     _drawAmbientMotes(st, minX, maxX, minY, maxY) {
@@ -1351,6 +1427,11 @@
             bg.drawRoundedRect(ch.x - 14, ch.y - 11 + bob, 28, 22, 4);
             bg.endFill();
           }
+          const chSh = this.shadowPool.acquire(this.shadowTex);
+          chSh.position.set(ch.x + 2, ch.y + 13);
+          chSh.width = 42;
+          chSh.height = 18;
+          chSh.alpha = 0.58;
           this._addLight(ch.x, ch.y, 56, 0xfbbf24, 0.34);
         }
       }
@@ -1362,6 +1443,11 @@
           const b = st.burrows[i];
           if (b.alive === false || b.destroyed || b.x < minX || b.x > maxX || b.y < minY || b.y > maxY) continue;
           const pulse = 1 + Math.sin(st.elapsed * 3.2 + i) * 0.05;
+          const burSh = this.shadowPool.acquire(this.shadowTex);
+          burSh.position.set(b.x + 2, b.y + 8);
+          burSh.width = 64 * pulse;
+          burSh.height = 44 * pulse;
+          burSh.alpha = 0.52;
           if (burTex) {
             const sp = this.propPool.acquire(burTex);
             sp.position.set(b.x, b.y);
@@ -1402,6 +1488,11 @@
           bg.arc(ext.x, ext.y, holdR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * holdRatio);
         }
         bg.lineStyle(0);
+        const extSh = this.shadowPool.acquire(this.shadowTex);
+        extSh.position.set(ext.x + 3, ext.y + 18);
+        extSh.width = 72;
+        extSh.height = 30;
+        extSh.alpha = 0.65;
         const podTex = this.getAssetTexture('blocks.extractionPod');
         if (podTex) {
           const sp = this.propPool.acquire(podTex);
@@ -1423,6 +1514,11 @@
           bg.beginFill(0x064e3b, 0.5);
           bg.drawCircle(spObj.x, spObj.y, 22);
           bg.endFill();
+          const spSh = this.shadowPool.acquire(this.shadowTex);
+          spSh.position.set(spObj.x + 2, spObj.y + 14);
+          spSh.width = 48;
+          spSh.height = 20;
+          spSh.alpha = 0.60;
           const spTex = this.getAssetTexture('blocks.supplyPod') || this.getAssetTexture('blocks.chest');
           if (spTex) {
             const spr = this.propPool.acquire(spTex);
@@ -1942,11 +2038,11 @@
       this.rigRoot.position.set(rx, ry);
       this.rigRoot.rotation = p.angle;
 
-      // Ground shadow
-      this.rigShadow.position.set(-4 * k, 8 * k);
-      this.rigShadow.width = 230 * k;
-      this.rigShadow.height = 165 * k;
-      this.rigShadow.alpha = 0.65;
+      // Grounded heavy contact shadow under rig
+      this.rigShadow.position.set(-2 * k, 12 * k);
+      this.rigShadow.width = 248 * k;
+      this.rigShadow.height = 178 * k;
+      this.rigShadow.alpha = 0.76;
 
       // Visual Evolution Mk.1 -> Mk.6 chassis attachments + Side perk modules
       const sg = this.rigSideGfx;
@@ -2383,7 +2479,8 @@
           ]);
           fx.endFill();
         }
-        this._addLight(sx + ca * 78, sy + sa * 78, 125, 0xf97316, 0.58 * intensity);
+        this._addLight(sx + ca * 28, sy + sa * 28, 72, 0xfef08a, 0.42 * intensity);
+        this._addLight(sx + ca * 92, sy + sa * 92, 165, 0xf97316, 0.64 * intensity);
       }
 
       // Cryo-Cutter: continuous crystalline frost beam (+ optional ricochet leg)
@@ -2404,7 +2501,8 @@
           fx.beginFill(0xe0f2fe, 0.9 * alpha);
           fx.drawCircle(x2, y2, 7.5 * alpha);
           fx.endFill();
-          this._addLight(x2, y2, 58, 0x38bdf8, 0.48 * alpha);
+          this._addLight((x1 + x2) * 0.5, (y1 + y2) * 0.5, 68, 0x38bdf8, 0.30 * alpha);
+          this._addLight(x2, y2, 74, 0x67e8f9, 0.56 * alpha);
         };
         drawIceLeg(p.x, p.y, cb.x2, cb.y2);
         if (cb.x3 !== null && cb.y3 !== null) {
@@ -2648,7 +2746,8 @@
         fx.moveTo(ls.x1, ls.y1);
         fx.lineTo(ls.x2, ls.y2);
         fx.lineStyle(0);
-        this._addLight(ls.x2, ls.y2, 42 * a, 0x22d3ee, 0.6 * a);
+        this._addLight((ls.x1 + ls.x2) * 0.5, (ls.y1 + ls.y2) * 0.5, 68 * a, 0x22d3ee, 0.32 * a);
+        this._addLight(ls.x2, ls.y2, 58 * a, 0x67e8f9, 0.68 * a);
       }
 
       // Chain lightning arcs
@@ -2666,9 +2765,13 @@
         fx.lineTo(mx, my);
         fx.lineTo(ar.x2, ar.y2);
         fx.lineStyle(0);
+        if (i < 8) {
+          this._addLight(mx, my, 52 * a, 0x38bdf8, 0.40 * a);
+          this._addLight(ar.x2, ar.y2, 42 * a, 0x7dd3fc, 0.46 * a);
+        }
       }
 
-      // Shockwave rings (crisp double-wave energy blast)
+      // Shockwave rings (crisp double-wave energy blast + dynamic cavern flash)
       for (let i = 0; i < st.rings.length; i++) {
         const rg = st.rings[i];
         const a = Math.max(0, rg.life / Math.max(0.01, rg.maxLife));
@@ -2681,8 +2784,8 @@
           fx.drawCircle(rg.x, rg.y, curR * 0.84);
         }
         fx.lineStyle(0);
-        if (a > 0.35) {
-          this._addLight(rg.x, rg.y, curR * 1.1, col, 0.28 * a);
+        if (a > 0.22) {
+          this._addLight(rg.x, rg.y, curR * 1.45, col, 0.48 * a);
         }
       }
     },
