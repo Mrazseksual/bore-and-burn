@@ -2329,8 +2329,8 @@ window.AppUI = {
       const bonuses = window.getAchievementBonuses(save);
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2">
-          <div class="ui-modal-frame-tall w-full max-w-md max-h-[92vh] flex flex-col space-y-2.5 drop-shadow-[0_16px_38px_rgba(0,0,0,0.92)]" style="background-image:url('${mFrame}');">
+        <div class="bscreen bscreen-guild">
+          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
             <div class="flex items-center justify-between gap-2">
               <h2 class="text-base font-black uppercase tracking-wider text-amber-300">${isUk ? 'КОНТРАКТИ І ДОСЯГНЕННЯ' : 'CONTRACTS & ACHIEVEMENTS'}</h2>
               <button type="button" onclick="AppUI.closeModal()" class="w-7 h-7 rounded-lg bg-stone-900/90 border border-stone-700 text-stone-300 hover:text-white font-black text-xs cursor-pointer">✕</button>
@@ -2533,7 +2533,7 @@ window.AppUI = {
         const finalCost = window.getConsumableCost ? window.getConsumableCost(save, c) : Math.round(c.cost * mods.supplyMult);
         const canBuy = !isArmed && save.gold >= finalCost;
         return `
-          <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${isArmed ? cRare : cCommon}');">
+          <div class="bcard flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
               <div class="w-8 h-8 rounded bg-stone-950/90 border ${isArmed ? 'border-emerald-400/70' : 'border-amber-500/40'} flex items-center justify-center shrink-0">${window.getIconSVG(c.id, 'w-5 h-5')}</div>
               <div class="min-w-0">
@@ -2558,8 +2558,8 @@ window.AppUI = {
       }).join('');
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
-          <div class="ui-modal-frame-tall w-full max-w-md space-y-2.5 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
+        <div class="bscreen bscreen-merchant">
+          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
             <div class="flex items-start justify-between gap-2">
               <div>
                 <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${t('merchant.title')} · LV.${mods.lvl}</h2>
@@ -2606,7 +2606,7 @@ window.AppUI = {
         const bonusVal = tier * b.perTier;
         const artImg = window.ASSET_PATHS.artifacts && window.ASSET_PATHS.artifacts[b.id];
         return `
-          <div class="ui-card-common flex items-center gap-2.5 overflow-hidden" style="background-image:url('${tier > 0 ? cRare : cCommon}');padding:14px 14%;">
+          <div class="bcard flex items-center gap-2.5 overflow-hidden">
             <div class="w-10 h-10 rounded bg-stone-950/85 border border-amber-500/40 p-1 flex items-center justify-center shrink-0">
               ${artImg ? `<img src="${artImg}" alt="" draggable="false" class="w-full h-full object-contain" />` : (window.UI_ICONS.relic || '')}
             </div>
@@ -2620,8 +2620,8 @@ window.AppUI = {
       }).join('');
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))]">
-          <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');padding:15.5% 15% 14.5% 15%;">
+        <div class="bscreen bscreen-vault">
+          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
             <div class="min-w-0">
               <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 truncate">${t('vault.title')}</h2>
               <p class="text-[10px] text-stone-300/90 leading-snug">${t('vault.subtitle')}</p>
@@ -2653,7 +2653,7 @@ window.AppUI = {
         const nextCost = isMax ? 0 : ((window.ARSENAL_COSTS && window.ARSENAL_COSTS[aLvl + 1]) || 40);
         const canBuy = isDisc && !isMax && (save.ingots || 0) >= nextCost;
         return `
-          <div class="ui-card-common flex items-center justify-between gap-2 overflow-hidden" style="background-image:url('${aLvl > 0 ? cRare : cCommon}');padding:12px 14%;">
+          <div class="bcard flex items-center justify-between gap-2 overflow-hidden">
             <div class="flex items-center gap-2 min-w-0 flex-1">
               <div class="w-8 h-8 rounded bg-stone-950/90 border border-stone-700/80 flex items-center justify-center shrink-0">${window.getIconSVG ? window.getIconSVG(pDef.icon, 'w-5 h-5') : ''}</div>
               <div class="min-w-0 flex-1">
@@ -2683,8 +2683,8 @@ window.AppUI = {
       }).join('');
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))]">
-          <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');padding:15.5% 15% 14.5% 15%;">
+        <div class="bscreen bscreen-arsenal">
+          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
             <div class="flex items-start justify-between gap-2 min-w-0">
               <div class="min-w-0">
                 <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-orange-300 truncate">${t('arsenal.title')}</h2>
@@ -2725,7 +2725,7 @@ window.AppUI = {
       const tiersHTML = [1, 2, 3].map(lvl => {
         const active = rLvl >= lvl;
         return `
-          <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${active ? cRare : cCommon}');">
+          <div class="bcard flex items-center justify-between gap-2">
             <div class="min-w-0">
               <div class="text-xs font-extrabold ${active ? 'text-cyan-200' : 'text-amber-100'}">${t(`radar.tier${lvl}_title`)}</div>
               <div class="text-[10px] text-stone-300 leading-snug">${t(`radar.tier${lvl}_desc`)}</div>
@@ -2737,8 +2737,8 @@ window.AppUI = {
 
       const canBuy = nextUpg && (save.ingots || 0) >= nextUpg.cost;
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
-          <div class="ui-modal-frame-tall w-full max-w-md space-y-2.5 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
+        <div class="bscreen bscreen-radar">
+          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
             <div class="flex items-start justify-between gap-2">
               <div>
                 <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-cyan-300 drop-shadow">${t('radar.title')} · LV.${rLvl}</h2>
@@ -2787,8 +2787,8 @@ window.AppUI = {
       const canUpgrade = am.unlocked && am.nextCost && (save.ingots || 0) >= am.nextCost;
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
-          <div class="ui-modal-frame-tall w-full max-w-md space-y-3 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
+        <div class="bscreen bscreen-automine">
+          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
             <div class="flex items-start justify-between gap-2">
               <div>
                 <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-amber-300 drop-shadow">${t('automine.title')}${am.unlocked ? ` · LV.${am.lvl}` : ''}</h2>
@@ -2896,7 +2896,7 @@ window.AppUI = {
         const pct = Math.min(100, Math.round((cur / Math.max(1, statMax)) * 100));
 
         return `
-          <div class="ui-card-common space-y-1.5" style="background-image:url('${cCommon}');">
+          <div class="bcard space-y-1.5">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5 flex-wrap">
@@ -2930,8 +2930,8 @@ window.AppUI = {
       }).join('');
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))]">
-          <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[94vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');padding:15.5% 14.5% 14.5% 14.5%;">
+        <div class="bscreen bscreen-workshop">
+          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
             <div class="flex items-center justify-between gap-2 min-w-0">
               <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 drop-shadow truncate">${t('workshop.title')} · LV.${wsLvl}</h2>
               <div class="flex items-center gap-1 shrink-0">
@@ -3014,7 +3014,7 @@ window.AppUI = {
         const canStartSlot = !job && save.gold >= cfg.goldCost;
         if (!job) {
           return `
-            <div class="ui-card-common flex items-center justify-between gap-2" style="background-image:url('${cCommon}');">
+            <div class="bcard flex items-center justify-between gap-2">
               <div class="min-w-0">
                 <div class="text-xs font-black uppercase tracking-wide text-stone-200 truncate">${t('smelter.slot_title', { n: i + 1 })}</div>
                 <div class="text-[11px] text-stone-400 leading-tight break-words">${isUk ? `Вільний · ${cfg.goldCost} G → 1 злиток (${slotMins} хв)` : `Idle · ${cfg.goldCost} G → 1 ingot (${slotMins}m)`}</div>
@@ -3035,7 +3035,7 @@ window.AppUI = {
         }
         if (job.ready) {
           return `
-            <div class="ui-card-synergy flex items-center justify-between gap-2" style="background-image:url('${cSynergy}');">
+            <div class="bcard bcard-gold flex items-center justify-between gap-2">
               <div class="min-w-0">
                 <div class="text-xs font-black uppercase tracking-wide text-amber-200 truncate">${t('smelter.slot_title', { n: i + 1 })}</div>
                 <div class="text-[11px] font-bold text-emerald-300 leading-tight">${t('smelter.slot_ready')}</div>
@@ -3051,7 +3051,7 @@ window.AppUI = {
         }
         const pct = Math.round(job.progress * 100);
         return `
-          <div class="ui-card-rare space-y-1.5" style="background-image:url('${cRare}');">
+          <div class="bcard bcard-active space-y-1.5">
             <div class="flex items-center justify-between gap-2 min-w-0">
               <span class="inline-flex items-center gap-1 text-xs font-black uppercase tracking-wide text-orange-200 truncate">${t('smelter.slot_title', { n: i + 1 })} ${window.UI_ICONS.flame}</span>
               <span class="text-xs font-mono font-black text-amber-300 shrink-0">${window.formatTimeMMSS(job.remainingMs / 1000)}</span>
@@ -3068,8 +3068,8 @@ window.AppUI = {
       const discLabel = cfg.discountPct > 0 ? (isUk ? ` · знижка −${cfg.discountPct}%` : ` · −${cfg.discountPct}% cost`) : '';
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
-          <div class="ui-modal-frame-tall w-full max-w-md space-y-2.5 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
+        <div class="bscreen bscreen-smelter">
+          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-orange-300 drop-shadow truncate">${t('smelter.title')} · LV.${sm.lvl || 1}</h2>
@@ -3130,18 +3130,18 @@ window.AppUI = {
         const equipped = (save.selectedRig || 'standard') === r.id;
         const need = r.ingotCost || 0;
         const canBuy = !unlocked && (save.ingots || 0) >= need;
-        const cardCls = equipped ? 'ui-card-rare' : (r.rarity === 'epic' ? 'ui-card-epic' : (r.rarity === 'rare' ? 'ui-card-rare' : 'ui-card-common'));
+        const cardCls = equipped ? 'bcard bcard-active' : (r.rarity === 'epic' ? 'bcard bcard-epic' : (r.rarity === 'rare' ? 'bcard bcard-active' : 'bcard'));
         const cardImg = equipped ? cRare : (r.rarity === 'epic' ? cEpic : (r.rarity === 'rare' ? cRare : cCommon));
         const rigSpriteUrl = r.id === 'standard' ? window.ASSET_PATHS.rig.chassis : (window.ASSET_PATHS.rig && window.ASSET_PATHS.rig[r.id]);
         const isEpic = !equipped && r.rarity === 'epic';
-        const cardPad = isEpic ? '24px 17%' : '20px 15%';
+        const cardPad = '12px 13px';
         const rigTotal = window.getRigUpgradeTotal ? window.getRigUpgradeTotal(save, r.id) : 0;
         const rigMax = window.getRigMaxStatLevel ? window.getRigMaxStatLevel(r) : 10;
         const rigMaxTotal = window.getRigMaxTotalLevel ? window.getRigMaxTotalLevel(r) : (rigMax * 4);
         const prevRig = (r.tier || 1) > 1 ? (window.RIG_CLASSES || []).find(x => x.tier === (r.tier - 1)) : null;
         const prevMax = prevRig && window.getRigMaxStatLevel ? window.getRigMaxStatLevel(prevRig) : 10;
         return `
-          <div class="${cardCls} overflow-hidden space-y-1.5" style="background-image:url('${cardImg}');padding:${cardPad};">
+          <div class="${cardCls} overflow-hidden space-y-1.5" style="padding:${cardPad};">
             <div class="flex items-center justify-between gap-1.5 min-w-0">
               <span class="text-[11px] font-black uppercase tracking-wide ${equipped ? 'text-sky-200' : 'text-amber-100'} truncate min-w-0 flex-1">${t(`rig.${r.id}.name`)}</span>
               ${unlocked ? `<span class="shrink-0 px-1.5 py-0.5 rounded text-[8px] font-mono font-bold border ${rigTotal >= rigMaxTotal ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300' : 'bg-stone-950/85 border-amber-500/40 text-amber-300'}">${t('hangar.upg_badge', { cur: rigTotal, max: rigMaxTotal })}</span>` : ''}
@@ -3184,8 +3184,8 @@ window.AppUI = {
       }).join('');
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))]">
-          <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[92vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');padding:15.5% 15% 14.5% 15%;">
+        <div class="bscreen bscreen-hangar">
+          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
             <div class="flex items-start justify-between gap-2 min-w-0">
               <div class="min-w-0 flex-1">
                 <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-amber-300 drop-shadow truncate">${t('hangar.title')}</h2>
@@ -3242,7 +3242,7 @@ window.AppUI = {
               ? `${cur * 2}/${u.max * 2}`
               : `+${cur * 6}%`;
           return `
-            <div class="${isMax ? 'ui-card-rare' : 'ui-card-common'} space-y-1.5" style="background-image:url('${isMax ? cRare : cCommon}');">
+            <div class="${isMax ? 'ui-card-rare' : 'bcard'} space-y-1.5">
               <div class="flex items-start justify-between gap-2 min-w-0">
                 <div class="min-w-0">
                   <div class="inline-flex items-center gap-1 text-xs font-black uppercase tracking-wide text-cyan-200 leading-tight">${window.getIconSVG(u.id, 'w-3.5 h-3.5')}<span>${t(`lab.upg.${u.id}.name`)}</span></div>
@@ -3338,8 +3338,8 @@ window.AppUI = {
       `;
 
       return `
-        <div class="fixed inset-0 z-30 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2">
-          <div class="ui-modal-frame-tall w-full max-w-md space-y-2 max-h-[94vh] flex flex-col drop-shadow-[0_14px_35px_rgba(0,0,0,0.9)]" style="background-image:url('${mFrame}');">
+        <div class="bscreen bscreen-lab">
+          <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
             <div class="flex items-center justify-between gap-2">
               <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-cyan-300 drop-shadow truncate">${t('lab.title')}</h2>
               <span class="px-2 py-0.5 rounded bg-stone-950/90 border border-amber-500/50 text-xs font-mono font-black text-amber-300 shrink-0">
