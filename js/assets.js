@@ -56,6 +56,11 @@ window.ASSET_PATHS = {
     tungsten: 'assets/blocks/tungsten.webp',   // Вольфрам (порода #17)
     amethyst: 'assets/blocks/amethyst.webp',   // Аметист (порода #18)
     ruby: 'assets/blocks/ruby.webp',           // Рубін (порода #19)
+    emerald: 'assets/blocks/emerald.webp',     // Смарагд (порода #20)
+    sapphire: 'assets/blocks/sapphire.webp',   // Сапфір (порода #21)
+    diamond: 'assets/blocks/diamond.webp',     // Алмазна порода (порода #22)
+    gabbro: 'assets/blocks/gabbro.webp',       // Габро (порода #23)
+    uranium: 'assets/blocks/uranium.webp',     // Уранова порода (порода #24)
     mythril: 'assets/blocks/mythril.webp',     // Міфрил (порода #25)
     adamantite: 'assets/blocks/adamantite.webp', // Адамантит (порода #26)
     abyssal: 'assets/blocks/abyssal.webp',     // Абіссаль (порода #27)
@@ -142,7 +147,7 @@ window.ASSET_PATHS = {
 
 window.IMAGES = {};
 
-window.ASSET_VER = '20261228a';
+window.ASSET_VER = '20261228b';
 
 window.loadConfiguredAssets = function loadConfiguredAssets() {
   function walk(group, prefix) {
