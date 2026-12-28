@@ -34,9 +34,9 @@ window.ASSET_PATHS = {
     hangar: 'assets/town/hangar.webp',
     radar: 'assets/town/radar.webp',
     automine: 'assets/town/automine.webp',
-    vault: null,   // 'assets/town/vault.webp' — Склад артефактів (після генерації)
-    guild: null,   // 'assets/town/guild.webp' — Штаб гільдії (після генерації)
-    arsenal: null, // 'assets/town/arsenal.webp' — Арсенал (після генерації)
+    vault: 'assets/town/vault.webp',     // Склад артефактів
+    guild: 'assets/town/guild.webp',     // Штаб гільдії
+    arsenal: 'assets/town/arsenal.webp', // Арсенал
     ruins: 'assets/town/ruins.webp'
   },
   blocks: {
@@ -150,7 +150,7 @@ window.ASSET_PATHS = {
 
 window.IMAGES = {};
 
-window.ASSET_VER = '20261228e';
+window.ASSET_VER = '20261228f';
 
 window.loadConfiguredAssets = function loadConfiguredAssets() {
   function walk(group, prefix) {
