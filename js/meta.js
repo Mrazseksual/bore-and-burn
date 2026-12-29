@@ -584,6 +584,75 @@ window.createDefaultSave = function createDefaultSave() {
 // Журнал оновлень гри (українською та англійською). Нові записи додаються зверху!
 window.GAME_UPDATES = [
   {
+    id: '2026-12-29-core-fortress',
+    date: '29.12.2026',
+    time: '17:20',
+    ts: Date.UTC(2026, 11, 29, 15, 20),
+    category: 'major',
+    uk: {
+      title: 'Фортеця Ядра, Широкі Шахти (70–100м) і Нові Спрайти',
+      tags: 'Контент · Графіка · Оптимізація · Виправлення',
+      summary: 'Шахти розширено до 70–100м, Кристал Ядра тепер у 2-шаровій фортеці під охороною Боса-Охоронця з енергощитом, додано 14 нових спрайтів, прискорено запуск і виправлено спавн жуків.',
+      sections: [
+        {
+          heading: 'Широка шахта та Фортеця Ядра',
+          items: [
+            'Ширину шахт збільшено з 25м до 70м на LV.1 і до 100м на LV.7+ — більше простору для маневрів, жил і знахідок.',
+            'Кристал Ядра тепер ховається випадково в лівому або правому крилі біля дна, а навколо нього — 2-шарова стіна породи на +1 рівень міцніша за максимум поточного рівня.',
+            'При підході до фортеці пробуджується унікальний Бос-Охоронець Ядра, а сам кристал закривається обертовим червоним енергощитом, доки Боса не знищено.'
+          ]
+        },
+        {
+          heading: 'Нова мальована графіка та інтерфейс',
+          items: [
+            'Додано 11 нових мальованих спрайтів: Кристал Ядра, Червоний Енергощит, Бос-Охоронець, Газовий карман, Магнітний кристал, Термальний гейзер, Сканер реліквій та іконки Заводу, Гільдії, Оновлень і Налаштувань.',
+            'Нижня панель міста отримала дизельпанк-плашки та розжарену кнопку СПУСК; усі 12 будівель вирівняно точно по бетонних майданчиках, а Штаб гільдії перенесено вище дока.',
+            'Натискання на вже обрані перки у смужці білду (6 слотів) показує їхній повний опис і стати; повторний тап у будь-яке місце закриває підказку.',
+            'Зелені індикатори в доці тепер точні по кожній вкладці й одразу відкривають потрібну вкладку з дією.'
+          ]
+        },
+        {
+          heading: 'Прискорення та виправлення спавну',
+          items: [
+            'Дворівневий Service Worker (окремий постійний кеш спрайтів і швидкий кеш коду) + пріоритетне завантаження екрану міста — гра відкривається в рази швидше.',
+            'Виправлено 4 баги спавну жуків: закриті нори більше не блокують глобальний ліміт рою, хвилі та боси не зникають на поверхні, жуки не застрягають на краях суб-клітин, а відсталі ройовики очищуються.'
+          ]
+        }
+      ]
+    },
+    en: {
+      title: 'Core Fortress, Wide Mines (70–100m) & New Sprites',
+      tags: 'Content · Art · Performance · Bugfixes',
+      summary: 'Mines widened to 70–100m, Core Crystal fortified behind a 2-layer +1 tier rock wall and Shielded Boss Guardian, 14 new hand-painted sprites, faster loading, and bug-spawning fixes.',
+      sections: [
+        {
+          heading: 'Wide Mines & Core Fortress',
+          items: [
+            'Mine width expanded from 25m to 70m on LV.1 and up to 100m on LV.7+ with scaled veins, burrows, and rock pockets.',
+            'Core Crystal now hides randomly in the left or right wing near the bottom inside a 2-layer rock fortress wall (+1 tier tougher than the level maximum).',
+            'Approaching the fortress awakens the unique Core Guardian Boss and shields the crystal with a rotating crimson energy barrier until the boss is defeated.'
+          ]
+        },
+        {
+          heading: 'Hand-Painted Art & UI Polish',
+          items: [
+            'Added 11 new hand-painted sprites: Core Crystal, Crimson Energy Shield, Boss Guardian, Gas Pocket, Magnet Crystal, Healing Spring, Relic Scanner, and town dock/utility icons.',
+            'Upgraded the bottom Town Hub dock with riveted dieselpunk metal plates, aligned all 12 buildings onto their concrete pads, and moved Guild HQ clear above the dock.',
+            'Tap any owned perk in the 6-slot build strip to inspect its description and stats; tap anywhere to dismiss.',
+            'Smart per-tab dock notification dots now jump straight to the actionable tab.'
+          ]
+        },
+        {
+          heading: 'Faster Startup & Spawn Fixes',
+          items: [
+            'Two-tier Service Worker caching (persistent asset cache + fast code cache) and two-phase priority loading make the town screen appear almost instantly.',
+            'Fixed 4 bug-spawning issues: sealed burrows no longer starve the active swarm cap, deep-mine waves/bosses never fall back to the surface bay, sub-cell edge spawning fixed, and distant stragglers recycle cleanly.'
+          ]
+        }
+      ]
+    }
+  },
+  {
     id: '2026-12-28-gameplay-2',
     date: '28.12.2026',
     time: '21:25',
