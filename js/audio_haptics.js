@@ -446,8 +446,25 @@
       this.playSample('bug_kill', heavy ? 0.52 : 0.38, heavy ? 0.82 : 1.06, 0.09);
     },
 
-    playerHit() {
-      this.playSample('hull_hit', 0.56, 1.0, 0.06);
+    playerHit(heavy = false) {
+      this.playSample('hull_hit', heavy ? 0.82 : 0.68, heavy ? 0.86 : 0.98, 0.05);
+      // Deep low-end armor thud layered under the metallic clang so hits are unmistakable over drill/explosions
+      if (!this.muted && this.ctx && this.master && this.ctx.state === 'running') {
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(heavy ? 115 : 138, now);
+          osc.frequency.exponentialRampToValueAtTime(38, now + (heavy ? 0.16 : 0.11));
+          gain.gain.setValueAtTime(heavy ? 0.34 : 0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.17 : 0.12));
+          osc.connect(gain);
+          gain.connect(this.master);
+          osc.start(now);
+          osc.stop(now + (heavy ? 0.18 : 0.13));
+        } catch (_) {}
+      }
     },
 
     boost(isPhase = false) {

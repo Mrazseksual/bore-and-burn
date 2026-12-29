@@ -899,7 +899,14 @@ window.MineGame = {
         // Модульний рендер (js/rig.js)
         muzzleFlash: 0, // 0..1 спалах дула після пострілу
         heat: 0,        // 0..1 перегрів бура від безперервного буріння
-        chillTimer: 0   // сповільнення бура від Кріожука / Кріо-Левіафана
+        chillTimer: 0,  // сповільнення бура від Кріожука / Кріо-Левіафана
+        hpTrail: baseMaxHp,
+        hpTrailHold: 0,
+        hpHitTimer: 0,
+        hitKickX: 0,
+        hitKickY: 0,
+        dmgSmokeCd: 0,
+        dmgSparkCd: 0
         };
       })(),
 
@@ -1591,6 +1598,64 @@ window.MineGame = {
       }
     }
     return true;
+  },
+
+  // Єдиний обробник удару по броні бура: білий шлейф HP, мікропоштовх корпусу, звук удару по металу, іскри та хаптик (без спалахів екрану!)
+  onPlayerHullHit(dmg, srcX, srcY, opts = {}) {
+    const st = this.state;
+    const p = st && st.player;
+    if (!p || dmg <= 0) return false;
+    const heavy = !!opts.heavy || dmg >= p.maxHp * 0.14;
+    if (p.hpTrail === undefined || p.hpTrail < p.hp) p.hpTrail = p.hp;
+    p.hpTrailHold = 0.28;
+    p.hpHitTimer = 0.34;
+    p.hp = Math.max(0, p.hp - dmg);
+    if (opts.invuln !== undefined) p.invuln = Math.max(p.invuln || 0, opts.invuln);
+
+    // Спрямований мікропоштовх корпусу від джерела удару
+    let kx = -Math.cos(p.angle), ky = -Math.sin(p.angle);
+    if (srcX !== undefined && srcY !== undefined) {
+      const dx = p.x - srcX, dy = p.y - srcY;
+      const d = Math.hypot(dx, dy);
+      if (d > 1) { kx = dx / d; ky = dy / d; }
+    }
+    const kickMag = heavy ? 8.5 : (opts.light ? 4.2 : 6.2);
+    p.hitKickX = Math.max(-10, Math.min(10, (p.hitKickX || 0) + kx * kickMag));
+    p.hitKickY = Math.max(-10, Math.min(10, (p.hitKickY || 0) + ky * kickMag));
+    p.recoilOffset = Math.min(7, (p.recoilOffset || 0) + (heavy ? 4.8 : 2.8));
+
+    // Легкий струс камери без спалахів екрану
+    st.shake = Math.max(st.shake || 0, heavy ? 6.5 : (opts.light ? 3.2 : 4.8));
+    if (heavy) {
+      this.triggerImpact(6.5, 0.018, 0.55, kx * 5.5, ky * 5.5);
+    }
+
+    // Глухий металевий удар по броні + хаптик
+    if (window.GameAudio && window.AppState && window.AppState.save.soundOn) {
+      window.GameAudio.playerHit(heavy);
+    } else {
+      this.beep(85, 0.12, 'sawtooth', 0.06, -30);
+    }
+    if (window.GameHaptics) window.GameHaptics.playerHit();
+
+    // Короткі металеві іскри з боку влучання (не сліпучий спалах)
+    const sparkCol = opts.sparkColor || '#fde047';
+    const hitX = p.x - kx * 10;
+    const hitY = p.y - ky * 10;
+    this.spawnParticles(hitX, hitY, sparkCol, heavy ? 8 : 5, heavy ? 165 : 130, 3.2, 'spark');
+    if (opts.extraColor) {
+      this.spawnParticles(hitX, hitY, opts.extraColor, 5, 115, 3.0);
+    }
+
+    // Чітка цифра втраченої броні
+    this.addFloater(p.x, p.y - 22, `-${Math.round(dmg)}`, opts.floaterColor || '#f87171', heavy ? 15 : 13);
+
+    if (p.hp <= 0) {
+      p.hp = 0;
+      this.finishRun(false);
+      return true;
+    }
+    return false;
   },
 
   gainRunXp(amount) {
@@ -2599,13 +2664,8 @@ window.MineGame = {
 
     // Урон гравцю, якщо він у радіусі вибуху
     if (Math.hypot(p.x - e.x, p.y - e.y) <= blastR + p.radius * 0.6 && p.invuln <= 0) {
-      p.hp -= e.dmg;
-      p.invuln = 0.6;
-      this.addFloater(p.x, p.y - 22, `-${Math.round(e.dmg)}`, '#fb923c', 15);
-      if (p.hp <= 0) {
-        p.hp = 0;
-        this.finishRun(false);
-        return;
+      if (!this.absorbAegisHit()) {
+        if (this.onPlayerHullHit(e.dmg, e.x, e.y, { invuln: 0.6, heavy: true, floaterColor: '#fb923c', sparkColor: '#fb923c' })) return;
       }
     }
     // Урон сусіднім жукам (можна підривати камікадзе в натовпі!)
@@ -2951,6 +3011,39 @@ window.MineGame = {
     if (p.chillTimer > 0) p.chillTimer = Math.max(0, p.chillTimer - dt);
     if (p.recoilOffset > 0) p.recoilOffset = Math.max(0, p.recoilOffset - dt * 26);
     if (p.turretRecoil > 0) p.turretRecoil = Math.max(0, p.turretRecoil - dt * 10);
+    if (p.hpHitTimer > 0) p.hpHitTimer = Math.max(0, p.hpHitTimer - dt);
+    if (p.hitKickX || p.hitKickY) {
+      const kickDecay = Math.exp(-22 * dt);
+      p.hitKickX = Math.abs(p.hitKickX) < 0.08 ? 0 : p.hitKickX * kickDecay;
+      p.hitKickY = Math.abs(p.hitKickY) < 0.08 ? 0 : p.hitKickY * kickDecay;
+    }
+    if (p.hpTrail === undefined || p.hpTrail < p.hp) {
+      p.hpTrail = p.hp;
+    } else if (p.hpTrailHold > 0) {
+      p.hpTrailHold = Math.max(0, p.hpTrailHold - dt);
+    } else if (p.hpTrail > p.hp) {
+      p.hpTrail = Math.max(p.hp, p.hpTrail - Math.max(p.maxHp * 0.45, (p.hpTrail - p.hp) * 3.8) * dt);
+    }
+
+    // Дим та іскри з пошкодженого корпусу (нижче 55% HP — дим, нижче 30% HP — густий дим + іскри)
+    const hullRatio = p.hp / Math.max(1, p.maxHp);
+    if (hullRatio < 0.55 && p.hp > 0) {
+      const isCritHull = hullRatio < 0.30;
+      p.dmgSmokeCd = (p.dmgSmokeCd || 0) - dt;
+      if (p.dmgSmokeCd <= 0) {
+        p.dmgSmokeCd = isCritHull ? (0.09 + Math.random() * 0.05) : (0.20 + Math.random() * 0.10);
+        const engX = p.x - Math.cos(p.angle) * 14 + (Math.random() - 0.5) * 10;
+        const engY = p.y - Math.sin(p.angle) * 14 + (Math.random() - 0.5) * 10;
+        this.spawnParticles(engX, engY, isCritHull ? '#292524' : '#57534e', 1, isCritHull ? 48 : 34, isCritHull ? 7.2 : 5.4, 'smoke');
+      }
+      p.dmgSparkCd = (p.dmgSparkCd || 0) - dt;
+      if (p.dmgSparkCd <= 0) {
+        p.dmgSparkCd = isCritHull ? (0.22 + Math.random() * 0.18) : (0.75 + Math.random() * 0.45);
+        const spX = p.x + (Math.random() - 0.5) * 18;
+        const spY = p.y + (Math.random() - 0.5) * 18;
+        this.spawnParticles(spX, spY, isCritHull ? '#fb923c' : '#fde047', isCritHull ? 3 : 2, 125, 2.8, 'spark');
+      }
+    }
 
     const isBoosting = p.boostTimer > 0;
     const chillMult = (p.chillTimer > 0 && !isBoosting) ? 0.65 : 1.0;
@@ -4543,17 +4636,15 @@ window.MineGame = {
         }
         if (p.invuln <= 0) {
           if (this.absorbAegisHit()) { st.enemyBullets.splice(i, 1); continue; }
-          p.hp -= eb.dmg;
-          p.invuln = 0.45;
-          st.shake = Math.max(st.shake, 5);
-          this.beep(115, 0.09, 'sawtooth', 0.05, -40);
-          this.spawnParticles(p.x, p.y, eb.isLavaBomb ? '#fb923c' : '#a3e635', 8, 130, 3.2);
-          this.addFloater(p.x, p.y - 20, `-${Math.round(eb.dmg)}`, eb.isLavaBomb ? '#fdba74' : '#bef264', 13);
-          if (p.hp <= 0) {
-            p.hp = 0;
-            this.finishRun(false);
-            return;
-          }
+          const died = this.onPlayerHullHit(eb.dmg, eb.x, eb.y, {
+            invuln: 0.45,
+            floaterColor: eb.isLavaBomb ? '#fdba74' : '#bef264',
+            sparkColor: eb.isLavaBomb ? '#fb923c' : '#fde047',
+            extraColor: eb.isLavaBomb ? '#fb923c' : '#a3e635'
+          });
+          st.enemyBullets.splice(i, 1);
+          if (died) return;
+          continue;
         }
         st.enemyBullets.splice(i, 1);
       }
@@ -4570,11 +4661,8 @@ window.MineGame = {
             this.spawnParticles(hz.x, hz.y, '#bae6fd', 14, 180, 3.8, 'spark');
             if (Math.hypot(p.x - hz.x, p.y - hz.y) <= hz.r + bodyRadius * 0.7 && p.invuln <= 0) {
               if (!this.absorbAegisHit()) {
-                p.hp -= hz.dmg;
-                p.invuln = 0.55;
                 p.chillTimer = Math.max(p.chillTimer || 0, 2.2);
-                this.addFloater(p.x, p.y - 22, `-${Math.round(hz.dmg)}`, '#7dd3fc', 14);
-                if (p.hp <= 0) { p.hp = 0; this.finishRun(false); return; }
+                if (this.onPlayerHullHit(hz.dmg, hz.x, hz.y, { invuln: 0.55, heavy: true, floaterColor: '#7dd3fc', sparkColor: '#7dd3fc' })) return;
               }
             }
             st.enemyHazards.splice(i, 1);
@@ -4586,10 +4674,7 @@ window.MineGame = {
         if (hz.tickCd <= 0 && Math.hypot(p.x - hz.x, p.y - hz.y) <= hz.r + bodyRadius * 0.65) {
           hz.tickCd = 0.52;
           if (p.invuln <= 0 && !this.absorbAegisHit()) {
-            p.hp -= hz.dmg;
-            p.invuln = 0.25;
-            this.addFloater(p.x, p.y - 20, `-${Math.round(hz.dmg)}`, hz.kind === 'lava' ? '#fb923c' : '#a3e635', 12);
-            if (p.hp <= 0) { p.hp = 0; this.finishRun(false); return; }
+            if (this.onPlayerHullHit(hz.dmg, hz.x, hz.y, { invuln: 0.25, light: true, floaterColor: hz.kind === 'lava' ? '#fb923c' : '#a3e635', sparkColor: hz.kind === 'lava' ? '#fb923c' : '#a3e635' })) return;
           }
         }
       }
@@ -4647,11 +4732,7 @@ window.MineGame = {
           const b = st.bossPylons[(i + 1) % st.bossPylons.length];
           if (this.pointToSegmentDist(p.x, p.y, a.x, a.y, b.x, b.y) <= bodyRadius * 0.72) {
             if (!this.absorbAegisHit()) {
-              p.hp -= a.dmg;
-              p.invuln = 0.55;
-              this.spawnParticles(p.x, p.y, '#22d3ee', 10, 160, 3.4, 'spark');
-              this.addFloater(p.x, p.y - 22, `-${Math.round(a.dmg)}`, '#67e8f9', 14);
-              if (p.hp <= 0) { p.hp = 0; this.finishRun(false); return; }
+              if (this.onPlayerHullHit(a.dmg, (a.x + b.x) * 0.5, (a.y + b.y) * 0.5, { invuln: 0.55, floaterColor: '#67e8f9', sparkColor: '#22d3ee' })) return;
             }
             break;
           }
@@ -5363,9 +5444,7 @@ window.MineGame = {
               this.spawnParticles(e.x, e.y, '#fb923c', 22, 220, 4.4, 'spark');
               if (distToPlayer <= slamR + bodyRadius && p.invuln <= 0 && !this.absorbAegisHit()) {
                 const slamDmg = e.dmg * 1.15;
-                p.hp -= slamDmg; p.invuln = 0.7;
-                this.addFloater(p.x, p.y - 22, `-${Math.round(slamDmg)}`, '#f87171', 15);
-                if (p.hp <= 0) { p.hp = 0; this.finishRun(false); return; }
+                if (this.onPlayerHullHit(slamDmg, e.x, e.y, { invuln: 0.7, heavy: true, floaterColor: '#f87171', sparkColor: '#fb923c' })) return;
               }
               e.bossState = 'idle'; e.bossCd = 4.6 * tierCdScale;
             }
@@ -5404,9 +5483,7 @@ window.MineGame = {
               p.chillTimer = Math.max(p.chillTimer || 0, 2.2);
               if (p.invuln <= 0 && !this.absorbAegisHit()) {
                 const dC = e.dmg * 0.65;
-                p.hp -= dC; p.invuln = 0.45;
-                this.addFloater(p.x, p.y - 22, `-${Math.round(dC)}`, '#7dd3fc', 14);
-                if (p.hp <= 0) { p.hp = 0; this.finishRun(false); return; }
+                if (this.onPlayerHullHit(dC, e.x, e.y, { invuln: 0.45, floaterColor: '#7dd3fc', sparkColor: '#7dd3fc' })) return;
               }
             }
             if (e.bossTimer <= 0) { e.bossState = 'idle'; e.bossCd = 4.2 * tierCdScale; }
@@ -5683,8 +5760,6 @@ window.MineGame = {
           const thornsPwr = p.perks.thorns > 0 ? this.getPerkPower('thorns') : 0;
           const thornsDef = thornsPwr > 0 ? (1 - Math.min(0.35, 0.08 + thornsPwr * 0.05)) : 1.0;
           const hitDmg = e.dmg * bDef * thornsDef;
-          p.hp -= hitDmg;
-          p.invuln = 0.65;
           if (thornsPwr > 0) {
             const refMult = this.hasSynergy('iron_fortress') ? 1.5 : 1.0;
             const refDmg = p.baseTurretDmg * (0.80 + thornsPwr * 0.45) * refMult;
@@ -5693,24 +5768,20 @@ window.MineGame = {
             e.knockVy = dirToBugY * 310;
             st.rings.push({ x: p.x, y: p.y, r: 12, maxR: 58, color: '#cbd5e1', life: 0.22, maxLife: 0.22, width: 4 });
             this.spawnParticles(e.x, e.y, '#e2e8f0', 7, 160, 3.0, 'spark');
-            if (this.hasSynergy('iron_fortress') && (p.thornsHealCd || 0) <= 0 && p.hp > 0) {
-              p.thornsHealCd = 2.0;
-              const heal = Math.max(3, Math.round(p.maxHp * 0.03));
-              p.hp = Math.min(p.maxHp, p.hp + heal);
-              this.addFloater(p.x, p.y - 34, `+${heal} HP`, '#34d399', 12);
-            }
           }
-          p.recoilOffset = Math.min(7, (p.recoilOffset || 0) + 4.5);
-          this.triggerImpact(7, 0.022, 0.65, -dirToBugX * 7, -dirToBugY * 7);
-          if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.playerHit();
-          else this.beep(85, 0.12, 'sawtooth', 0.06, -30);
-          if (window.GameHaptics) window.GameHaptics.playerHit();
-          this.spawnParticles(p.x, p.y, '#ef4444', 10, 145, 3.8, 'spark');
-          this.addFloater(p.x, p.y - 20, `-${Math.round(hitDmg)}`, '#f87171', 14);
-          if (p.hp <= 0) {
-            p.hp = 0;
-            this.finishRun(false);
-            return;
+          const died = this.onPlayerHullHit(hitDmg, e.x, e.y, {
+            invuln: 0.65,
+            heavy: !!e.boss || !!e.elite,
+            floaterColor: '#f87171',
+            sparkColor: '#fde047',
+            extraColor: '#ef4444'
+          });
+          if (died) return;
+          if (thornsPwr > 0 && this.hasSynergy('iron_fortress') && (p.thornsHealCd || 0) <= 0 && p.hp > 0) {
+            p.thornsHealCd = 2.0;
+            const heal = Math.max(3, Math.round(p.maxHp * 0.03));
+            p.hp = Math.min(p.maxHp, p.hp + heal);
+            this.addFloater(p.x, p.y - 34, `+${heal} HP`, '#34d399', 12);
           }
         }
       }
@@ -7433,6 +7504,23 @@ window.MineGame = {
     ctx.arc(0, 0, 72, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+
+    // Тонка дієгетична шкала броні під буром (2D фолбек)
+    const hpRatio2d = Math.max(0, Math.min(1, (p.hp || 0) / Math.max(1, p.maxHp || 1)));
+    const trailRatio2d = Math.max(hpRatio2d, Math.min(1, (p.hpTrail !== undefined ? p.hpTrail : p.hp) / Math.max(1, p.maxHp || 1)));
+    if (hpRatio2d < 0.995 || trailRatio2d > hpRatio2d + 0.005 || (p.hpHitTimer || 0) > 0) {
+      const bw = 48, bh = 4.5;
+      const bx = p.x + (p.hitKickX || 0) - bw * 0.5;
+      const by = p.y + (p.hitKickY || 0) + 30;
+      ctx.fillStyle = 'rgba(12,10,9,0.85)';
+      ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+      if (trailRatio2d > hpRatio2d + 0.004) {
+        ctx.fillStyle = '#fef2f2';
+        ctx.fillRect(bx, by, bw * trailRatio2d, bh);
+      }
+      ctx.fillStyle = hpRatio2d > 0.55 ? '#22c55e' : (hpRatio2d > 0.28 ? '#f59e0b' : '#ef4444');
+      ctx.fillRect(bx, by, Math.max(2, bw * hpRatio2d), bh);
+    }
 
     ctx.restore();
 

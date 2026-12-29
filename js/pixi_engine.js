@@ -678,6 +678,10 @@
 
       this.rigOverlayGfx = new PIXI.Graphics();
       this.rigRoot.addChild(this.rigOverlayGfx);
+
+      // Non-rotating diegetic hull HP bar positioned cleanly below the rig
+      this.rigHpGfx = new PIXI.Graphics();
+      this.rigLayer.addChild(this.rigHpGfx);
     },
 
     getAssetTexture(key) {
@@ -2240,8 +2244,8 @@
         this._visY += (p.y - this._visY) * 0.36;
       }
       const recoil = p.recoilOffset || 0;
-      const rx = this._visX - Math.cos(p.angle) * recoil;
-      const ry = this._visY - Math.sin(p.angle) * recoil;
+      const rx = this._visX - Math.cos(p.angle) * recoil + (p.hitKickX || 0);
+      const ry = this._visY - Math.sin(p.angle) * recoil + (p.hitKickY || 0);
 
       this.rigRoot.position.set(rx, ry);
       this.rigRoot.rotation = p.angle;
@@ -2540,8 +2544,8 @@
           this.rigChassis.height = sp.chassis.h * k;
         }
         this.rigChassis.position.set(0, 0);
-        this.rigChassis.tint = p.invuln > 0 && Math.floor(st.elapsed * 22) % 2 === 0
-          ? 0xff7777
+        this.rigChassis.tint = (p.hpHitTimer || 0) > 0.20
+          ? 0xffb4a2
           : (customRigTex ? 0xffffff : (rigTints[rigId] || 0xffffff));
       }
 
@@ -2590,6 +2594,45 @@
         ov.beginFill(isPhase ? 0xe0f2fe : 0xfef08a, 0.95);
         ov.drawPolygon([-92 * k, -9 * k, -92 * k - fl * 0.62, 0, -92 * k, 9 * k]);
         ov.endFill();
+      }
+
+      // Thin diegetic hull HP bar directly beneath the rig (with white lost-HP trail, zero screen flash!)
+      if (this.rigHpGfx) {
+        const hg = this.rigHpGfx;
+        hg.clear();
+        const maxHp = Math.max(1, p.maxHp || 1);
+        const hpRatio = Math.max(0, Math.min(1, (p.hp || 0) / maxHp));
+        const trailVal = p.hpTrail !== undefined ? p.hpTrail : p.hp;
+        const trailRatio = Math.max(hpRatio, Math.min(1, trailVal / maxHp));
+        const showBar = hpRatio < 0.995 || trailRatio > hpRatio + 0.005 || (p.hpHitTimer || 0) > 0;
+        if (showBar) {
+          const bw = 48;
+          const bh = 4.5;
+          const bx = rx - bw * 0.5;
+          const by = ry + Math.max(29, 134 * k);
+          const isLow = hpRatio < 0.28;
+          const borderCol = isLow ? 0xef4444 : ((p.hpHitTimer || 0) > 0.14 ? 0xfef2f2 : 0x57534e);
+          // Dark steel plate background
+          hg.lineStyle(1, borderCol, 0.9);
+          hg.beginFill(0x0c0a09, 0.84);
+          hg.drawRoundedRect(bx - 1, by - 1, bw + 2, bh + 2, 2);
+          hg.endFill();
+          hg.lineStyle(0);
+          // White damage trail showing the exact chunk of armor just lost
+          if (trailRatio > hpRatio + 0.004) {
+            hg.beginFill(0xfef2f2, 0.95);
+            hg.drawRoundedRect(bx, by, bw * trailRatio, bh, 1.5);
+            hg.endFill();
+          }
+          // Active hull HP fill
+          const fillCol = hpRatio > 0.55 ? 0x22c55e : (hpRatio > 0.28 ? 0xf59e0b : 0xef4444);
+          const fillAlpha = isLow ? (0.82 + Math.sin(st.elapsed * 9) * 0.16) : 0.96;
+          if (hpRatio > 0) {
+            hg.beginFill(fillCol, fillAlpha);
+            hg.drawRoundedRect(bx, by, Math.max(2, bw * hpRatio), bh, 1.5);
+            hg.endFill();
+          }
+        }
       }
 
       // Balanced natural headlight beams (soft Lightmap punch + subtle warm haze, zero whiteout!)
