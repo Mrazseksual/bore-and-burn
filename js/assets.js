@@ -145,7 +145,8 @@ window.ASSET_PATHS = {
     hazardIceSpike: 'assets/props/hazard_ice_spike.webp',
     gasPocket: 'assets/props/gas_pocket.webp',
     magnetCrystal: 'assets/props/magnet_crystal.webp',
-    healCrystal: 'assets/props/heal_crystal.webp'
+    healCrystal: 'assets/props/heal_crystal.webp',
+    coreCrystal: 'assets/props/core_crystal.webp'
   },
   artifacts: {
     amber_fossil: 'assets/artifacts/amber_fossil.webp',
