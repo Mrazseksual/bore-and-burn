@@ -1951,6 +1951,14 @@ window.MineGame = {
       if (st.grid[br][bc].type === B_EMPTY && Math.hypot(bc * TILE + TILE / 2 - p.x, br * TILE + TILE / 2 - p.y) > TILE * 1.15) {
         const sDef = BLOCK_DEFS[B_SAND];
         st.grid[br][bc] = { type: B_SAND, hp: sDef.hp, maxHp: sDef.hp, gold: 0, artifact: null, seed: Math.random() };
+        if (st.subHp) {
+          for (let dr = 0; dr < SUB; dr++) {
+            for (let dc = 0; dc < SUB; dc++) {
+              st.subHp[(br * SUB + dr) * st.subCols + (bc * SUB + dc)] = sDef.hp * 0.6;
+            }
+          }
+          this.markChunkDirty(br, bc);
+        }
       }
     }
 
@@ -1980,6 +1988,69 @@ window.MineGame = {
         });
       }
     }
+  },
+
+  // Спільний хелпер пробиття 12px суб-клітин породи (subHp) + золотих/янтарних жил для перків (лазер, вихровий шнек, гарпун)
+  damageSubRock(fx, fy, radius, subDmg, fromSonic = true) {
+    const st = this.state;
+    if (!st || !st.subHp) return false;
+    const minSr = Math.max(st.surfaceOffset * SUB, Math.floor((fy - radius) / SUB_CELL));
+    const maxSr = Math.min(st.subRows - SUB - 1, Math.floor((fy + radius) / SUB_CELL));
+    const minSc = Math.max(SUB, Math.floor((fx - radius) / SUB_CELL));
+    const maxSc = Math.min(st.subCols - SUB - 1, Math.floor((fx + radius) / SUB_CELL));
+    const coreR = radius * 0.72;
+    let brokeAny = false;
+    for (let sr = minSr; sr <= maxSr; sr++) {
+      const sy = (sr + 0.5) * SUB_CELL;
+      for (let sc = minSc; sc <= maxSc; sc++) {
+        const idx = sr * st.subCols + sc;
+        const curSub = st.subHp[idx];
+        if (curSub <= 0) continue;
+        const sx = (sc + 0.5) * SUB_CELL;
+        const d = Math.hypot(sx - fx, sy - fy);
+        if (d > radius) continue;
+        const falloff = d <= coreR ? 1.0 : Math.max(0.35, 1 - (d - coreR) / Math.max(1, radius - coreR));
+        const nextHp = curSub - subDmg * falloff;
+        if (nextHp <= 0) {
+          st.subHp[idx] = 0;
+          brokeAny = true;
+          const tr = Math.floor(sr / SUB);
+          const tc = Math.floor(sc / SUB);
+          const cell = st.grid[tr] && st.grid[tr][tc];
+          if (cell && cell.type !== B_EMPTY && cell.type !== B_WALL) {
+            cell.carvedCount = (cell.carvedCount || 0) + 1;
+            if (cell.carvedCount >= 6) {
+              this.onBlockBroken(tr, tc, cell, fromSonic);
+            } else {
+              this.markChunkDirty(tr, tc);
+            }
+          }
+        } else {
+          st.subHp[idx] = nextHp;
+        }
+      }
+    }
+    if (st.veins) {
+      for (const v of st.veins) {
+        if (v.collected) continue;
+        if (Math.hypot(v.x - fx, v.y - fy) <= radius + v.r) {
+          v.hp -= subDmg * 0.9;
+          v.flash = 0.12;
+          if (v.hp <= 0) {
+            v.collected = true;
+            const gAmt = Math.round(v.gold * this.getGoldMult());
+            st.runGold += gAmt;
+            if (st.goldStats) st.goldStats.veins = (st.goldStats.veins || 0) + gAmt;
+            st.runVeins = (st.runVeins || 0) + 1;
+            this.addMomentum(v.type === 'amber' ? 28 : 16);
+            this.carveSubCircle(v.x, v.y, v.r + 12);
+            this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#fde047', 16, 175, 4.0, 'spark');
+            this.addFloater(v.x, v.y - 12, `+${gAmt} G`, '#fde047', 14);
+          }
+        }
+      }
+    }
+    return brokeAny;
   },
 
   triggerSonicRing() {
@@ -3223,6 +3294,7 @@ window.MineGame = {
         }
       }
       if (hitAny) {
+        st.rings.push({ x: p.x, y: p.y, r: 22, maxR: flameR, color: '#fb923c', life: 0.20, maxLife: 0.20, width: 3.5 });
         this.spawnParticles(p.x + Math.cos(p.turretAngle) * 28, p.y + Math.sin(p.turretAngle) * 28, '#fb923c', 7, 150, 4.5);
       }
     }
@@ -3260,6 +3332,7 @@ window.MineGame = {
         this.spawnParticles(m.x, m.y, '#fb923c', 14, 170, 4.5);
         st.shake = Math.max(st.shake, 5);
         // Міна пробиває навколишню породу, відкриваючи шляхи відходу!
+        this.carveSubCircle(m.x, m.y, m.blastR * 0.72);
         const r0 = Math.max(1, Math.floor((m.y - m.blastR * 0.78) / TILE));
         const r1 = Math.min(st.totalRows - 2, Math.floor((m.y + m.blastR * 0.78) / TILE));
         const c0 = Math.max(1, Math.floor((m.x - m.blastR * 0.78) / TILE));
@@ -3287,13 +3360,13 @@ window.MineGame = {
     if (p.magnetCd > 0) p.magnetCd -= dt;
     if (p.perks.magnet > 0 && p.magnetCd <= 0) {
       const pwr = this.getPerkPower('magnet');
-      p.magnetCd = 2.6;
+      p.magnetCd = Math.max(1.5, 2.6 - pwr * 0.2);
       const pulseR = 110 + pwr * 12;
       st.rings.push({ x: p.x, y: p.y, r: 10, maxR: pulseR, color: '#a78bfa', life: 0.25, maxLife: 0.25, width: 3 });
       for (const e of st.enemies) {
         if (e.hp <= 0) continue;
         if (Math.hypot(e.x - p.x, e.y - p.y) <= pulseR) {
-          this.damageEnemy(e, p.baseTurretDmg * (0.3 + pwr * 0.12), { isExplosion: true });
+          this.damageEnemy(e, p.baseTurretDmg * (0.3 + pwr * 0.12), { isExplosion: true, stun: 0.2 });
         }
       }
     }
@@ -3556,17 +3629,14 @@ window.MineGame = {
             }
           }
         }
-        // Прорізає блоки вздовж променя
-        const steps = Math.ceil(len / 24);
+        // Прорізає породу (12px subHp вокселі + жили) вздовж променя
+        const steps = Math.ceil(len / 28);
+        const beamRockDmg = p.baseDrillDps * (0.48 + pwr * 0.18);
+        const beamRockR = 20 + pwr * 2;
         for (let s = 1; s <= steps; s++) {
-          const px = p.x + Math.cos(ang) * s * 24;
-          const py = p.y + Math.sin(ang) * s * 24;
-          const rr = Math.floor(py / TILE), cc = Math.floor(px / TILE);
-          const cell = st.grid[rr] && st.grid[rr][cc];
-          if (cell && cell.type !== B_EMPTY && cell.type !== B_WALL) {
-            cell.hp -= p.baseDrillDps * (0.55 + pwr * 0.20);
-            if (cell.hp <= 0) this.onBlockBroken(rr, cc, cell, true);
-          }
+          const px = p.x + Math.cos(ang) * s * 28;
+          const py = p.y + Math.sin(ang) * s * 28;
+          this.damageSubRock(px, py, beamRockR, beamRockDmg, true);
         }
       }
     }
@@ -3655,15 +3725,11 @@ window.MineGame = {
         // Синергія «Вихровий гарпун» (drill_vortex + harpoon): гарпун також кришить породу вздовж троса!
         if (this.hasSynergy('rail_vortex')) {
           const steps = Math.max(2, Math.ceil(d / 28));
+          const cableRockDmg = p.baseDrillDps * 0.48;
           for (let s = 1; s <= steps; s++) {
             const px = p.x + (target.x - p.x) * (s / steps);
             const py = p.y + (target.y - p.y) * (s / steps);
-            const rr = Math.floor(py / TILE), cc = Math.floor(px / TILE);
-            const cell = st.grid[rr] && st.grid[rr][cc];
-            if (cell && cell.type !== B_EMPTY && cell.type !== B_WALL) {
-              cell.hp -= p.baseDrillDps * 0.55;
-              if (cell.hp <= 0) this.onBlockBroken(rr, cc, cell, true);
-            }
+            this.damageSubRock(px, py, 20, cableRockDmg, true);
           }
         }
       }
@@ -3762,19 +3828,8 @@ window.MineGame = {
       const vr = 68 + pwr * 9;
       st.rings.push({ x: vx, y: vy, r: 10, maxR: vr, color: '#fb923c', life: 0.24, maxLife: 0.24, width: 4.5 });
       this.spawnParticles(vx, vy, '#fdba74', 8, 160, 3.4, 'spark');
-      const bDmg = p.baseDrillDps * (0.45 + pwr * 0.16);
-      const r0 = Math.max(1, Math.floor((vy - vr) / TILE)), r1 = Math.min(st.totalRows - 2, Math.floor((vy + vr) / TILE));
-      const c0 = Math.max(1, Math.floor((vx - vr) / TILE)), c1 = Math.min(st.totalCols - 2, Math.floor((vx + vr) / TILE));
-      for (let rr = r0; rr <= r1; rr++) {
-        for (let cc = c0; cc <= c1; cc++) {
-          const cell = st.grid[rr][cc];
-          if (!cell || cell.type === B_EMPTY || cell.type === B_WALL) continue;
-          if (Math.hypot(cc * TILE + TILE / 2 - vx, rr * TILE + TILE / 2 - vy) <= vr) {
-            cell.hp -= bDmg;
-            if (cell.hp <= 0) this.onBlockBroken(rr, cc, cell, true);
-          }
-        }
-      }
+      const bDmg = p.baseDrillDps * (0.50 + pwr * 0.20);
+      this.damageSubRock(vx, vy, vr, bDmg, true);
       for (const e of st.enemies) {
         if (e.hp <= 0) continue;
         if (Math.hypot(e.x - vx, e.y - vy) <= vr + e.r) {
@@ -3823,6 +3878,7 @@ window.MineGame = {
         this.spawnParticles(dy.x, dy.y, '#fb923c', dy.isCluster ? 14 : 22, 220, 5);
         st.shake = Math.max(st.shake, dy.isCluster ? 4 : 7);
         this.beep(100, 0.2, 'sawtooth', 0.07, -60);
+        this.carveSubCircle(dy.x, dy.y, dy.blastR * 0.78);
         const r0 = Math.max(1, Math.floor((dy.y - dy.blastR * 0.85) / TILE));
         const r1 = Math.min(st.totalRows - 2, Math.floor((dy.y + dy.blastR * 0.85) / TILE));
         const c0 = Math.max(1, Math.floor((dy.x - dy.blastR * 0.85) / TILE));
