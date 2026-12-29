@@ -779,6 +779,10 @@ window.MineGame = {
       mutator: params.mutator || null,
       timeRemaining: params.surviveSec + ((window.getVaultBonuses && window.getVaultBonuses(save).extraSec) || 0),
       totalDuration: params.surviveSec + ((window.getVaultBonuses && window.getVaultBonuses(save).extraSec) || 0),
+      bonusTimeAdded: 0,
+      coreOvertimeUsed: false,
+      _timeBurrows: 0,
+      _timeBosses: 0,
       supplyPod: ((save && save.radarLvl) || 0) >= 1 ? (() => {
         const sr = surfaceOffset + Math.floor(playRows * (0.36 + Math.random() * 0.22));
         const sc = 3 + Math.floor(Math.random() * Math.max(1, playCols - 6));
@@ -812,7 +816,8 @@ window.MineGame = {
         const vaultB = typeof window.getVaultBonuses === 'function'
           ? window.getVaultBonuses(save)
           : { goldPct: 0, drillPct: 0, hpPct: 0, bossPct: 0, extraSec: 0 };
-        const baseMaxHp = Math.round((100 + (window.getSkinTierInfo(save).tier - 1) * 25) * (rigClass.hpMult || 1) * achB.hpMult * (1 + (vaultB.hpPct || 0) / 100));
+        const avgRigUpg = (effLvl(upg.drillDmg) + effLvl(upg.speed) + effLvl(upg.drillSize) + effLvl(upg.turretDmg)) / 4;
+        const baseMaxHp = Math.round((100 + (window.getSkinTierInfo(save).tier - 1) * 28 + avgRigUpg * 8) * (rigClass.hpMult || 1) * achB.hpMult * (1 + (vaultB.hpPct || 0) / 100));
         return {
         x: startX,
         y: startY,
@@ -829,7 +834,7 @@ window.MineGame = {
         hp: baseMaxHp,
         maxHp: baseMaxHp,
         baseDrillDps: baseDrillDps * (rigClass.drillMult || 1) * achB.drillMult * (1 + (vaultB.drillPct || 0) / 100),
-        moveSpeedPx: moveSpeedPx * (rigClass.speedMult || 1) * achB.speedMult,
+        moveSpeedPx: Math.min(TILE * 6.2, moveSpeedPx * (rigClass.speedMult || 1) * achB.speedMult),
         sizeScale,
         baseTurretDmg: baseTurretDmg * (rigClass.dmgMult || 1) * achB.dmgMult,
         achGoldMult: achB.goldMult * (1 + (vaultB.goldPct || 0) / 100),
@@ -1058,7 +1063,7 @@ window.MineGame = {
       turretAngle: p.turretAngle,
       tier: p.skinTier,
       scale: 1.18,
-      drillScale: 1 + (p.sizeScale - 1) * 0.6 // апгрейд розміру бура видно на спрайті
+      drillScale: 1 + Math.min(0.32, (p.sizeScale - 1) * 0.28) // апгрейд розміру бура помітний, але не на пів екрану
     };
   },
 
@@ -1606,11 +1611,15 @@ window.MineGame = {
     const p = st && st.player;
     if (!p || dmg <= 0) return false;
     const heavy = !!opts.heavy || dmg >= p.maxHp * 0.14;
+    // Захист від невидимого ваншоту на 10+ рівнях: жоден один удар не зносить більше 30% HP (40% для важкого удару боса)
+    const maxSingleHit = Math.max(8, p.maxHp * (heavy ? 0.40 : 0.30));
+    const appliedDmg = Math.min(dmg, maxSingleHit);
     if (p.hpTrail === undefined || p.hpTrail < p.hp) p.hpTrail = p.hp;
-    p.hpTrailHold = 0.28;
-    p.hpHitTimer = 0.34;
-    p.hp = Math.max(0, p.hp - dmg);
-    if (opts.invuln !== undefined) p.invuln = Math.max(p.invuln || 0, opts.invuln);
+    p.hpTrailHold = 0.30;
+    p.hpHitTimer = 0.36;
+    p.hp = Math.max(0, p.hp - appliedDmg);
+    const minInv = opts.light ? 0.40 : 0.55;
+    p.invuln = Math.max(p.invuln || 0, opts.invuln !== undefined ? Math.max(minInv, opts.invuln) : minInv);
 
     // Спрямований мікропоштовх корпусу від джерела удару
     let kx = -Math.cos(p.angle), ky = -Math.sin(p.angle);
@@ -1648,7 +1657,7 @@ window.MineGame = {
     }
 
     // Чітка цифра втраченої броні
-    this.addFloater(p.x, p.y - 22, `-${Math.round(dmg)}`, opts.floaterColor || '#f87171', heavy ? 15 : 13);
+    this.addFloater(p.x, p.y - 22, `-${Math.round(appliedDmg)}`, opts.floaterColor || '#f87171', heavy ? 15 : 13);
 
     if (p.hp <= 0) {
       p.hp = 0;
@@ -1656,6 +1665,25 @@ window.MineGame = {
       return true;
     }
     return false;
+  },
+
+  // Динамічне продовження таймера за зачистку нір, убивство босів або фінальний штурм Ядра
+  addBonusTime(sec, labelUk, labelEn, isOvertime = false) {
+    const st = this.state;
+    const p = st && st.player;
+    if (!st || !p || sec <= 0) return;
+    let add = sec;
+    if (!isOvertime) {
+      const capLeft = Math.max(0, 90 - (st.bonusTimeAdded || 0));
+      add = Math.min(sec, capLeft);
+      if (add <= 0) return;
+      st.bonusTimeAdded = (st.bonusTimeAdded || 0) + add;
+    }
+    st.timeRemaining += add;
+    st.totalDuration += add;
+    const isUk = !window.I18N || window.I18N.lang !== 'en';
+    this.addFloater(p.x, p.y - 44, `+${Math.round(add)}s`, isOvertime ? '#fbbf24' : '#38bdf8', 15);
+    this.showEventBanner(isUk ? labelUk : labelEn, isOvertime ? '#fbbf24' : '#38bdf8');
   },
 
   gainRunXp(amount) {
@@ -2545,7 +2573,7 @@ window.MineGame = {
     const greedSpdMult = p.perks.greed_engine > 0 ? 1.20 : 1.0;
 
     const lvlMult = (st.enemyScale || 1) * (st.mutator ? (st.mutator.enemyHpMult || 1) : 1);
-    const dmgLvlMult = st.enemyDmgScale || Math.pow(1.24, Math.max(0, (st.mineLevel || 1) - 1));
+    const dmgLvlMult = st.enemyDmgScale || (1 + Math.max(0, (st.mineLevel || 1) - 1) * 0.14 + Math.pow(Math.max(0, (st.mineLevel || 1) - 1), 1.35) * 0.03);
     const isLv1 = (st.mineLevel || 1) === 1;
     const isNewbie = isLv1 && st.bestiarySave && (st.bestiarySave.runsCompleted || 0) < 2;
     const earlyHpMult = isLv1 ? (st.elapsed < 60 ? 0.68 : 0.82) : 1.0;
@@ -2939,6 +2967,25 @@ window.MineGame = {
     st.timeRemaining -= dt;
     this.checkTimedWaves();
 
+    // Динамічний бонус часу за зачистку нір та знищення босів (+15с, до +90с за спуск)
+    if ((st.runBurrows || 0) > (st._timeBurrows || 0)) {
+      const gained = st.runBurrows - (st._timeBurrows || 0);
+      st._timeBurrows = st.runBurrows;
+      this.addBonusTime(gained * 15, `НОРУ ЗАЧИЩЕНО! +${gained * 15}с`, `BURROW CLEARED! +${gained * 15}s`, false);
+    }
+    if ((st.runBosses || 0) > (st._timeBosses || 0)) {
+      const gained = st.runBosses - (st._timeBosses || 0);
+      st._timeBosses = st.runBosses;
+      this.addBonusTime(gained * 15, `БОСА ЗНИЩЕНО! +${gained * 15}с`, `BOSS SLAIN! +${gained * 15}s`, false);
+    }
+    // Одноразовий овертайм «Штурм Ядра +35с», якщо гравець уже б'ється біля Ядра Глубини на останніх секундах
+    if (st.coreCrystal && !st.coreCrystal.broken && !st.coreOvertimeUsed && st.timeRemaining > 0 && st.timeRemaining <= 20) {
+      if (Math.hypot(p.x - st.coreCrystal.x, p.y - st.coreCrystal.y) <= 440) {
+        st.coreOvertimeUsed = true;
+        this.addBonusTime(35, 'ШТУРМ ЯДРА! +35с', 'CORE ASSAULT! +35s', true);
+      }
+    }
+
     if (st.eventBanner) {
       st.eventBanner.life -= dt;
       if (st.eventBanner.life <= 0) st.eventBanner = null;
@@ -3049,7 +3096,7 @@ window.MineGame = {
     const chillMult = (p.chillTimer > 0 && !isBoosting) ? 0.65 : 1.0;
     const speedSurgeMult = (p.speedSurgeTimer || 0) > 0 ? 1.25 : 1.0;
     const targetSpeed = isBoosting
-      ? p.moveSpeedPx * 2.35
+      ? p.moveSpeedPx * 1.85
       : (hasInput ? p.moveSpeedPx * throttle * chillMult * speedSurgeMult : 0);
     const targetVx = Math.cos(p.angle) * targetSpeed;
     const targetVy = Math.sin(p.angle) * targetSpeed;

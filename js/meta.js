@@ -76,8 +76,8 @@ window.WORKSHOP_UPGRADES = [
     baseCost: 75,
     costMult: 1.23,
     getValue(lvl) {
-      // До LV.25 лінійно (3.0 -> 6.75), далі плавно прямує до стелі ~8.75 бл/сек (інакше бур вилітає з керування)
-      const v = lvl <= 25 ? 3.0 + lvl * 0.15 : 6.75 + 2.0 * (1 - Math.exp(-(lvl - 25) / 80));
+      // Плавна керована швидкість: 3.0 -> ~5.1 на LV.25 -> стеля ~5.8 бл/сек (без хаотичного телепорту на 12+ рівнях)
+      const v = 3.0 + 2.8 * (1 - Math.exp(-Math.max(0, lvl) / 18));
       return Math.round(v * 10) / 10;
     },
     formatStat(lvl) {
@@ -1444,14 +1444,14 @@ window.getMineParams = function getMineParams(save, overrideLevel) {
     : ((save && save.selectedMineLevel) ? save.selectedMineLevel : maxUnlocked);
   const level = Math.max(1, Math.min(maxUnlocked, Math.floor(rawSel || maxUnlocked)));
   const cols = Math.min(100, 70 + (level - 1) * 5);
-  // Чесна формула рівнів: ширина 70->100м, глибина +50м (макс. 450м), динамічний таймер 3:00 -> 4:30 макс.
-  const rows = Math.min(450, 150 + (level - 1) * 50);
+  // Чесна формула рівнів: ширина 70->100м, глибина 150->320м (щільніший спуск), таймер 3:00->4:30 (+додатковий час за нори/босів/Ядро)
+  const rows = Math.min(320, 150 + (level - 1) * 30);
   const displayDepth = rows;
   const surviveSec = Math.min(270, 180 + (level - 1) * 15);
   const depthScale = Math.min(1.5, 1 + Math.max(0, level - 5) * 0.025);
-  // Геометричне посилення ворогів за рівнем шахти: +5 рівнів машини або нова машина кожні ~3 рівні
+  // Геометричне посилення HP ворогів, але адекватний ріст їхнього урону (без миттєвого ваншоту на 12+ рівнях!)
   const enemyScale = Number(Math.pow(1.48, level - 1).toFixed(2));
-  const enemyDmgScale = Number(Math.pow(1.24, level - 1).toFixed(2));
+  const enemyDmgScale = Number((1 + (level - 1) * 0.14 + Math.pow(Math.max(0, level - 1), 1.35) * 0.03).toFixed(2));
   const spawnPaceMult = Math.max(0.55, Number((1 - (level - 1) * 0.04).toFixed(2)));
   const mutator = level >= 2 ? window.MINE_MUTATORS[(level - 2) % window.MINE_MUTATORS.length] : null;
   return { level, maxUnlocked, cols, rows, displayDepth, surviveSec, depthScale, enemyScale, enemyDmgScale, spawnPaceMult, mutator };

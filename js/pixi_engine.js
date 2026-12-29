@@ -2482,7 +2482,7 @@
 
       const hideStdDrill = Boolean(customRigTex) || rigId === 'laser' || rigId === 'gravity';
       if (drTex && sp && !hideStdDrill) {
-        const dScale = 1 + (p.sizeScale - 1) * 0.25;
+        const dScale = 1 + Math.min(0.28, (p.sizeScale - 1) * 0.18);
         const vibY = p.drillingBlock ? Math.sin(p.spinPhase * 1.1) * 0.35 : 0;
         const baseDrillTint = rigId === 'cryo' ? 0xbae6fd : (rigId === 'tesla' ? 0x67e8f9 : (rigId === 'harvester' ? 0xfef08a : 0xffffff));
         const drillTint = p.heat > 0.45

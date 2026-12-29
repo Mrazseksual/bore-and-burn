@@ -36,9 +36,11 @@ window.RIG_WORLD_SCALE = 0.275;
 window.RIG = {
   // Повний множник su → px для конкретного бура
   unitScale(opts) {
-    const tier = opts.tier || 1;
-    const tierSize = 1 + (tier - 1) * 0.05;
-    return window.RIG_WORLD_SCALE * (opts.scale || 1) * tierSize;
+    const tier = Math.max(1, Math.min(6, opts.tier || 1));
+    const rawScale = Math.max(0.8, opts.scale || 1);
+    const visScale = 1 + Math.min(0.20, (rawScale - 1) * 0.22);
+    const tierSize = 1 + (tier - 1) * 0.025;
+    return window.RIG_WORLD_SCALE * visScale * tierSize;
   },
 
   // Локальна точка корпусу (su) → координати світу
