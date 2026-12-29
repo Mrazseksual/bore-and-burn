@@ -1520,11 +1520,14 @@
       // Interactive Rock Micro-Objects: Gas Pockets, Magnet Crystals, Heal Crystals
       if (st.pocketNodes && st.pocketNodes.length > 0) {
         const tNow = st.elapsed || 0;
+        const gasTex = this.getAssetTexture('props.gasPocket');
+        const magTex = this.getAssetTexture('props.magnetCrystal');
+        const healTex = this.getAssetTexture('props.healCrystal');
         for (let i = 0; i < st.pocketNodes.length; i++) {
           const pn = st.pocketNodes[i];
           if (pn.collected) continue;
           if (pn.x < minX - 130 || pn.x > maxX + 130 || pn.y < minY - 130 || pn.y > maxY + 130) continue;
-          const pulse = 0.85 + Math.sin(tNow * (pn.armed ? 22 : 5.5) + i * 1.7) * 0.15;
+          const pulse = 0.92 + Math.sin(tNow * (pn.armed ? 22 : 5.5) + i * 1.7) * 0.08;
           if (pn.kind === 'gas_pocket') {
             if (pn.armed) {
               const prog = 1 - Math.max(0, Math.min(1, (pn.fuse || 0) / 0.65));
@@ -1536,64 +1539,58 @@
               bg.drawCircle(pn.x, pn.y, 120);
               bg.lineStyle(0);
             }
-            bg.beginFill(0x431407, 0.85);
-            bg.drawCircle(pn.x, pn.y, pn.r * 0.92);
-            bg.endFill();
-            bg.lineStyle(2, pn.armed ? 0xfef08a : 0xf97316, 0.9 * pulse);
-            bg.beginFill(pn.armed ? 0xef4444 : 0xea580c, 0.78);
-            bg.drawPolygon([
-              pn.x, pn.y - pn.r * 0.78 * pulse,
-              pn.x + pn.r * 0.68 * pulse, pn.y - pn.r * 0.15,
-              pn.x + pn.r * 0.45 * pulse, pn.y + pn.r * 0.72 * pulse,
-              pn.x - pn.r * 0.58 * pulse, pn.y + pn.r * 0.55 * pulse,
-              pn.x - pn.r * 0.72 * pulse, pn.y - pn.r * 0.25
-            ]);
-            bg.endFill();
-            bg.lineStyle(0);
-            bg.beginFill(0xfef08a, 0.9 * pulse);
-            bg.drawCircle(pn.x, pn.y, pn.r * 0.28);
-            bg.endFill();
+            if (gasTex) {
+              const sp = this.propPool.acquire(gasTex);
+              const sz = pn.r * 2.75 * pulse;
+              sp.position.set(pn.x, pn.y);
+              sp.width = sz;
+              sp.height = sz;
+              sp.rotation = (i * 1.1) % (Math.PI * 2);
+              sp.tint = pn.armed ? (Math.sin(tNow * 30) > 0 ? 0xff7755 : 0xffffff) : 0xffffff;
+            } else {
+              bg.beginFill(0x431407, 0.85);
+              bg.drawCircle(pn.x, pn.y, pn.r * 0.92);
+              bg.endFill();
+              bg.beginFill(pn.armed ? 0xef4444 : 0xea580c, 0.78);
+              bg.drawCircle(pn.x, pn.y, pn.r * 0.72 * pulse);
+              bg.endFill();
+            }
             this._addLight(pn.x, pn.y, pn.armed ? 115 : 68, pn.armed ? 0xef4444 : 0xf97316, pn.armed ? 0.5 : 0.3);
           } else if (pn.kind === 'magnet_crystal') {
-            bg.lineStyle(1.8, 0xc084fc, 0.45 * pulse);
-            bg.drawCircle(pn.x, pn.y, pn.r * (1.15 + Math.sin(tNow * 4 + i) * 0.12));
-            bg.lineStyle(2, 0xe9d5ff, 0.9);
-            bg.beginFill(0x9333ea, 0.88);
-            bg.drawPolygon([
-              pn.x, pn.y - pn.r * 0.95,
-              pn.x + pn.r * 0.72, pn.y,
-              pn.x, pn.y + pn.r * 0.95,
-              pn.x - pn.r * 0.72, pn.y
-            ]);
-            bg.endFill();
+            bg.lineStyle(1.6, 0xc084fc, 0.38 * pulse);
+            bg.drawCircle(pn.x, pn.y, pn.r * (1.28 + Math.sin(tNow * 4 + i) * 0.1));
             bg.lineStyle(0);
-            bg.beginFill(0xf3e8ff, 0.85);
-            bg.drawPolygon([
-              pn.x, pn.y - pn.r * 0.45,
-              pn.x + pn.r * 0.3, pn.y,
-              pn.x, pn.y + pn.r * 0.45,
-              pn.x - pn.r * 0.3, pn.y
-            ]);
-            bg.endFill();
+            if (magTex) {
+              const sp = this.propPool.acquire(magTex);
+              const sz = pn.r * 2.75 * pulse;
+              sp.position.set(pn.x, pn.y);
+              sp.width = sz;
+              sp.height = sz;
+              sp.rotation = (i * 0.9) % (Math.PI * 2);
+              sp.tint = 0xffffff;
+            } else {
+              bg.beginFill(0x9333ea, 0.88);
+              bg.drawCircle(pn.x, pn.y, pn.r * 0.82);
+              bg.endFill();
+            }
             this._addLight(pn.x, pn.y, 75, 0xa855f7, 0.36);
           } else if (pn.kind === 'heal_crystal') {
-            bg.lineStyle(1.8, 0x6ee7b7, 0.45 * pulse);
-            bg.drawCircle(pn.x, pn.y, pn.r * (1.15 + Math.sin(tNow * 4 + i) * 0.12));
-            bg.lineStyle(2, 0xa7f3d0, 0.92);
-            bg.beginFill(0x059669, 0.9);
-            bg.drawPolygon([
-              pn.x, pn.y - pn.r * 0.92,
-              pn.x + pn.r * 0.75, pn.y - pn.r * 0.25,
-              pn.x + pn.r * 0.55, pn.y + pn.r * 0.82,
-              pn.x - pn.r * 0.55, pn.y + pn.r * 0.82,
-              pn.x - pn.r * 0.75, pn.y - pn.r * 0.25
-            ]);
-            bg.endFill();
+            bg.lineStyle(1.6, 0x6ee7b7, 0.38 * pulse);
+            bg.drawCircle(pn.x, pn.y, pn.r * (1.28 + Math.sin(tNow * 4 + i) * 0.1));
             bg.lineStyle(0);
-            bg.beginFill(0xecfdf5, 0.95);
-            bg.drawRect(pn.x - 2.2, pn.y - 6.5, 4.4, 13);
-            bg.drawRect(pn.x - 6.5, pn.y - 2.2, 13, 4.4);
-            bg.endFill();
+            if (healTex) {
+              const sp = this.propPool.acquire(healTex);
+              const sz = pn.r * 2.85 * pulse;
+              sp.position.set(pn.x, pn.y);
+              sp.width = sz;
+              sp.height = sz;
+              sp.rotation = (i * 0.7) % (Math.PI * 2);
+              sp.tint = 0xffffff;
+            } else {
+              bg.beginFill(0x059669, 0.9);
+              bg.drawCircle(pn.x, pn.y, pn.r * 0.85);
+              bg.endFill();
+            }
             this._addLight(pn.x, pn.y, 75, 0x34d399, 0.36);
           }
         }
@@ -1606,37 +1603,64 @@
           const tNow = st.elapsed || 0;
           const pulse = 0.9 + Math.sin(tNow * 5) * 0.1;
           const isFlash = (cc.flash || 0) > 0;
-          bg.lineStyle(2.5, cc.shielded ? 0xef4444 : 0xfacc15, (cc.shielded ? 0.85 : 0.55) * pulse);
-          bg.drawCircle(cc.x, cc.y, cc.r * (1.42 + Math.sin(tNow * (cc.shielded ? 8 : 3.5)) * 0.1));
-          if (cc.shielded) {
-            bg.beginFill(0xef4444, 0.14 * pulse);
-            bg.drawCircle(cc.x, cc.y, cc.r * 1.42);
+          const coreTex = this.getAssetTexture('props.coreCrystal');
+          const shieldTex = this.getAssetTexture('fx.coreShield');
+          if (!cc.shielded) {
+            bg.lineStyle(2.5, 0xfacc15, 0.55 * pulse);
+            bg.drawCircle(cc.x, cc.y, cc.r * (1.42 + Math.sin(tNow * 3.5) * 0.1));
+            bg.lineStyle(1.8, 0x38bdf8, 0.45);
+            bg.drawCircle(cc.x, cc.y, cc.r * 1.15);
+            bg.lineStyle(0);
+          }
+          if (coreTex) {
+            const sp = this.propPool.acquire(coreTex);
+            const sz = cc.r * 2.65 * (0.96 + Math.sin(tNow * 4) * 0.04);
+            sp.position.set(cc.x, cc.y);
+            sp.width = sz;
+            sp.height = sz;
+            sp.tint = isFlash ? 0xffffff : 0xffffff;
+          } else {
+            bg.lineStyle(2.5, isFlash ? 0xffffff : 0xfef08a, 0.98);
+            bg.beginFill(isFlash ? 0xffffff : 0xf59e0b, 0.92);
+            bg.drawPolygon([
+              cc.x, cc.y - cc.r * 1.15 * pulse,
+              cc.x + cc.r * 0.88 * pulse, cc.y - cc.r * 0.25,
+              cc.x + cc.r * 0.55 * pulse, cc.y + cc.r * 0.98 * pulse,
+              cc.x - cc.r * 0.55 * pulse, cc.y + cc.r * 0.98 * pulse,
+              cc.x - cc.r * 0.88 * pulse, cc.y - cc.r * 0.25
+            ]);
+            bg.endFill();
+            bg.lineStyle(0);
+            bg.beginFill(0x38bdf8, 0.78);
+            bg.drawPolygon([
+              cc.x, cc.y - cc.r * 0.62,
+              cc.x + cc.r * 0.42, cc.y,
+              cc.x, cc.y + cc.r * 0.55,
+              cc.x - cc.r * 0.42, cc.y
+            ]);
+            bg.endFill();
+            bg.beginFill(0xffffff, 0.92);
+            bg.drawCircle(cc.x, cc.y - 3, 6);
             bg.endFill();
           }
-          bg.lineStyle(1.8, cc.shielded ? 0xfca5a5 : 0x38bdf8, 0.45);
-          bg.drawCircle(cc.x, cc.y, cc.r * 1.15);
-          bg.lineStyle(2.5, isFlash ? 0xffffff : 0xfef08a, 0.98);
-          bg.beginFill(isFlash ? 0xffffff : 0xf59e0b, 0.92);
-          bg.drawPolygon([
-            cc.x, cc.y - cc.r * 1.15 * pulse,
-            cc.x + cc.r * 0.88 * pulse, cc.y - cc.r * 0.25,
-            cc.x + cc.r * 0.55 * pulse, cc.y + cc.r * 0.98 * pulse,
-            cc.x - cc.r * 0.55 * pulse, cc.y + cc.r * 0.98 * pulse,
-            cc.x - cc.r * 0.88 * pulse, cc.y - cc.r * 0.25
-          ]);
-          bg.endFill();
-          bg.lineStyle(0);
-          bg.beginFill(0x38bdf8, 0.78);
-          bg.drawPolygon([
-            cc.x, cc.y - cc.r * 0.62,
-            cc.x + cc.r * 0.42, cc.y,
-            cc.x, cc.y + cc.r * 0.55,
-            cc.x - cc.r * 0.42, cc.y
-          ]);
-          bg.endFill();
-          bg.beginFill(0xffffff, 0.92);
-          bg.drawCircle(cc.x, cc.y - 3, 6);
-          bg.endFill();
+          if (cc.shielded) {
+            if (shieldTex) {
+              const sh = this.fxPool.acquire(shieldTex);
+              const shSz = cc.r * 3.35 * (0.96 + Math.sin(tNow * 6) * 0.04);
+              sh.position.set(cc.x, cc.y);
+              sh.width = shSz;
+              sh.height = shSz;
+              sh.rotation = tNow * 0.65;
+              sh.alpha = 0.88;
+              sh.blendMode = PIXI.BLEND_MODES.ADD;
+            } else {
+              bg.lineStyle(2.5, 0xef4444, 0.85 * pulse);
+              bg.beginFill(0xef4444, 0.14 * pulse);
+              bg.drawCircle(cc.x, cc.y, cc.r * 1.45);
+              bg.endFill();
+              bg.lineStyle(0);
+            }
+          }
           if (cc.hp < cc.maxHp) {
             const bw = 56, bh = 6;
             const bx = cc.x - bw / 2, by = cc.y - cc.r - 18;
@@ -1648,7 +1672,7 @@
             bg.drawRect(bx, by, bw * pct, bh);
             bg.endFill();
           }
-          this._addLight(cc.x, cc.y, 175, 0xfacc15, 0.55);
+          this._addLight(cc.x, cc.y, 175, cc.shielded ? 0xef4444 : 0xfacc15, 0.55);
         }
       }
 
@@ -1994,7 +2018,7 @@
           }
         }
 
-        const bossTexKey = e.boss ? `enemies.boss_${e.bossKind || 'alpha'}` : `enemies.${e.type}`;
+        const bossTexKey = e.boss ? (e.isCoreGuardian ? 'enemies.boss_guardian' : `enemies.boss_${e.bossKind || 'alpha'}`) : `enemies.${e.type}`;
         const bossFallbackKey = (e.bossKind === 'cryo' || e.bossKind === 'volt') ? 'enemies.boss_queen' : 'enemies.boss_alpha';
         const customBossTex = e.boss ? this.getAssetTexture(bossTexKey) : null;
         const tex = customBossTex || (e.boss ? this.getAssetTexture(bossFallbackKey) : this.getAssetTexture(`enemies.${e.type}`));

@@ -124,7 +124,8 @@ window.ASSET_PATHS = {
     boss_cryo: 'assets/enemies/boss_cryo.webp',
     boss_magma: 'assets/enemies/boss_magma.webp',
     boss_volt: 'assets/enemies/boss_volt.webp',
-    boss_titan: 'assets/enemies/boss_titan.webp'
+    boss_titan: 'assets/enemies/boss_titan.webp',
+    boss_guardian: 'assets/enemies/boss_guardian.webp'
   },
   props: {
     sawBoomerang: 'assets/props/saw_boomerang.webp',
@@ -141,7 +142,10 @@ window.ASSET_PATHS = {
     lavaBomb: 'assets/props/lava_bomb.webp',
     hazardAcid: 'assets/props/hazard_acid.webp',
     hazardLava: 'assets/props/hazard_lava.webp',
-    hazardIceSpike: 'assets/props/hazard_ice_spike.webp'
+    hazardIceSpike: 'assets/props/hazard_ice_spike.webp',
+    gasPocket: 'assets/props/gas_pocket.webp',
+    magnetCrystal: 'assets/props/magnet_crystal.webp',
+    healCrystal: 'assets/props/heal_crystal.webp'
   },
   artifacts: {
     amber_fossil: 'assets/artifacts/amber_fossil.webp',
@@ -154,7 +158,8 @@ window.ASSET_PATHS = {
     flamePuff: 'assets/fx/flame_puff.webp',
     smokeCloud: 'assets/fx/smoke_cloud.webp',
     floorCrack: 'assets/fx/floor_crack.webp',
-    scorchSplat: 'assets/fx/scorch_splat.webp'
+    scorchSplat: 'assets/fx/scorch_splat.webp',
+    coreShield: 'assets/fx/core_shield.webp'
   }
 };
 
@@ -263,7 +268,9 @@ window.ICON_SPRITES = {
   ricochet: 'ricochet', sentry: 'sentry', greed_engine: 'greed_engine', gold_armor: 'gold_armor', leech: 'leech',
   acid_gel: 'acid_gel', harpoon: 'harpoon', mortar: 'mortar', thorns: 'thorns', cryo_nova: 'cryo_nova',
   cluster_bomb: 'cluster_bomb', emp_pulse: 'emp_pulse', drill_vortex: 'drill_vortex', nano_shield: 'nano_shield', crit_core: 'crit_core',
-  reroll: 'reroll'
+  reroll: 'reroll', relic_scanner: 'relic_scanner',
+  dock_plant: 'dock_plant', dock_guild: 'dock_guild',
+  icon_settings: 'icon_settings', icon_updates: 'icon_updates'
 };
 
 window.getIconSVG = function getIconSVG(id, sizeClass = 'w-4 h-4') {

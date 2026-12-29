@@ -2436,14 +2436,14 @@ window.AppUI = {
                   onclick="event.stopPropagation(); AppUI.openSettings()"
                   aria-label="${isUk ? 'Налаштування' : 'Settings'}"
                   class="flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-b from-stone-800/95 to-stone-950/95 border border-stone-600/80 text-stone-200 hover:border-amber-400 active:scale-95 shadow-[0_4px_12px_rgba(0,0,0,0.85)] transition cursor-pointer">
-                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                  ${window.getIconSVG('icon_settings', 'w-5 h-5')}
                 </button>
                 <button
                   type="button"
                   onclick="event.stopPropagation(); AppUI.openBuilding('updates')"
                   aria-label="${isUk ? 'Оновлення' : 'Updates'}"
                   class="relative flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-b from-stone-800/95 to-stone-950/95 border ${n.updatesCount > 0 ? 'border-amber-400/85 text-amber-200' : 'border-stone-600/80 text-stone-200'} hover:border-amber-400 active:scale-95 shadow-[0_4px_12px_rgba(0,0,0,0.85)] transition cursor-pointer">
-                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>
+                  ${window.getIconSVG('icon_updates', 'w-5 h-5')}
                   ${n.updatesCount > 0 ? `<span class="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-b from-amber-300 to-orange-500 border border-amber-100 text-stone-950 text-[10px] font-mono font-black flex items-center justify-center shadow-[0_0_10px_rgba(251,191,36,0.9)]">${n.updatesCount}</span>` : ''}
                 </button>
               </div>
@@ -2467,7 +2467,7 @@ window.AppUI = {
                     ${n.plantReady > 0
                       ? `<span class="absolute -top-1 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-amber-400 border border-stone-950 text-stone-950 text-[9px] font-mono font-black flex items-center justify-center shadow-[0_0_8px_rgba(251,191,36,0.9)]">+${n.plantReady}</span>`
                       : (n.plantDot ? `<span class="${dotCls}"></span>` : '')}
-                    ${window.UI_ICONS.ingot}
+                    ${window.getIconSVG('dock_plant', 'w-5 h-5')}
                     <span class="text-[9px] font-black uppercase tracking-tight leading-none text-amber-100/95 truncate max-w-full">${isUk ? 'Завод' : 'Plant'}</span>
                   </button>
 
@@ -2494,7 +2494,7 @@ window.AppUI = {
                     onclick="event.stopPropagation(); AppUI.openHubGroup('guild')"
                     class="hub-dock-btn relative flex flex-col items-center justify-center gap-0.5 py-2 px-1.5 text-stone-200 active:scale-95 transition cursor-pointer">
                     ${n.guildCount > 0 ? `<span class="absolute -top-1 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-emerald-400 border border-stone-950 text-stone-950 text-[9px] font-mono font-black flex items-center justify-center shadow-[0_0_8px_rgba(52,211,153,0.95)]">+${n.guildCount}</span>` : ''}
-                    ${window.UI_ICONS.relic}
+                    ${window.getIconSVG('dock_guild', 'w-5 h-5')}
                     <span class="text-[9px] font-black uppercase tracking-tight leading-none text-amber-100/95 truncate max-w-full">${isUk ? 'Гільдія' : 'Guild'}</span>
                   </button>
                 </div>
