@@ -1670,8 +1670,8 @@
             bg.endFill();
           }
           if (cc.shielded) {
-            if (shieldTex) {
-              const sh = this.fxPool.acquire(shieldTex);
+            if (shieldTex && this.fxSpritePool) {
+              const sh = this.fxSpritePool.acquire(shieldTex);
               const shSz = cc.r * 3.35 * (0.96 + Math.sin(tNow * 6) * 0.04);
               sh.position.set(cc.x, cc.y);
               sh.width = shSz;
