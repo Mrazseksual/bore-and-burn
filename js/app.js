@@ -2633,6 +2633,11 @@ window.AppUI = {
     const mineHudUrl = window.ASSET_PATHS.ui.mineHud;
     const boostBtnUrl = window.ASSET_PATHS.ui.boostBtn;
     const unit = window.I18N.lang === 'en' ? 'm' : 'м';
+    const saveNow = window.AppState && window.AppState.save;
+    const initMp = window.getMineParams ? window.getMineParams(saveNow) : { surviveSec: 180, displayDepth: 150, rows: 150 };
+    const initExtraSec = (window.getVaultBonuses && saveNow) ? (window.getVaultBonuses(saveNow).extraSec || 0) : 0;
+    const initTimerStr = window.formatTimeMMSS ? window.formatTimeMMSS((initMp.surviveSec || 180) + initExtraSec) : '03:00';
+    const initDepthMax = initMp.displayDepth || initMp.rows || 150;
 
     return `
       <div class="safe-inset-hud pointer-events-none absolute inset-0 flex flex-col justify-between z-10">
@@ -2651,8 +2656,8 @@ window.AppUI = {
 
             <!-- Центральне восьмикутне вікно: Таймер + Глибина (точні координати 50.6%..71.2%) -->
             <div style="left:50.6%; top:16%; width:20.6%; height:68%;" class="absolute flex flex-col items-center justify-center">
-              <div id="hudTimer" class="text-[15px] sm:text-base font-mono font-black text-amber-300 leading-none drop-shadow">05:00</div>
-              <div id="hudDepth" class="text-[9px] sm:text-[10px] font-mono font-bold text-stone-300/90 leading-none mt-1 tracking-tight">0/150 ${unit}</div>
+              <div id="hudTimer" class="text-[15px] sm:text-base font-mono font-black text-amber-300 leading-none drop-shadow">${initTimerStr}</div>
+              <div id="hudDepth" class="text-[9px] sm:text-[10px] font-mono font-bold text-stone-300/90 leading-none mt-1 tracking-tight">0/${initDepthMax} ${unit}</div>
             </div>
 
             <!-- Праве вікно: Золото та Артефакти (точні координати 77.3%..93.6%) -->
