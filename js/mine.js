@@ -470,16 +470,21 @@ window.MineGame = {
     // Гравець бачить сонар крізь породу і сам вирішує: прорубатися заради сундука+перку чи обійти!
     const burrows = [];
     const chests = [];
-    const baseBurrows = 7 + (params.mutator ? (params.mutator.extraBurrows || 0) : 0);
-    const burrowCount = Math.min(16, Math.round(baseBurrows * Math.max(1, Math.min(1.6, playCols / 48))));
+    const baseBurrows = 6 + (params.mutator ? (params.mutator.extraBurrows || 0) : 0);
+    const burrowCount = Math.min(12, Math.round(baseBurrows * Math.max(1, Math.min(1.45, playCols / 52))));
     for (let b = 0; b < burrowCount; b++) {
-      const bRatio = 0.10 + (b / burrowCount) * 0.70 + Math.random() * 0.04;
-      const br = Math.max(surfaceOffset + 5, Math.min(totalRows - 14, surfaceOffset + Math.floor(bRatio * playRows)));
-      const bc = 4 + Math.floor(Math.random() * Math.max(1, playCols - 7));
-      const isSealed = b !== 1; // більшість нір запечатані, 1 відкрита для сюрпризу
-      const rx = 2.3;
-      const ry = 1.7;
-      // Спочатку оточуємо запечатану нору цільною стінкою породи, щоб випадковий тунель не відкрив її завчасно
+      const bRatio = 0.11 + (b / burrowCount) * 0.68 + Math.random() * 0.04;
+      let br = Math.max(surfaceOffset + 7, Math.min(totalRows - 17, surfaceOffset + Math.floor(bRatio * playRows)));
+      let bc = 7 + Math.floor(Math.random() * Math.max(1, playCols - 14));
+      // Уникаємо накладання великих арен одна на одну
+      for (let tTry = 0; tTry < 10; tTry++) {
+        if (!burrows.some(ob => Math.hypot(ob.r - br, ob.c - bc) < 13.5)) break;
+        bc = 7 + Math.floor(Math.random() * Math.max(1, playCols - 14));
+      }
+      const isSealed = b !== 0 && b !== 2; // 2 великі відкриті арени + решта запечатані з багатим лутом!
+      const rx = 4.9 + Math.random() * 0.65;
+      const ry = 4.3 + Math.random() * 0.55;
+      // Спочатку оточуємо запечатану арену цільною стінкою породи, щоб випадковий тунель не відкрив її завчасно
       if (isSealed) {
         const wallType = bRatio > 0.45 ? B_GRAVEL : B_CLAY;
         const wDef = BLOCK_DEFS[wallType];
@@ -490,22 +495,24 @@ window.MineGame = {
           }
         }
       }
-      for (let rr = Math.floor(br - ry); rr <= Math.ceil(br + ry); rr++) {
-        for (let cc = Math.floor(bc - rx); cc <= Math.ceil(bc + rx); cc++) {
+      for (let rr = Math.floor(br - ry - 0.6); rr <= Math.ceil(br + ry + 0.6); rr++) {
+        for (let cc = Math.floor(bc - rx - 0.6); cc <= Math.ceil(bc + rx + 0.6); cc++) {
           if (rr <= surfaceOffset + 1 || rr >= totalRows - 2 || cc <= 1 || cc >= totalCols - 2) continue;
           const dx = (cc - bc) / rx;
           const dy = (rr - br) / ry;
-          if (dx * dx + dy * dy <= 1.0) {
+          const organic = 1.0 + Math.sin(rr * 1.3 + cc * 0.9 + b) * 0.10;
+          if (dx * dx + dy * dy <= organic) {
             grid[rr][cc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
           }
         }
       }
       if (!isSealed) {
         const exitDir = bc > playCols / 2 ? -1 : 1;
-        for (let k = 1; k <= 5; k++) {
+        for (let k = 1; k <= 7; k++) {
           const ec = bc + exitDir * k;
           if (ec > 1 && ec < totalCols - 2) {
             grid[br][ec] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
+            if (br + 1 < totalRows - 2) grid[br + 1][ec] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
           }
         }
       }
@@ -513,29 +520,30 @@ window.MineGame = {
       const depthFactor = b / Math.max(1, burrowCount - 1);
       const bx = bc * TILE + TILE / 2;
       const by = br * TILE + TILE / 2;
-      const nestHp = Math.round(95 + depthFactor * 140 + totalLvl * 5);
+      const nestHp = Math.round(110 + depthFactor * 155 + totalLvl * 5);
       burrows.push({
         id: b,
         r: br,
         c: bc,
-        x: bx - 30,
+        x: bx - 44,
         y: by,
-        radius: 18,
+        arenaR: Math.round(Math.max(rx, ry) * TILE),
+        radius: 20,
         hp: nestHp,
         maxHp: nestHp,
-        spawnCd: 1.5 + Math.random() * 2,
+        spawnCd: 1.2 + Math.random() * 1.6,
         alive: true,
         sealed: isSealed,
         depthFactor,
         flash: 0
       });
-      // Сундук із золотом + гарантований рідкісний/епічний перк усередині нори!
+      // Сундук із золотом + гарантований рідкісний/епічний перк усередині великої арени!
       const lvlGoldMult = window.getMineGoldMult ? window.getMineGoldMult(params.level || 1) : Math.pow(1.22, Math.max(0, (params.level || 1) - 1));
       chests.push({
         id: b,
-        x: bx + 30,
+        x: bx + 44,
         y: by,
-        gold: Math.round((28 + depthFactor * 36 + Math.random() * 10) * lvlGoldMult),
+        gold: Math.round((34 + depthFactor * 44 + Math.random() * 12) * lvlGoldMult),
         opened: false,
         burrowId: b,
         grantsPerk: true
@@ -932,10 +940,14 @@ window.MineGame = {
       rings: [],       // ударні / звукові / вогняні кільця
       arcs: [],        // ланцюгові блискавки
       floaters: [],
-      spawnTimer: 1.0,
-      waveIndex: 0,       // 0..4 таймерні хвилі (1:00, 2:00, 3:00, 4:00)
-      hiveFrenzy: false,  // активується на 3:00 — усі відкриті нори спавнять удвічі швидше
-      extraction: null,   // Капсула Евакуації (з'являється за 45 сек до фінішу)
+      spawnTimer: 0.6,
+      breaches: [],       // Телеграфовані підземні прориви-засідки попереду/збоку бура
+      breachTimer: 16.0,  // Перший прорив вже на ~16с
+      surgeTimer: 0,      // Активний Прилив Рою (13с інтенсивного натиску)
+      nextSurgeAt: 26.0,  // Перший Прилив на 26с, далі кожні ~32с
+      waveIndex: 0,       // 0..4 таймерні хвилі (22%, 46%, 70%, 88%)
+      hiveFrenzy: false,  // активується на 70% — усі відкриті нори спавнять удвічі швидше
+      extraction: null,   // Капсула Евакуації (з'являється за 40 сек до фінішу або після розбиття Ядра)
       eventBanner: null,  // { text, color, life, maxLife }
       camX: startX,
       camY: startY + 70,
@@ -954,15 +966,22 @@ window.MineGame = {
     }
     this.resize();
 
-    // Заселяємо доріжки патрульними жуками та нори їхніми охоронцями
+    // Заселяємо великі 10x10 арени справжньою зграєю охоронців (7-10 жуків по периметру для флангового бою!)
     for (const b of burrows) {
-      const guardCount = b.depthFactor > 0.55 ? 3 : 2;
+      const guardCount = b.depthFactor > 0.55 ? 10 : (b.depthFactor > 0.25 ? 8 : 7);
+      const centerX = b.x + 44;
+      const centerY = b.y;
       for (let g = 0; g < guardCount; g++) {
-        const ang = (g / guardCount) * Math.PI * 2;
-        const gx = b.x + Math.cos(ang) * 26;
-        const gy = b.y + Math.sin(ang) * 22;
-        const gType = (g === 0 && b.depthFactor > 0.45) ? 'brood' : (g === 1 ? 'spitter' : 'armored');
-        this.spawnMonster(false, { x: gx, y: gy, type: gType, patrol: true, homeX: b.x, homeY: b.y, burrowId: b.id, sealed: b.sealed });
+        const ang = (g / guardCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+        const dist = 70 + Math.random() * 75;
+        const gx = centerX + Math.cos(ang) * dist;
+        const gy = centerY + Math.sin(ang) * dist * 0.85;
+        let gType = 'rusher';
+        if (g === 0 && b.depthFactor > 0.35) gType = 'brood';
+        else if (g === 1 || g === 4) gType = 'spitter';
+        else if (g === 2) gType = 'armored';
+        else if (g === 5 && b.depthFactor > 0.2) gType = 'kamikaze';
+        this.spawnMonster(false, { x: gx, y: gy, type: gType, patrol: true, homeX: centerX, homeY: centerY, burrowId: b.id, sealed: b.sealed });
       }
     }
     const isLv1 = (params.level || 1) === 1;
@@ -2339,10 +2358,12 @@ window.MineGame = {
     const dmgLvlMult = st.enemyDmgScale || Math.pow(1.24, Math.max(0, (st.mineLevel || 1) - 1));
     const isLv1 = (st.mineLevel || 1) === 1;
     const isNewbie = isLv1 && st.bestiarySave && (st.bestiarySave.runsCompleted || 0) < 2;
-    const earlyHpMult = isLv1 ? (st.elapsed < 90 ? 0.62 : 0.78) : 1.0;
-    const earlySpdMult = isLv1 ? (st.elapsed < 60 ? 0.72 : (st.elapsed < 120 ? 0.84 : 0.92)) : 1.0;
-    const earlyDmgMult = isNewbie ? 0.55 : (isLv1 ? (st.elapsed < 90 ? 0.62 : 0.75) : 1.0);
-    const baseHp = def.hp * (1 + progress * 1.15) * perkScale * miniMult * bossMult * lvlMult * earlyHpMult;
+    const earlyHpMult = isLv1 ? (st.elapsed < 60 ? 0.68 : 0.82) : 1.0;
+    const earlySpdMult = isLv1 ? (st.elapsed < 45 ? 0.82 : (st.elapsed < 100 ? 0.90 : 0.96)) : 1.0;
+    const earlyDmgMult = isNewbie ? 0.55 : (isLv1 ? (st.elapsed < 75 ? 0.65 : 0.78) : 1.0);
+    // Тонкі масові ройовики (-38% HP) для соковитого темпу, але важкі танки та боси лишаються міцними!
+    const swarmHpMult = (!opts.boss && !def.heavy) ? 0.62 : 1.0;
+    const baseHp = def.hp * swarmHpMult * (1 + progress * 1.15) * perkScale * miniMult * bossMult * lvlMult * earlyHpMult;
     const baseSpd = (def.speed + progress * 24 + (aggressiveSurge ? 28 : 0)) * (opts.mini ? 1.15 : (opts.boss ? 0.92 : 1.0)) * greedSpdMult * earlySpdMult;
     const baseDmg = def.dmg * (1 + progress * 0.45 + this.getTotalPerkPower() * 0.03) * (opts.mini ? 0.65 : (opts.boss ? 1.35 : 1.0)) * dmgLvlMult * earlyDmgMult;
 
@@ -4528,8 +4549,8 @@ window.MineGame = {
       }
     }
 
-    // Нори жуків: запечатані нори мовчать, поки гравець сам не прорубає стіну; сундуки дають золото + рідкісний перк!
-    const maxEnemiesGlobal = 96;
+    // Нори жуків: запечатані арени мовчать, поки гравець сам не прорубає стіну; сундуки дають золото + рідкісний перк!
+    const maxEnemiesGlobal = 136;
     const colsB = st.totalCols;
     for (const brw of st.burrows) {
       if (!brw.alive) continue;
@@ -4538,8 +4559,8 @@ window.MineGame = {
       const connected = st.distMap && st.distMap[brw.r * colsB + brw.c] !== -1;
 
       if (brw.sealed) {
-        // Запечатана нора мовчить, поки гравець САМ не прорубає тунель або пряму видимість у її камеру!
-        if (connected || (dToP < TILE * 6.5 && this.hasLineOfSight(p.x, p.y, brw.x, brw.y))) {
+        // Запечатана 10x10 арена мовчить, поки гравець САМ не прорубає тунель або пряму видимість у її камеру!
+        if (connected || (dToP < TILE * 8.5 && this.hasLineOfSight(p.x, p.y, brw.x, brw.y))) {
           brw.sealed = false;
           st.shake = Math.max(st.shake, 9);
           this.beep(130, 0.28, 'sawtooth', 0.08, -70);
@@ -4806,10 +4827,10 @@ window.MineGame = {
       }
     }
 
-    // Спавн активного рою: на 1-му рівні м'який розгін (до 4 жуків на старті), на 2+ рівні — хардкор!
+    // Темп-директор виживання: Приливи Рою + Підземні Прориви-Засідки + щільні зграї з 4-ї секунди!
     const progress = st.elapsed / st.totalDuration;
     const isLv1Swarm = (st.mineLevel || 1) === 1;
-    const isStalling = p.stallOnStoneSec > 2.5 || p.lowMoveSec > 6.5;
+    const isStalling = p.stallOnStoneSec > 2.2 || p.lowMoveSec > 5.5;
     let activeSwarmCount = 0;
     for (let i = st.enemies.length - 1; i >= 0; i--) {
       const en = st.enemies[i];
@@ -4822,19 +4843,90 @@ window.MineGame = {
         activeSwarmCount++;
       }
     }
-    st.spawnTimer -= dt * (isStalling ? 1.85 : 1.0);
-    const maxActiveSwarm = isStalling
-      ? (isLv1Swarm ? 16 : 28)
-      : (isLv1Swarm ? Math.min(18, 4 + Math.floor(progress * 14)) : Math.min(28, 7 + Math.floor(progress * 21)));
-    const startDelay = isLv1Swarm ? 8.5 : 4.5;
+
+    // Приливи Рою (Swarm Surges): 13с інтенсивного натиску кожні ~32с + нескінченний натиск під час евакуації!
+    if ((st.surgeTimer || 0) > 0) st.surgeTimer = Math.max(0, st.surgeTimer - dt);
+    if (!st.extraction && st.elapsed >= (st.nextSurgeAt || 26) && curDepthM >= 3) {
+      st.surgeTimer = 13.0;
+      st.nextSurgeAt = st.elapsed + (isLv1Swarm ? 33 : 29);
+      st.breachTimer = Math.min(st.breachTimer || 12, 0.8); // одразу готуємо прорив попереду!
+      st.shake = Math.max(st.shake, 5);
+      this.beep(165, 0.24, 'sawtooth', 0.065, -70);
+      if (!st.eventBanner || st.eventBanner.life <= 0.4) {
+        st.eventBanner = {
+          text: window.I18N && window.I18N.lang === 'en' ? 'SWARM SURGE! HOLD THE LINE!' : 'ПРИЛИВ РОЮ! ТРИМАЙ ОБОРОНУ!',
+          color: '#fb923c',
+          life: 2.6
+        };
+      }
+    }
+    const inSurge = (st.surgeTimer || 0) > 0 || Boolean(st.extraction);
+
+    // Підземні прориви-засідки попереду/збоку бура (1.25с телеграф -> пролом породи + 4-6 жуків!)
+    if (!st.breaches) st.breaches = [];
+    if (curDepthM >= 5 && st.elapsed > (isLv1Swarm ? 14 : 10)) {
+      const breachPace = isStalling ? 1.65 : (inSurge ? 1.55 : 1.0);
+      st.breachTimer = (st.breachTimer !== undefined ? st.breachTimer : 16) - dt * breachPace;
+      if (st.breachTimer <= 0 && st.breaches.length < 2 && activeSwarmCount < 54 && st.enemies.length < maxEnemiesGlobal - 6) {
+        const ang = (p.angle || Math.PI * 0.5) + (Math.random() - 0.5) * 1.25;
+        const distTiles = 5.2 + Math.random() * 2.6;
+        const bx = Math.max(TILE * 2.5, Math.min((st.totalCols - 2.5) * TILE, p.x + Math.cos(ang) * TILE * distTiles));
+        const by = Math.max((st.surfaceOffset + 3.0) * TILE, Math.min((st.totalRows - 3.5) * TILE, p.y + Math.sin(ang) * TILE * distTiles));
+        st.breaches.push({
+          x: bx,
+          y: by,
+          timer: 1.25,
+          maxTimer: 1.25,
+          count: inSurge ? (isLv1Swarm ? 5 : 6) : (isLv1Swarm ? 4 : 5)
+        });
+        st.shake = Math.max(st.shake, 3.5);
+        this.beep(72, 0.22, 'sawtooth', 0.06, -30);
+        st.breachTimer = inSurge ? (13 + Math.random() * 5) : (20 + Math.random() * 7);
+      }
+    }
+    for (let bi = st.breaches.length - 1; bi >= 0; bi--) {
+      const br = st.breaches[bi];
+      br.timer -= dt;
+      if (Math.random() < 0.55) {
+        this.spawnParticles(br.x + (Math.random() - 0.5) * 28, br.y + (Math.random() - 0.5) * 28, '#c084fc', 1, 80, 3.0, 'spark');
+      }
+      if (br.timer <= 0) {
+        st.breaches.splice(bi, 1);
+        this.carveSubCircle(br.x, br.y, 48);
+        st.rings.push({ x: br.x, y: br.y, r: 10, maxR: 84, color: '#e879f9', life: 0.34, maxLife: 0.34, width: 6 });
+        this.spawnParticles(br.x, br.y, '#fb923c', 16, 175, 4.2, 'spark');
+        this.spawnParticles(br.x, br.y, '#78716c', 8, 95, 7.5, 'smoke');
+        st.shake = Math.max(st.shake, 6.5);
+        this.beep(105, 0.2, 'sawtooth', 0.08, -55);
+        for (let k = 0; k < br.count && st.enemies.length < maxEnemiesGlobal; k++) {
+          const sa = (k / br.count) * Math.PI * 2 + Math.random() * 0.4;
+          const sx = br.x + Math.cos(sa) * (10 + Math.random() * 14);
+          const sy = br.y + Math.sin(sa) * (10 + Math.random() * 14);
+          const bType = k === 0 ? 'digger' : (k === 1 && progress > 0.22 ? 'kamikaze' : (k === 2 && progress > 0.32 ? 'spitter' : 'rusher'));
+          this.spawnMonster(true, { x: sx, y: sy, type: bType });
+        }
+      }
+    }
+
+    // Щільний спавн активного рою (хвилями по 2-5 тонких жуків, жваво вже з 4-ї секунди!)
+    const surgeSpeedMult = inSurge ? 1.85 : 1.0;
+    st.spawnTimer -= dt * (isStalling ? 2.0 : 1.0) * surgeSpeedMult;
+    const baseMaxSwarm = isLv1Swarm
+      ? Math.min(34, 12 + Math.floor(progress * 22))
+      : Math.min(44, 16 + Math.floor(progress * 28));
+    const maxActiveSwarm = baseMaxSwarm + (inSurge ? 10 : 0) + (isStalling ? 6 : 0);
+    const startDelay = isLv1Swarm ? 3.5 : 2.0;
     if (st.spawnTimer <= 0 && activeSwarmCount < maxActiveSwarm && st.enemies.length < maxEnemiesGlobal && curDepthM >= 1 && st.elapsed > startDelay) {
-      this.spawnMonster(isStalling);
-      if (isStalling || (isLv1Swarm ? progress > 0.38 : (progress > 0.24 || (progress > 0.08 && Math.random() < 0.45)))) this.spawnMonster(isStalling);
-      if (isStalling || (!isLv1Swarm && progress > 0.55 && Math.random() < 0.55)) this.spawnMonster(isStalling);
+      const packSize = inSurge
+        ? (isLv1Swarm ? 4 : 5)
+        : (isLv1Swarm ? (progress > 0.35 ? 3 : 2) : (progress > 0.3 ? 4 : 3));
+      for (let pk = 0; pk < packSize && activeSwarmCount + pk < maxActiveSwarm && st.enemies.length < maxEnemiesGlobal; pk++) {
+        this.spawnMonster(isStalling || inSurge);
+      }
       const pace = st.spawnPaceMult || 1;
       st.spawnTimer = isLv1Swarm
-        ? Math.max(1.35, 3.6 - progress * 2.0)
-        : Math.max(0.65, (2.55 - progress * 1.5) * pace);
+        ? Math.max(1.1, 2.35 - progress * 1.1)
+        : Math.max(0.65, (1.85 - progress * 0.95) * pace);
     }
 
     // Рух ворогів + ТВЕРДЕ ВИШТОВХУВАННЯ з корпусу бура (жук ніколи не заїде всередину!)
@@ -7035,6 +7127,21 @@ window.MineGame = {
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+    }
+
+    if (st.breaches && st.breaches.length) {
+      for (const br of st.breaches) {
+        const prog = 1 - Math.max(0, Math.min(1, br.timer / Math.max(0.1, br.maxTimer || 1.25)));
+        ctx.save();
+        ctx.strokeStyle = '#e879f9';
+        ctx.fillStyle = `rgba(192, 38, 211, ${0.14 + prog * 0.22})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(br.x, br.y, 48, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // Капсула Евакуації (зелена зона утримання + промінь + навігаційна стрілка з будь-якої точки карти!)

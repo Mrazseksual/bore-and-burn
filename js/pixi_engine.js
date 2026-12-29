@@ -1702,6 +1702,43 @@
         }
       }
 
+      // Underground Breach Ambush telegraphs (1.25s trembling fissure + warning ring before eruption!)
+      if (st.breaches && st.breaches.length > 0) {
+        const tNow = st.elapsed || 0;
+        for (let i = 0; i < st.breaches.length; i++) {
+          const br = st.breaches[i];
+          if (br.x < minX - 100 || br.x > maxX + 100 || br.y < minY - 100 || br.y > maxY + 100) continue;
+          const prog = 1 - Math.max(0, Math.min(1, br.timer / Math.max(0.1, br.maxTimer || 1.25)));
+          const jitterX = (Math.random() - 0.5) * 4 * prog;
+          const jitterY = (Math.random() - 0.5) * 4 * prog;
+          const bx = br.x + jitterX;
+          const by = br.y + jitterY;
+          const outerR = 48;
+          const innerR = outerR * (0.25 + prog * 0.75);
+          bg.lineStyle(2.4, 0xf97316, 0.55 + prog * 0.45);
+          bg.beginFill(0xc026d3, 0.10 + prog * 0.18);
+          bg.drawCircle(bx, by, innerR);
+          bg.endFill();
+          bg.lineStyle(1.8, 0xe879f9, 0.72 + Math.sin(tNow * 24) * 0.25);
+          bg.drawCircle(bx, by, outerR);
+          // 6 jagged radiating fissure cracks
+          bg.lineStyle(2.2, 0xfef08a, 0.75 + prog * 0.25);
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2 + i * 0.7;
+            const len = 14 + prog * 28;
+            const midA = a + (k % 2 === 0 ? 0.2 : -0.2);
+            bg.moveTo(bx, by);
+            bg.lineTo(bx + Math.cos(midA) * (len * 0.55), by + Math.sin(midA) * (len * 0.55));
+            bg.lineTo(bx + Math.cos(a) * len, by + Math.sin(a) * len);
+          }
+          bg.lineStyle(0);
+          bg.beginFill(0xfef08a, 0.85 * prog);
+          bg.drawCircle(bx, by, 5 + prog * 6);
+          bg.endFill();
+          this._addLight(bx, by, 95 + prog * 45, 0xe879f9, 0.45 + prog * 0.35);
+        }
+      }
+
       // Enemy ground hazards: acid puddles, lava pools, cryo ice-spike telegraphs
       if (st.enemyHazards && st.enemyHazards.length > 0) {
         const acidTex = this.getAssetTexture('props.hazardAcid');

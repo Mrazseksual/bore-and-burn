@@ -584,6 +584,59 @@ window.createDefaultSave = function createDefaultSave() {
 // Журнал оновлень гри (українською та англійською). Нові записи додаються зверху!
 window.GAME_UPDATES = [
   {
+    id: '2026-12-29-swarm-survival',
+    date: '29.12.2026',
+    time: '18:25',
+    ts: Date.UTC(2026, 11, 29, 16, 25),
+    category: 'major',
+    uk: {
+      title: 'Режим Виживання: Щільний Рій, Прориви та Арени 10×10',
+      tags: 'Геймплей · Баланс · Графіка · Виправлення',
+      summary: 'Звичайні жуки стали тоншими, але тепер атакують щільними зграями вже з 4-ї секунди; додано підземні прориви-засідки, Приливи Рою, великі арени 10×10 та нове контрастне освітлення.',
+      sections: [
+        {
+          heading: 'Драйв виживання у шахті',
+          items: [
+            'Баланс «Зграя замість губок»: звичайні ройовики мають -38% HP (соковито розлітаються від залпів і вибухів), але їх у 2.5× більше, а перший контакт починається вже на 4-й секунді.',
+            'Підземні прориви-засідки: кожні ~20с попереду чи збоку по курсу бура порода тріскається й світиться 1.25с, після чого вилазить засідка з 4–6 жуків, затискаючи в кліщі.',
+            'Приливи Рою (Swarm Surges): кожні ~30с починається 13-секундний натиск із ×1.85 темпом спавну та миттєвим проривом, після якого є коротке вікно для здобичі.',
+            'Великі печери-арени 10×10: нори зі скринями розширено в просторі зали, де тебе чекають 7–10 охоронців із фланговим оточенням і місцем для маневрів.'
+          ]
+        },
+        {
+          heading: 'Освітлення та стабільність',
+          items: [
+            'Нове освітлення шахти: чистий теплий робочий світ навколо бура й прожектор фари, читабельний прохолодний напівморок печери, S-крива контрасту та підсвітка жил і кристалів.',
+            'Виправлено критичне зависання біля енергощита Кристала Ядра та перезапуск ігрового циклу після дострокового виходу із заїзду.'
+          ]
+        }
+      ]
+    },
+    en: {
+      title: 'Survival Overhaul: Dense Swarms, Breaches & 10×10 Arenas',
+      tags: 'Gameplay · Balance · Lighting · Bugfixes',
+      summary: 'Regular swarmers are 38% punchier but attack in dense packs from second 4; added telegraphed Underground Breaches, Swarm Surges, huge 10×10 burrow arenas, and upgraded lighting.',
+      sections: [
+        {
+          heading: 'High-Tension Underground Survival',
+          items: [
+            'Swarm Rebalance: regular bugs have -38% HP for crisp, juicy kills while swarming in 2.5× denser packs starting at second 4.',
+            'Underground Breach Ambushes: every ~20s rock ahead or flanking your rig trembles and cracks for 1.25s before 4–6 ambush bugs burst through into your path.',
+            'Swarm Surges: 13-second high-pressure surges every ~30s with ×1.85 spawn pace and an immediate breach, followed by brief mining windows.',
+            'Huge 10×10 Arena Caverns: burrow treasure rooms expanded into spacious arenas guarded by 7–10 flanking enemies with full 360° room to kite and dodge.'
+          ]
+        },
+        {
+          heading: 'Lighting & Stability Fixes',
+          items: [
+            'Upgraded mine lighting with a clean warm rig work-light, forward headlight punch, readable cool-slate dusk, filmic S-curve contrast, and glowing veins/crystals.',
+            'Fixed a freeze when approaching the Core Crystal energy shield and hardened loop restart after ending a run early.'
+          ]
+        }
+      ]
+    }
+  },
+  {
     id: '2026-12-29-core-fortress',
     date: '29.12.2026',
     time: '17:20',
