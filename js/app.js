@@ -311,9 +311,7 @@ window.AppUI = {
     window.AppState.screen = 'mine';
     window.AppState.modal = null;
     this.render();
-    requestAnimationFrame(() => {
-      window.MineGame.startRun(window.AppState.save);
-    });
+    window.MineGame.startRun(window.AppState.save);
   },
 
   startDailyExpedition() {
@@ -327,9 +325,7 @@ window.AppUI = {
     window.AppState.screen = 'mine';
     window.AppState.modal = null;
     this.render();
-    requestAnimationFrame(() => {
-      window.MineGame.startRun(save);
-    });
+    window.MineGame.startRun(save);
   },
 
   handleRunEnd(result) {

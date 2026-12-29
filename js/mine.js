@@ -1016,6 +1016,7 @@ window.MineGame = {
       this.showEventBanner(window.I18N.t('mutator.banner', { lvl: params.level, name: window.I18N.t('mutator.' + params.mutator.id) }), '#facc15');
     }
     this.lastTime = performance.now();
+    this.draw();
     if (!this.rafId) {
       this.rafId = requestAnimationFrame(ts => this.loop(ts));
     }
@@ -1028,6 +1029,15 @@ window.MineGame = {
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
+    }
+    if (this.ctx && this.canvas) {
+      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    }
+    if (this.usePixi && window.MinePixiEngine && window.MinePixiEngine.app && window.MinePixiEngine.app.renderer) {
+      try {
+        window.MinePixiEngine.clearChunks();
+        window.MinePixiEngine.app.renderer.clear();
+      } catch (e) {}
     }
     if (window.GameAudio) window.GameAudio.stopDrillLoop();
   },
@@ -1979,8 +1989,8 @@ window.MineGame = {
     if (pwr <= 0) return;
     const fx = p.x + Math.cos(p.angle) * 28;
     const fy = p.y + Math.sin(p.angle) * 28;
-    const radius = 88 + pwr * 12;
-    st.rings.push({ x: fx, y: fy, r: 12, maxR: radius, color: '#38bdf8', life: 0.28, maxLife: 0.28, width: 4 });
+    const radius = 96 + pwr * 15;
+    st.rings.push({ x: fx, y: fy, r: 12, maxR: radius, color: '#38bdf8', life: 0.30, maxLife: 0.30, width: 4.5 });
     // Еволюція «Жива кузня» (living_forge): звукове кільце пускає 4 шрапнелі на всі боки!
     if (this.hasEvolution('living_forge')) {
       for (let k = 0; k < 4; k++) {
@@ -1998,30 +2008,74 @@ window.MineGame = {
         });
       }
     }
-    // Пошкоджує сусідні блоки, розширюючи тунель
-    const r0 = Math.max(1, Math.floor((fy - radius) / TILE));
-    const r1 = Math.min(st.totalRows - 2, Math.floor((fy + radius) / TILE));
-    const c0 = Math.max(1, Math.floor((fx - radius) / TILE));
-    const c1 = Math.min(st.totalCols - 2, Math.floor((fx + radius) / TILE));
-    const blockDmg = p.drillDps * (0.35 + pwr * 0.16);
-    for (let rr = r0; rr <= r1; rr++) {
-      for (let cc = c0; cc <= c1; cc++) {
-        const cell = st.grid[rr][cc];
-        if (!cell || cell.type === B_EMPTY || cell.type === B_WALL) continue;
-        const bx = cc * TILE + TILE / 2, by = rr * TILE + TILE / 2;
-        if (Math.hypot(bx - fx, by - fy) <= radius) {
-          cell.hp -= blockDmg;
-          if (cell.hp <= 0) {
-            this.onBlockBroken(rr, cc, cell, this.hasSynergy('living_forge'));
+    // Реально пробиває 12px суб-клітини породи (subHp) пропорційно силі поточного бура + відколює жили поруч!
+    const drillPwr = p.baseDrillDps || 30;
+    const subDmg = drillPwr * (0.48 + pwr * 0.22);
+    const carveR = Math.min(radius * 0.78, 72 + pwr * 12);
+    if (st.subHp) {
+      const minSr = Math.max(st.surfaceOffset * SUB, Math.floor((fy - radius) / SUB_CELL));
+      const maxSr = Math.min(st.subRows - SUB - 1, Math.floor((fy + radius) / SUB_CELL));
+      const minSc = Math.max(SUB, Math.floor((fx - radius) / SUB_CELL));
+      const maxSc = Math.min(st.subCols - SUB - 1, Math.floor((fx + radius) / SUB_CELL));
+      let brokeAny = false;
+      for (let sr = minSr; sr <= maxSr; sr++) {
+        const sy = (sr + 0.5) * SUB_CELL;
+        for (let sc = minSc; sc <= maxSc; sc++) {
+          const idx = sr * st.subCols + sc;
+          const curSub = st.subHp[idx];
+          if (curSub <= 0) continue;
+          const sx = (sc + 0.5) * SUB_CELL;
+          const d = Math.hypot(sx - fx, sy - fy);
+          if (d > radius) continue;
+          const falloff = d <= carveR ? 1.0 : Math.max(0.35, 1 - (d - carveR) / Math.max(1, radius - carveR));
+          const nextHp = curSub - subDmg * falloff;
+          if (nextHp <= 0) {
+            st.subHp[idx] = 0;
+            brokeAny = true;
+            const tr = Math.floor(sr / SUB);
+            const tc = Math.floor(sc / SUB);
+            const cell = st.grid[tr] && st.grid[tr][tc];
+            if (cell && cell.type !== B_EMPTY && cell.type !== B_WALL) {
+              cell.carvedCount = (cell.carvedCount || 0) + 1;
+              if (cell.carvedCount >= 6) {
+                this.onBlockBroken(tr, tc, cell, this.hasSynergy('living_forge'));
+              } else {
+                this.markChunkDirty(tr, tc);
+              }
+            }
+          } else {
+            st.subHp[idx] = nextHp;
+          }
+        }
+      }
+      if (brokeAny) this.spawnParticles(fx, fy, '#7dd3fc', 8, 150, 3.2, 'spark');
+    }
+    // Також б'є по золотих/янтарних жилах у радіусі резонансу
+    if (st.veins) {
+      for (const v of st.veins) {
+        if (v.collected) continue;
+        if (Math.hypot(v.x - fx, v.y - fy) <= radius + v.r) {
+          v.hp -= drillPwr * (0.45 + pwr * 0.18);
+          v.flash = 0.12;
+          if (v.hp <= 0) {
+            v.collected = true;
+            const gAmt = Math.round(v.gold * this.getGoldMult());
+            st.runGold += gAmt;
+            if (st.goldStats) st.goldStats.veins = (st.goldStats.veins || 0) + gAmt;
+            st.runVeins = (st.runVeins || 0) + 1;
+            this.addMomentum(v.type === 'amber' ? 28 : 16);
+            this.carveSubCircle(v.x, v.y, v.r + 12);
+            this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#fde047', 16, 175, 4.0, 'spark');
+            this.addFloater(v.x, v.y - 12, `+${gAmt} G`, '#fde047', 14);
           }
         }
       }
     }
-    // Збиває жуків поруч із корпусом
+    // Збиває та оглушує жуків поруч із корпусом
     for (const e of st.enemies) {
       if (e.hp <= 0) continue;
       if (Math.hypot(e.x - fx, e.y - fy) <= radius) {
-        this.damageEnemy(e, p.baseTurretDmg * (0.45 + pwr * 0.2), { isExplosion: true });
+        this.damageEnemy(e, p.baseTurretDmg * (0.60 + pwr * 0.25), { isExplosion: true, stun: 0.35 });
       }
     }
   },
@@ -3510,7 +3564,7 @@ window.MineGame = {
           const rr = Math.floor(py / TILE), cc = Math.floor(px / TILE);
           const cell = st.grid[rr] && st.grid[rr][cc];
           if (cell && cell.type !== B_EMPTY && cell.type !== B_WALL) {
-            cell.hp -= p.drillDps * (0.55 + pwr * 0.20);
+            cell.hp -= p.baseDrillDps * (0.55 + pwr * 0.20);
             if (cell.hp <= 0) this.onBlockBroken(rr, cc, cell, true);
           }
         }
@@ -3607,7 +3661,7 @@ window.MineGame = {
             const rr = Math.floor(py / TILE), cc = Math.floor(px / TILE);
             const cell = st.grid[rr] && st.grid[rr][cc];
             if (cell && cell.type !== B_EMPTY && cell.type !== B_WALL) {
-              cell.hp -= p.drillDps * 0.55;
+              cell.hp -= p.baseDrillDps * 0.55;
               if (cell.hp <= 0) this.onBlockBroken(rr, cc, cell, true);
             }
           }
@@ -3708,7 +3762,7 @@ window.MineGame = {
       const vr = 68 + pwr * 9;
       st.rings.push({ x: vx, y: vy, r: 10, maxR: vr, color: '#fb923c', life: 0.24, maxLife: 0.24, width: 4.5 });
       this.spawnParticles(vx, vy, '#fdba74', 8, 160, 3.4, 'spark');
-      const bDmg = p.drillDps * (0.45 + pwr * 0.16);
+      const bDmg = p.baseDrillDps * (0.45 + pwr * 0.16);
       const r0 = Math.max(1, Math.floor((vy - vr) / TILE)), r1 = Math.min(st.totalRows - 2, Math.floor((vy + vr) / TILE));
       const c0 = Math.max(1, Math.floor((vx - vr) / TILE)), c1 = Math.min(st.totalCols - 2, Math.floor((vx + vr) / TILE));
       for (let rr = r0; rr <= r1; rr++) {
