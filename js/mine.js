@@ -1006,6 +1006,10 @@ window.MineGame = {
     this.active = false;
     this.paused = false;
     this.pointer.active = false;
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
     if (window.GameAudio) window.GameAudio.stopDrillLoop();
   },
 
@@ -7504,9 +7508,11 @@ window.MineGame = {
   },
 
   loop(now) {
+    this.rafId = null;
+    if (!this.active) return;
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
     this.lastTime = now;
-    if (this.active) {
+    try {
       if (this.state && this.state.hitStop > 0 && !this.paused) {
         this.state.hitStop = Math.max(0, this.state.hitStop - dt);
         if (this.state.shaderPulse > 0) this.state.shaderPulse = Math.max(0, this.state.shaderPulse - dt * 3.6);
@@ -7514,7 +7520,12 @@ window.MineGame = {
         this.update(dt);
       }
       this.draw();
+    } catch (err) {
+      console.error('MineGame loop error:', err);
+    } finally {
+      if (this.active) {
+        this.rafId = requestAnimationFrame(ts => this.loop(ts));
+      }
     }
-    this.rafId = requestAnimationFrame(ts => this.loop(ts));
   }
 };
