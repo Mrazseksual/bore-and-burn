@@ -86,10 +86,10 @@
         col += beamCol * cone * dustWave * 0.024;
       }
 
-      // Underground cave depth vignette
-      float vig = smoothstep(0.36, 1.04, distCenter);
-      vec3 caveTint = mix(vec3(0.04, 0.032, 0.025), vec3(0.025, 0.035, 0.075), uDepth);
-      col = mix(col, col * 0.58 + caveTint * 0.12, vig * 0.48);
+      // Underground cave depth vignette (softer edge framing, crisp center)
+      float vig = smoothstep(0.42, 1.08, distCenter);
+      vec3 caveTint = mix(vec3(0.035, 0.038, 0.052), vec3(0.025, 0.040, 0.078), uDepth);
+      col = mix(col, col * 0.70 + caveTint * 0.10, vig * 0.32);
 
       // Low-HP danger heartbeat pulse along screen edges
       if (uLowHp > 0.01) {
@@ -111,8 +111,13 @@
         col += vec3(1.0, 0.80, 0.48) * uPulse * (0.06 + (1.0 - vig) * 0.04);
       }
 
-      // Crisp natural underground contrast (no washed-out midtone boost!)
-      col = clamp((col - 0.02) * 1.05 + 0.005, 0.0, 1.0);
+      // Filmic S-curve contrast + gentle saturation boost in lit areas (rich darks, crisp textures, zero white washout)
+      col = clamp(col, 0.0, 1.0);
+      vec3 sCurve = col * col * (3.0 - 2.0 * col);
+      col = mix(col, sCurve, 0.24);
+      float lum = luma(col);
+      float satBoost = 1.0 + 0.12 * smoothstep(0.14, 0.62, lum);
+      col = clamp(mix(vec3(lum), col, satBoost), 0.0, 1.0);
       gl_FragColor = vec4(col, 1.0);
     }
   `;
@@ -755,9 +760,9 @@
       this.floorSprite.height = h + 96;
       this.floorSprite.tilePosition.set(-(st.camX - w / 2 - 48), -(st.camY - h / 2 - 48));
       const fDepth = Math.min(1, (st.maxDepthReached || 0) / Math.max(1, st.playRows || 1));
-      const fr = Math.round(0xe8 - fDepth * 0x26);
-      const fg = Math.round(0xe0 - fDepth * 0x2c);
-      const fb = Math.round(0xd6 - fDepth * 0x18);
+      const fr = Math.round(0xc0 - fDepth * 0x2a);
+      const fg = Math.round(0xb8 - fDepth * 0x22);
+      const fb = Math.round(0xb6 - fDepth * 0x10);
       this.floorSprite.tint = (fr << 16) | (fg << 8) | fb;
 
       // Visible world bounds
@@ -896,6 +901,26 @@
       this.fxSpritePool.end();
       this.debrisPool.end();
       this.lightPool.end();
+      // 10a) Rig clean warm-neutral work-light + forward headlight punch-through (MULTIPLY only -> 100% clear colors, zero white glare!)
+      if (this.lightmapPool) {
+        const rigAura = this.lightmapPool.acquire(this.glowTex);
+        rigAura.blendMode = PIXI.BLEND_MODES.ADD;
+        rigAura.position.set(p.x, p.y);
+        rigAura.width = 520;
+        rigAura.height = 520;
+        rigAura.tint = 0xfff5e4;
+        rigAura.alpha = 0.96;
+
+        const hlDist = 115;
+        const hl = this.lightmapPool.acquire(this.glowTex);
+        hl.blendMode = PIXI.BLEND_MODES.ADD;
+        hl.position.set(p.x + Math.cos(p.angle) * hlDist, p.y + Math.sin(p.angle) * hlDist);
+        hl.width = 390;
+        hl.height = 390;
+        hl.tint = 0xfff0d0;
+        hl.alpha = 0.88;
+      }
+
       if (this.lightmapPool) this.lightmapPool.end();
 
       // 10b) Render half-res GPU Lightmap (MULTIPLY darkness + dynamic light punch-through)
@@ -906,9 +931,10 @@
           this.lightmapRT.resize(lmW, lmH);
         }
         const depthRatio = Math.min(1, (st.maxDepthReached || 0) / Math.max(1, st.playRows));
-        const ambR = Math.round(0x64 - depthRatio * 0x1e);
-        const ambG = Math.round(0x5d - depthRatio * 0x1a);
-        const ambB = Math.round(0x59 - depthRatio * 0x0c);
+        // Readable atmospheric dusk (~57% warm-slate near surface -> ~48% cool-slate at depth)
+        const ambR = Math.round(0x92 - depthRatio * 0x1e);
+        const ambG = Math.round(0x8b - depthRatio * 0x10);
+        const ambB = Math.round(0x86 + depthRatio * 0x08);
         const ambCol = (ambR << 16) | (ambG << 8) | ambB;
 
         this.lightmapBg.clear();
@@ -919,7 +945,7 @@
         // Keep Launch Bay warmly lit above surface
         const surfScreenY = (st.surfaceOffset * TILE + offY) * 0.5;
         if (surfScreenY > 0) {
-          this.lightmapBg.beginFill(0xd8ccb8, 1);
+          this.lightmapBg.beginFill(0xe2d6c4, 1);
           this.lightmapBg.drawRect(0, 0, lmW, Math.min(lmH, surfScreenY + 12));
           this.lightmapBg.endFill();
         }
@@ -971,19 +997,19 @@
       const sp = this.lightPool.acquire(this.glowTex);
       sp.blendMode = PIXI.BLEND_MODES.ADD;
       sp.position.set(x, y);
-      sp.width = radius * 2;
-      sp.height = radius * 2;
+      sp.width = radius * 1.9;
+      sp.height = radius * 1.9;
       sp.tint = colorHex;
-      sp.alpha = alpha;
-      // Also punch real illumination into the MULTIPLY Lightmap!
+      sp.alpha = alpha * 0.72;
+      // Punch real illumination into the MULTIPLY Lightmap so veins, crystals, and shots illuminate nearby rock!
       if (this.lightmapPool) {
         const lm = this.lightmapPool.acquire(this.glowTex);
         lm.blendMode = PIXI.BLEND_MODES.ADD;
         lm.position.set(x, y);
-        lm.width = radius * 2.5;
-        lm.height = radius * 2.5;
+        lm.width = radius * 2.75;
+        lm.height = radius * 2.75;
         lm.tint = colorHex;
-        lm.alpha = Math.min(1, alpha * 1.45);
+        lm.alpha = Math.min(1, alpha * 1.85);
       }
       return sp;
     },
