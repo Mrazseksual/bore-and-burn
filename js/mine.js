@@ -470,10 +470,11 @@ window.MineGame = {
     // Гравець бачить сонар крізь породу і сам вирішує: прорубатися заради сундука+перку чи обійти!
     const burrows = [];
     const chests = [];
-    const burrowCount = 7 + (params.mutator ? (params.mutator.extraBurrows || 0) : 0);
+    const baseBurrows = 7 + (params.mutator ? (params.mutator.extraBurrows || 0) : 0);
+    const burrowCount = Math.min(16, Math.round(baseBurrows * Math.max(1, Math.min(1.6, playCols / 48))));
     for (let b = 0; b < burrowCount; b++) {
-      const bRatio = 0.10 + (b / burrowCount) * 0.78 + Math.random() * 0.05;
-      const br = Math.max(surfaceOffset + 5, Math.min(totalRows - 5, surfaceOffset + Math.floor(bRatio * playRows)));
+      const bRatio = 0.10 + (b / burrowCount) * 0.70 + Math.random() * 0.04;
+      const br = Math.max(surfaceOffset + 5, Math.min(totalRows - 14, surfaceOffset + Math.floor(bRatio * playRows)));
       const bc = 4 + Math.floor(Math.random() * Math.max(1, playCols - 7));
       const isSealed = b !== 1; // більшість нір запечатані, 1 відкрита для сюрпризу
       const rx = 2.3;
@@ -2229,33 +2230,49 @@ window.MineGame = {
       const viewBottom = st.camY + halfH;
 
       const offscreenCandidates = [];
+      let farthestTile = null;
       if (st.distMap) {
         for (let r = 1; r < rows - 1; r++) {
           const wy = r * TILE + TILE * 0.5;
           for (let c = 1; c < cols - 1; c++) {
             const d = st.distMap[r * cols + c];
-            if (d >= 6 && d <= 26) {
+            if (d >= 5 && d <= 34) {
               const wx = c * TILE + TILE * 0.5;
               // Строго ЗА межами видимого екрана — жуки ніколи не виникають з повітря перед гравцем!
               if (wx < viewLeft || wx > viewRight || wy < viewTop || wy > viewBottom) {
                 offscreenCandidates.push({ r, c, d });
+              }
+              if (!farthestTile || d > farthestTile.d) {
+                farthestTile = { r, c, d };
               }
             }
           }
         }
       }
 
-      if (offscreenCandidates.length > 0) {
-        const pick = offscreenCandidates[Math.floor(Math.random() * offscreenCandidates.length)];
-        spawnX = pick.c * TILE + TILE * 0.5;
-        spawnY = pick.r * TILE + TILE * 0.5;
-        // Прив'язуємо до реальної порожньої 12px суб-клітинки всередині тайлу
+      const pickTile = offscreenCandidates.length > 0
+        ? offscreenCandidates[Math.floor(Math.random() * offscreenCandidates.length)]
+        : ((opts.boss || aggressiveSurge) && farthestTile && farthestTile.d >= 6 ? farthestTile : null);
+
+      if (pickTile) {
+        spawnX = pickTile.c * TILE + TILE * 0.5;
+        spawnY = pickTile.r * TILE + TILE * 0.5;
+        // Прив'язуємо до реальної порожньої 12px суб-клітинки всередині тайлу (включаючи краї 0..SUB-1)
         if (st.subHp) {
-          const baseSr = pick.r * SUB;
-          const baseSc = pick.c * SUB;
+          const baseSr = pickTile.r * SUB;
+          const baseSc = pickTile.c * SUB;
           let found = false;
-          for (let dr = 1; dr < SUB && !found; dr++) {
-            for (let dc = 1; dc < SUB && !found; dc++) {
+          for (let dr = 1; dr < SUB - 1 && !found; dr++) {
+            for (let dc = 1; dc < SUB - 1 && !found; dc++) {
+              if (st.subHp[(baseSr + dr) * st.subCols + (baseSc + dc)] <= 0) {
+                spawnX = (baseSc + dc + 0.5) * SUB_CELL;
+                spawnY = (baseSr + dr + 0.5) * SUB_CELL;
+                found = true;
+              }
+            }
+          }
+          for (let dr = 0; dr < SUB && !found; dr++) {
+            for (let dc = 0; dc < SUB && !found; dc++) {
               if (st.subHp[(baseSr + dr) * st.subCols + (baseSc + dc)] <= 0) {
                 spawnX = (baseSc + dc + 0.5) * SUB_CELL;
                 spawnY = (baseSr + dr + 0.5) * SUB_CELL;
@@ -2264,15 +2281,20 @@ window.MineGame = {
             }
           }
         }
+      } else if (opts.boss) {
+        // Бос хвилі ніколи не губиться: з'являється за межею екрана на дистанції ~11 тайлів від гравця (і сам розчистить грот)
+        const ang = (p.angle || Math.PI * 0.5) + Math.PI + (Math.random() - 0.5) * 1.1;
+        spawnX = p.x + Math.cos(ang) * TILE * 11;
+        spawnY = p.y + Math.sin(ang) * TILE * 11;
       } else {
-        // Якщо гравець ще зовсім біля старту — спавнимо зверху в шлюзі лише якщо шлюз уже за екраном
+        // Якщо гравець ще недалеко від старту — спавнимо зверху в шлюзі лише якщо шлюз уже за екраном і не далі 24м
         const bayX = Math.ceil(st.playCols / 2) * TILE + TILE * 0.5;
         const bayY = 1.5 * TILE;
-        if (bayY < viewTop) {
+        if (bayY < viewTop && p.y < (st.surfaceOffset + 24) * TILE) {
           spawnX = bayX;
           spawnY = bayY;
         } else {
-          // Немає жодної точки за екраном — пропускаємо спавн замість появи посеред екрана!
+          // Немає жодної точки за екраном — пропускаємо спавн замість появи посеред екрана або за 300м зверху!
           return;
         }
       }
@@ -4503,7 +4525,7 @@ window.MineGame = {
     }
 
     // Нори жуків: запечатані нори мовчать, поки гравець сам не прорубає стіну; сундуки дають золото + рідкісний перк!
-    const maxEnemiesGlobal = 48;
+    const maxEnemiesGlobal = 96;
     const colsB = st.totalCols;
     for (const brw of st.burrows) {
       if (!brw.alive) continue;
@@ -4785,8 +4807,16 @@ window.MineGame = {
     const isLv1Swarm = (st.mineLevel || 1) === 1;
     const isStalling = p.stallOnStoneSec > 2.5 || p.lowMoveSec > 6.5;
     let activeSwarmCount = 0;
-    for (let i = 0; i < st.enemies.length; i++) {
-      if (!st.enemies[i].sealed && !st.enemies[i].patrol) activeSwarmCount++;
+    for (let i = st.enemies.length - 1; i >= 0; i--) {
+      const en = st.enemies[i];
+      if (!en.sealed && !en.patrol) {
+        // Якщо звичайний ройовик відстав на >38 тайлів позаду — прибираємо, щоб не блокував спавн нових хвиль!
+        if (!en.boss && Math.hypot(en.x - p.x, en.y - p.y) > TILE * 38) {
+          st.enemies.splice(i, 1);
+          continue;
+        }
+        activeSwarmCount++;
+      }
     }
     st.spawnTimer -= dt * (isStalling ? 1.85 : 1.0);
     const maxActiveSwarm = isStalling
