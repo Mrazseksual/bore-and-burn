@@ -145,6 +145,10 @@ window.AppUI = {
   goToMenu() {
     this.stopEvoLoop();
     window.MineGame.stop();
+    if (window.GameAudio) {
+      if (typeof window.GameAudio.setBgmDuck === 'function') window.GameAudio.setBgmDuck(false);
+      if (typeof window.GameAudio.setBgmMode === 'function') window.GameAudio.setBgmMode('town');
+    }
     window.AppState.screen = 'menu';
     window.AppState.modal = null;
     window.AppState.resetConfirmPending = false;
@@ -312,6 +316,10 @@ window.AppUI = {
     window.writeSave(window.AppState.save);
     window.AppState.screen = 'mine';
     window.AppState.modal = null;
+    if (window.GameAudio) {
+      if (typeof window.GameAudio.setBgmDuck === 'function') window.GameAudio.setBgmDuck(false);
+      if (typeof window.GameAudio.setBgmMode === 'function') window.GameAudio.setBgmMode('mine_calm');
+    }
     this.render();
     window.MineGame.startRun(window.AppState.save);
   },
@@ -326,6 +334,10 @@ window.AppUI = {
     window.writeSave(save);
     window.AppState.screen = 'mine';
     window.AppState.modal = null;
+    if (window.GameAudio) {
+      if (typeof window.GameAudio.setBgmDuck === 'function') window.GameAudio.setBgmDuck(false);
+      if (typeof window.GameAudio.setBgmMode === 'function') window.GameAudio.setBgmMode('mine_calm');
+    }
     this.render();
     window.MineGame.startRun(save);
   },
@@ -892,7 +904,10 @@ window.AppUI = {
     }
     window.MineGame.paused = true;
     window.MineGame.pointer.active = false;
-    if (window.GameAudio) window.GameAudio.stopDrillLoop();
+    if (window.GameAudio) {
+      window.GameAudio.stopDrillLoop();
+      if (typeof window.GameAudio.setBgmDuck === 'function') window.GameAudio.setBgmDuck(true);
+    }
     window.AppState.modal = 'pause';
     this.renderModalOnly();
   },
@@ -900,6 +915,9 @@ window.AppUI = {
   resumeFromPause() {
     if (window.AppState.modal !== 'pause') return;
     window.AppState.modal = null;
+    if (window.GameAudio && typeof window.GameAudio.setBgmDuck === 'function') {
+      window.GameAudio.setBgmDuck(false);
+    }
     if (window.MineGame && window.MineGame.active) {
       window.MineGame.paused = false;
       window.MineGame.lastTime = performance.now();
@@ -909,6 +927,9 @@ window.AppUI = {
 
   retreatFromMine() {
     window.AppState.modal = null;
+    if (window.GameAudio && typeof window.GameAudio.setBgmDuck === 'function') {
+      window.GameAudio.setBgmDuck(false);
+    }
     if (window.MineGame && window.MineGame.active) {
       window.MineGame.finishRun(false);
     }

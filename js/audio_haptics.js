@@ -24,6 +24,12 @@
     drill_loop:   'assets/sfx/drill_loop.wav'
   };
 
+  const BGM_MANIFEST = {
+    town: 'assets/music/town.mp3',
+    mine: 'assets/music/mine.mp3',
+    boss: 'assets/music/boss.mp3'
+  };
+
   const SILENT_WAV_URI = 'data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YRAAAACAgICAgICAgICAgICAgICA';
 
   const isIOSDevice = () => {
@@ -125,6 +131,7 @@
 
   const GameAudio = {
     ctx: null,
+    compressor: null,
     master: null,
     musicGain: null,
     buffers: {},
@@ -135,9 +142,13 @@
     muted: false,
     musicEnabled: true,
     _bgmMode: 'off',
-    _bgmTimer: null,
-    _bgmStep: 0,
-    _bgmNoiseBuf: null,
+    _bgmDucked: false,
+    _bgmBuffers: {},
+    _bgmPromises: {},
+    _bgmWarmed: {},
+    _bgmOffsets: {},
+    _bgmCurrent: null, // { key, src, gain, startedAt, offset, rate }
+    _bgmLoadId: 0,
     _drillLoop: null,
     _lastShotMs: 0,
     _lastRockMs: 0,
@@ -153,6 +164,11 @@
       }
     },
 
+    _musicTargetGain() {
+      if (!this.musicEnabled) return 0;
+      return this._bgmDucked ? 0.15 : 0.36;
+    },
+
     ensure() {
       if (this.muted && !this.musicEnabled) return null;
       this._setPlaybackSession();
@@ -161,12 +177,30 @@
         if (!AC) return null;
         try {
           this.ctx = new AC();
+          let outNode = this.ctx.destination;
+          if (typeof this.ctx.createDynamicsCompressor === 'function') {
+            this.compressor = this.ctx.createDynamicsCompressor();
+            this.compressor.threshold.value = -8;
+            this.compressor.knee.value = 12;
+            this.compressor.ratio.value = 4;
+            this.compressor.attack.value = 0.005;
+            this.compressor.release.value = 0.15;
+            this.compressor.connect(this.ctx.destination);
+            outNode = this.compressor;
+          }
           this.master = this.ctx.createGain();
           this.master.gain.value = this.muted ? 0 : 0.68;
-          this.master.connect(this.ctx.destination);
+          this.master.connect(outNode);
           this.musicGain = this.ctx.createGain();
-          this.musicGain.gain.value = this.musicEnabled ? 0.28 : 0;
-          this.musicGain.connect(this.ctx.destination);
+          this.musicGain.gain.value = this._musicTargetGain();
+          this.musicGain.connect(outNode);
+          if (typeof this.ctx.addEventListener === 'function') {
+            this.ctx.addEventListener('statechange', () => {
+              if (this.ctx && this.ctx.state === 'running' && this.musicEnabled && this._bgmMode !== 'off' && !this._bgmCurrent) {
+                this._syncBgm();
+              }
+            });
+          }
         } catch (e) {
           return null;
         }
@@ -177,8 +211,8 @@
       if (!this._loading && (!this._loaded || Object.keys(this.buffers).length === 0)) {
         this.preloadAll();
       }
-      if (this.musicEnabled && this._bgmMode !== 'off' && !this._bgmTimer) {
-        this._startBgmLoop();
+      if (this.musicEnabled && this._bgmMode !== 'off' && !this._bgmCurrent && this.ctx.state === 'running') {
+        this._syncBgm();
       }
       return this.ctx;
     },
@@ -206,7 +240,18 @@
       }
       if (!ctx) return null;
       if (ctx.state !== 'running') {
-        try { ctx.resume().catch(() => {}); } catch (e) {}
+        try {
+          const r = ctx.resume();
+          if (r && typeof r.then === 'function') {
+            r.then(() => {
+              if (this.musicEnabled && this._bgmMode !== 'off' && !this._bgmCurrent) {
+                this._syncBgm();
+              }
+            }).catch(() => {});
+          }
+        } catch (e) {}
+      } else if (this.musicEnabled && this._bgmMode !== 'off' && !this._bgmCurrent) {
+        this._syncBgm();
       }
       // 1-семпловий тихий імпульс у WebAudio синхронно розбуджує AudioContext на WebKit
       try {
@@ -264,177 +309,199 @@
     setMusicEnabled(enabled) {
       this.musicEnabled = !!enabled;
       if (this.musicGain && this.ctx) {
-        this.musicGain.gain.setTargetAtTime(this.musicEnabled ? 0.28 : 0, this.ctx.currentTime, 0.08);
+        this.musicGain.gain.setTargetAtTime(this._musicTargetGain(), this.ctx.currentTime, 0.08);
       }
       if (!this.musicEnabled) {
-        this._stopBgmLoop();
+        this._stopBgmLoop(0.22);
       } else if (this._bgmMode !== 'off') {
         this.ensure();
-        this._startBgmLoop();
+        this._syncBgm();
       }
+    },
+
+    setBgmDuck(ducked) {
+      const next = !!ducked;
+      if (this._bgmDucked === next) return;
+      this._bgmDucked = next;
+      if (this.musicGain && this.ctx) {
+        this.musicGain.gain.setTargetAtTime(this._musicTargetGain(), this.ctx.currentTime, 0.09);
+      }
+    },
+
+    _bgmTrackForMode(mode) {
+      if (mode === 'town') return 'town';
+      if (mode === 'mine_calm' || mode === 'mine_intense') return 'mine';
+      if (mode === 'mine_boss') return 'boss';
+      return null;
+    },
+
+    _bgmParamsForMode(mode) {
+      if (mode === 'town') return { gain: 0.86, rate: 1.0 };
+      if (mode === 'mine_intense') return { gain: 1.08, rate: 1.03 };
+      if (mode === 'mine_boss') return { gain: 1.04, rate: 1.0 };
+      return { gain: 0.94, rate: 1.0 };
+    },
+
+    _warmBgmCache(trackKey) {
+      if (!trackKey || this._bgmWarmed[trackKey] || !BGM_MANIFEST[trackKey]) return;
+      this._bgmWarmed[trackKey] = true;
+      // Легкий прогрів HTTP/SW кешу без декодування у RAM до моменту переходу
+      try { fetch(BGM_MANIFEST[trackKey]).catch(() => {}); } catch (e) {}
+    },
+
+    _loadBgmBuffer(trackKey) {
+      if (!trackKey || !BGM_MANIFEST[trackKey] || !this.ctx) return Promise.resolve(null);
+      if (this._bgmBuffers[trackKey]) return Promise.resolve(this._bgmBuffers[trackKey]);
+      if (this._bgmPromises[trackKey]) return this._bgmPromises[trackKey];
+      const url = BGM_MANIFEST[trackKey];
+      const p = fetch(url)
+        .then(r => (r.ok ? r.arrayBuffer() : null))
+        .then(ab => (ab && this.ctx ? this._decodeAudio(this.ctx, ab) : null))
+        .then(buf => {
+          if (buf) this._bgmBuffers[trackKey] = buf;
+          delete this._bgmPromises[trackKey];
+          return buf || null;
+        })
+        .catch(() => {
+          delete this._bgmPromises[trackKey];
+          return null;
+        });
+      this._bgmPromises[trackKey] = p;
+      return p;
+    },
+
+    _saveCurrentBgmOffset() {
+      const cur = this._bgmCurrent;
+      if (!cur || !this.ctx) return;
+      const buf = this._bgmBuffers[cur.key];
+      if (!buf || !buf.duration) return;
+      const elapsed = Math.max(0, this.ctx.currentTime - cur.startedAt) * (cur.rate || 1);
+      this._bgmOffsets[cur.key] = (cur.offset + elapsed) % buf.duration;
+    },
+
+    _pruneInactiveBgmBuffers(activeKey) {
+      // Тримаємо у RAM лише поточний саундтрек (та бос-трек під час шахти), щоб iOS Safari не перевантажував пам'ять
+      for (const k of Object.keys(this._bgmBuffers)) {
+        if (k === activeKey) continue;
+        if (activeKey === 'boss' && k === 'mine') continue;
+        delete this._bgmBuffers[k];
+      }
+    },
+
+    _stopBgmLoop(fadeSec = 0.25) {
+      this._bgmLoadId++;
+      const cur = this._bgmCurrent;
+      if (!cur) return;
+      this._saveCurrentBgmOffset();
+      this._bgmCurrent = null;
+      const ctx = this.ctx;
+      try {
+        if (ctx && cur.gain) {
+          const now = ctx.currentTime;
+          cur.gain.gain.cancelScheduledValues(now);
+          cur.gain.gain.setValueAtTime(Math.max(0.0001, cur.gain.gain.value), now);
+          cur.gain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+        }
+        setTimeout(() => {
+          try { cur.src.stop(); } catch (e) {}
+          try { cur.src.disconnect(); } catch (e) {}
+          try { cur.gain.disconnect(); } catch (e) {}
+        }, Math.round(fadeSec * 1000) + 80);
+      } catch (e) {}
+    },
+
+    _startBgmLoop() {
+      this._syncBgm();
+    },
+
+    _syncBgm() {
+      if (!this.musicEnabled || this._bgmMode === 'off') {
+        this._stopBgmLoop(0.25);
+        return;
+      }
+      const trackKey = this._bgmTrackForMode(this._bgmMode);
+      if (!trackKey) {
+        this._stopBgmLoop(0.25);
+        return;
+      }
+      const ctx = this.ctx;
+      if (!ctx || !this.musicGain || ctx.state !== 'running') return;
+
+      const params = this._bgmParamsForMode(this._bgmMode);
+      const cur = this._bgmCurrent;
+      // Якщо грає той самий трек (наприклад mine_calm <-> mine_intense) — плавно змінюємо гучність і темп без перезапуску!
+      if (cur && cur.key === trackKey) {
+        const now = ctx.currentTime;
+        cur.gain.gain.setTargetAtTime(params.gain, now, 0.25);
+        cur.src.playbackRate.setTargetAtTime(params.rate, now, 0.35);
+        cur.rate = params.rate;
+        return;
+      }
+
+      const loadId = ++this._bgmLoadId;
+      this._loadBgmBuffer(trackKey).then(buf => {
+        if (!buf || loadId !== this._bgmLoadId) return;
+        if (!this.musicEnabled || this._bgmTrackForMode(this._bgmMode) !== trackKey) return;
+        if (!this.ctx || !this.musicGain || this.ctx.state !== 'running') return;
+
+        const now = this.ctx.currentTime;
+        const fadeSec = this._bgmCurrent ? 0.85 : 0.45;
+        const prev = this._bgmCurrent;
+        if (prev) {
+          this._saveCurrentBgmOffset();
+          try {
+            prev.gain.gain.cancelScheduledValues(now);
+            prev.gain.gain.setValueAtTime(Math.max(0.0001, prev.gain.gain.value), now);
+            prev.gain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+            setTimeout(() => {
+              try { prev.src.stop(); } catch (e) {}
+              try { prev.src.disconnect(); } catch (e) {}
+              try { prev.gain.disconnect(); } catch (e) {}
+            }, Math.round(fadeSec * 1000) + 90);
+          } catch (e) {}
+        }
+
+        const pNow = this._bgmParamsForMode(this._bgmMode);
+        const offset = (trackKey === 'boss') ? 0 : ((this._bgmOffsets[trackKey] || 0) % Math.max(0.1, buf.duration));
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.playbackRate.value = pNow.rate;
+
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(pNow.gain, now + fadeSec);
+        src.connect(g);
+        g.connect(this.musicGain);
+        src.start(now, offset);
+
+        this._bgmCurrent = { key: trackKey, src, gain: g, startedAt: now, offset, rate: pNow.rate };
+
+        // Очищаємо зайві декодовані буфери після кросфейду та тихо прогріваємо кеш наступного треку
+        setTimeout(() => {
+          if (this._bgmCurrent && this._bgmCurrent.key === trackKey) {
+            this._pruneInactiveBgmBuffers(trackKey);
+          }
+        }, Math.round(fadeSec * 1000) + 250);
+        if (trackKey === 'town') this._warmBgmCache('mine');
+        else if (trackKey === 'mine') this._warmBgmCache('boss');
+      });
     },
 
     setBgmMode(mode) {
       const next = mode || 'off';
       if (this._bgmMode === next) {
-        if (this.musicEnabled && next !== 'off' && !this._bgmTimer && this.ctx && this.ctx.state === 'running') {
-          this._startBgmLoop();
+        if (this.musicEnabled && next !== 'off' && !this._bgmCurrent && this.ctx && this.ctx.state === 'running') {
+          this._syncBgm();
         }
         return;
       }
       this._bgmMode = next;
       if (next === 'off' || !this.musicEnabled) {
-        this._stopBgmLoop();
+        this._stopBgmLoop(0.25);
         return;
       }
-      this._bgmStep = 0;
-      this._stopBgmLoop();
-      this._startBgmLoop();
-    },
-
-    _ensureNoiseBuffer() {
-      if (this._bgmNoiseBuf || !this.ctx) return this._bgmNoiseBuf;
-      const sr = this.ctx.sampleRate;
-      const buf = this.ctx.createBuffer(1, Math.floor(sr * 0.25), sr);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-      this._bgmNoiseBuf = buf;
-      return buf;
-    },
-
-    _startBgmLoop() {
-      if (this._bgmTimer || !this.musicEnabled || this._bgmMode === 'off') return;
-      const stepMsByMode = {
-        town: 325,         // ~92 BPM eighth notes
-        mine_calm: 134,    // ~112 BPM 16th notes
-        mine_intense: 117, // ~128 BPM 16th notes
-        mine_boss: 108     // ~138 BPM 16th notes
-      };
-      const ms = stepMsByMode[this._bgmMode] || 150;
-      this._bgmTimer = setInterval(() => this._tickBgm(), ms);
-    },
-
-    _stopBgmLoop() {
-      if (this._bgmTimer) {
-        clearInterval(this._bgmTimer);
-        this._bgmTimer = null;
-      }
-    },
-
-    _bgmNote(freq, dur, type, vol, cutoff, delay = 0) {
-      const ctx = this.ctx;
-      if (!ctx || !this.musicGain || ctx.state !== 'running') return;
-      const t = ctx.currentTime + delay;
-      const osc = ctx.createOscillator();
-      const filt = ctx.createBiquadFilter();
-      const g = ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, t);
-      filt.type = 'lowpass';
-      filt.frequency.setValueAtTime(cutoff, t);
-      filt.Q.value = 2.2;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(vol, t + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      osc.connect(filt);
-      filt.connect(g);
-      g.connect(this.musicGain);
-      osc.start(t);
-      osc.stop(t + dur + 0.02);
-    },
-
-    _bgmKick(vol = 0.45, punch = 115) {
-      const ctx = this.ctx;
-      if (!ctx || !this.musicGain || ctx.state !== 'running') return;
-      const t = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(punch, t);
-      osc.frequency.exponentialRampToValueAtTime(36, t + 0.11);
-      g.gain.setValueAtTime(vol, t);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-      osc.connect(g);
-      g.connect(this.musicGain);
-      osc.start(t);
-      osc.stop(t + 0.18);
-    },
-
-    _bgmPerc(vol = 0.14, hpFreq = 2600, dur = 0.05) {
-      const ctx = this.ctx;
-      if (!ctx || !this.musicGain || ctx.state !== 'running') return;
-      const buf = this._ensureNoiseBuffer();
-      if (!buf) return;
-      const t = ctx.currentTime;
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      const filt = ctx.createBiquadFilter();
-      filt.type = 'bandpass';
-      filt.frequency.value = hpFreq;
-      filt.Q.value = 1.6;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(vol, t);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      src.connect(filt);
-      filt.connect(g);
-      g.connect(this.musicGain);
-      src.start(t);
-      src.stop(t + dur + 0.02);
-    },
-
-    _tickBgm() {
-      if (!this.musicEnabled || this._bgmMode === 'off') {
-        this._stopBgmLoop();
-        return;
-      }
-      if (!this.ctx || this.ctx.state !== 'running') return;
-      const s = this._bgmStep++;
-      const m = this._bgmMode;
-
-      // D-minor / Phrygian industrial scale frequencies
-      if (m === 'town') {
-        // Slow atmospheric dieselpunk base ambient
-        const bassSeq = [73.42, 0, 0, 0, 55.00, 0, 0, 0, 58.27, 0, 0, 0, 65.41, 0, 55.00, 0];
-        const padSeq  = [146.83, 0, 0, 0, 174.61, 0, 0, 0, 130.81, 0, 0, 0, 164.81, 0, 0, 0];
-        const b = bassSeq[s % 16];
-        const p = padSeq[s % 16];
-        if (b) this._bgmNote(b, 0.95, 'triangle', 0.24, 210);
-        if (p) this._bgmNote(p, 1.15, 'sine', 0.11, 420);
-        if (s % 8 === 0) this._bgmKick(0.22, 85);
-        if (s % 8 === 4) this._bgmPerc(0.06, 1400, 0.08);
-      } else if (m === 'mine_calm') {
-        // Steady underground drilling pulse
-        const bassSeq = [73.42, 0, 73.42, 0, 73.42, 0, 87.31, 0, 65.41, 0, 65.41, 0, 58.27, 0, 65.41, 0];
-        const arpSeq  = [293.66, 0, 0, 349.23, 0, 0, 261.63, 0, 293.66, 0, 0, 220.00, 0, 0, 233.08, 0];
-        const b = bassSeq[s % 16];
-        const a = arpSeq[s % 16];
-        if (b) this._bgmNote(b, 0.20, 'sawtooth', 0.22, 260);
-        if (a && (s % 32 < 16)) this._bgmNote(a, 0.16, 'triangle', 0.08, 620);
-        if (s % 4 === 0) this._bgmKick(0.36, 105);
-        if (s % 4 === 2) this._bgmPerc(0.08, 3600, 0.04);
-      } else if (m === 'mine_intense') {
-        // Horde / Extraction adrenaline layer
-        const bassSeq = [73.42, 73.42, 0, 73.42, 87.31, 0, 82.41, 0, 73.42, 73.42, 0, 65.41, 58.27, 0, 65.41, 69.30];
-        const leadSeq = [293.66, 0, 349.23, 0, 329.63, 0, 293.66, 261.63, 293.66, 0, 349.23, 0, 440.00, 0, 392.00, 0];
-        const b = bassSeq[s % 16];
-        const l = leadSeq[s % 16];
-        if (b) this._bgmNote(b, 0.16, 'sawtooth', 0.26, 380);
-        if (l) this._bgmNote(l, 0.14, 'sawtooth', 0.10, 920);
-        if (s % 4 === 0) this._bgmKick(0.46, 120);
-        if (s % 8 === 4) this._bgmPerc(0.18, 1200, 0.09);
-        if (s % 2 === 1) this._bgmPerc(0.07, 4600, 0.03);
-      } else if (m === 'mine_boss') {
-        // Heavy boss fight industrial theme (Phrygian D1 / Eb1 / F1 / A1)
-        const bassSeq = [73.42, 73.42, 77.78, 0, 73.42, 0, 87.31, 77.78, 73.42, 73.42, 110.0, 0, 87.31, 77.78, 73.42, 0];
-        const leadSeq = [293.66, 0, 311.13, 0, 349.23, 0, 311.13, 293.66, 440.00, 0, 349.23, 0, 311.13, 0, 293.66, 0];
-        const b = bassSeq[s % 16];
-        const l = leadSeq[s % 16];
-        if (b) this._bgmNote(b, 0.15, 'sawtooth', 0.30, 460);
-        if (l) this._bgmNote(l, 0.14, 'square', 0.09, 1050);
-        if (s % 4 === 0 || s % 16 === 10) this._bgmKick(0.52, 130);
-        if (s % 8 === 4) this._bgmPerc(0.22, 950, 0.11);
-        if (s % 2 === 0) this._bgmPerc(0.09, 4200, 0.035);
-      }
+      this._syncBgm();
     },
 
     playSample(key, vol = 0.5, rate = 1.0, jitter = 0.07) {
