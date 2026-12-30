@@ -1,23 +1,23 @@
 // Fast two-tier Service Worker for BORE & BURN:
 // - CODE_CACHE updates on every release (only HTML + JS -> installs in <0.3s)
 // - ASSET_CACHE persists across JS updates so WebP sprites & WAV sounds load instantly from disk!
-const CODE_CACHE = 'bore-and-burn-code-v20261230f';
+const CODE_CACHE = 'bore-and-burn-code-v20261230g';
 const ASSET_CACHE = 'bore-and-burn-assets-v2';
 
 const CORE_CODE = [
   './',
   './index.html',
   './manifest.json',
-  './js/vendor/pixi.min.js?v=20261230f',
-  './js/i18n.js?v=20261230f',
-  './js/assets.js?v=20261230f',
-  './js/rig.js?v=20261230f',
-  './js/meta.js?v=20261230f',
-  './js/perks.js?v=20261230f',
-  './js/audio_haptics.js?v=20261230f',
-  './js/pixi_engine.js?v=20261230f',
-  './js/mine.js?v=20261230f',
-  './js/app.js?v=20261230f'
+  './js/vendor/pixi.min.js?v=20261230g',
+  './js/i18n.js?v=20261230g',
+  './js/assets.js?v=20261230g',
+  './js/rig.js?v=20261230g',
+  './js/meta.js?v=20261230g',
+  './js/perks.js?v=20261230g',
+  './js/audio_haptics.js?v=20261230g',
+  './js/pixi_engine.js?v=20261230g',
+  './js/mine.js?v=20261230g',
+  './js/app.js?v=20261230g'
 ];
 
 // Only the ~18 critical town & menu assets are pre-cached on install; mine assets cache lazily on first fetch
@@ -46,7 +46,12 @@ const PRIORITY_ASSETS = [
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const codeCache = await caches.open(CODE_CACHE);
-    await codeCache.addAll(CORE_CODE);
+    await Promise.all(CORE_CODE.map(async url => {
+      try {
+        const resp = await fetch(url, { cache: 'no-cache' });
+        if (resp && resp.status === 200) await codeCache.put(url, resp);
+      } catch (e) {}
+    }));
     try {
       const twReq = new Request('https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js', { mode: 'no-cors' });
       const twRes = await fetch(twReq);
@@ -87,7 +92,7 @@ self.addEventListener('fetch', event => {
 
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).then(resp => {
+      fetch(event.request, { cache: 'no-cache' }).then(resp => {
         if (resp && resp.status === 200) {
           const clone = resp.clone();
           caches.open(CODE_CACHE).then(c => c.put('./index.html', clone));

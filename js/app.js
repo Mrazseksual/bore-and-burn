@@ -792,7 +792,7 @@ window.AppUI = {
           save.selectedMineLevel = save.mineLevel;
         }
         window.AppState.modal = 'mine_select';
-        this.render();
+        this.renderModalOnly();
       } else {
         this.startMineDescent();
       }
@@ -2653,6 +2653,7 @@ window.AppUI = {
     };
 
     const onDown = (clientX, clientY, target) => {
+      if (target && target.closest('nav, button:not(.town-building-btn), a, input, select')) return;
       stopInertia();
       dragging = true;
       movedDist = 0;
@@ -2702,6 +2703,7 @@ window.AppUI = {
       if (t0) onDown(t0.clientX, t0.clientY, e.target);
     };
     vp.ontouchmove = e => {
+      if (!dragging) return;
       const t0 = e.changedTouches[0];
       if (t0) { e.preventDefault(); onMove(t0.clientX, t0.clientY); }
     };
