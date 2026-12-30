@@ -3587,7 +3587,11 @@ window.MineGame = {
       this.triggerShockwave(p.x, p.y, 0.72);
       st.rings.push({ x: p.x, y: p.y, r: 16, maxR: 135, color: '#f59e0b', life: 0.32, maxLife: 0.32, width: 6 });
       this.spawnParticles(p.x, p.y, '#fde047', 16, 210, 4.0, 'spark');
-      this.beep(520, 0.18, 'sawtooth', 0.06, 240);
+      if (window.GameAudio && window.AppState && window.AppState.save.soundOn && typeof window.GameAudio.overheat === 'function') {
+        window.GameAudio.overheat();
+      } else {
+        this.beep(520, 0.18, 'sawtooth', 0.06, 240);
+      }
     }
 
     // Вогнемет: б'є полум'ям по жуках поруч із корпусом (з кожним рівнем ширший і частіший)
@@ -5299,7 +5303,11 @@ window.MineGame = {
           count: inSurge ? (isLv1Swarm ? 5 : 6) : (isLv1Swarm ? 4 : 5)
         });
         st.shake = Math.max(st.shake, 3.2);
-        this.beep(72, 0.20, 'sawtooth', 0.06, -30);
+        if (window.GameAudio && window.AppState && window.AppState.save.soundOn && typeof window.GameAudio.ambushRift === 'function') {
+          window.GameAudio.ambushRift();
+        } else {
+          this.beep(72, 0.20, 'sawtooth', 0.06, -30);
+        }
         st.breachTimer = inSurge ? (11 + Math.random() * 4) : (16 + Math.random() * 6);
       }
     }
@@ -5329,7 +5337,11 @@ window.MineGame = {
         this.spawnParticles(br.x, br.y, '#57534e', 10, 95, 7.8, 'smoke');
         this.spawnParticles(br.x, br.y, '#fb923c', 8, 145, 3.2, 'spark');
         st.shake = Math.max(st.shake, 6.0);
-        this.beep(98, 0.22, 'sawtooth', 0.08, -50);
+        if (window.GameAudio && window.AppState && window.AppState.save.soundOn) {
+          window.GameAudio.rockBreak(3);
+        } else {
+          this.beep(98, 0.22, 'sawtooth', 0.08, -50);
+        }
         for (let k = 0; k < br.count && st.enemies.length < maxEnemiesGlobal; k++) {
           const sa = (k / br.count) * Math.PI * 2 + Math.random() * 0.4;
           const sx = br.x + Math.cos(sa) * (10 + Math.random() * 14);

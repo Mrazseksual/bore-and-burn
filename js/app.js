@@ -462,7 +462,8 @@ window.AppUI = {
     save.lab[upgId] = cur + 1;
     window.writeSave(save);
     window.MineGame.ensureAudio();
-    window.MineGame.beep(540, 0.10, 'triangle', 0.05, 160);
+    if (window.GameAudio && save.soundOn && typeof window.GameAudio.workshopUpgrade === 'function') window.GameAudio.workshopUpgrade();
+    else window.MineGame.beep(540, 0.10, 'triangle', 0.05, 160);
     this.render();
   },
 
@@ -489,7 +490,8 @@ window.AppUI = {
     save.lab.bannedPerks.push(perkId);
     window.writeSave(save);
     window.MineGame.ensureAudio();
-    window.MineGame.beep(220, 0.06, 'square', 0.03, -60);
+    if (window.GameAudio && save.soundOn && typeof window.GameAudio.uiClick === 'function') window.GameAudio.uiClick();
+    else window.MineGame.beep(220, 0.06, 'square', 0.03, -60);
     this.renderModalOnly();
   },
 
@@ -501,6 +503,7 @@ window.AppUI = {
     if (save.unlockedRigs.includes(rigId)) {
       save.selectedRig = rigId;
       window.writeSave(save);
+      if (window.GameAudio && save.soundOn && typeof window.GameAudio.uiClick === 'function') window.GameAudio.uiClick();
       this.render();
       return;
     }
@@ -514,7 +517,8 @@ window.AppUI = {
     save.selectedRig = rigId;
     window.writeSave(save);
     window.MineGame.ensureAudio();
-    window.MineGame.beep(520, 0.12, 'triangle', 0.05, 180);
+    if (window.GameAudio && save.soundOn && typeof window.GameAudio.workshopUpgrade === 'function') window.GameAudio.workshopUpgrade();
+    else window.MineGame.beep(520, 0.12, 'triangle', 0.05, 180);
     this.showToast(window.I18N.t(`rig.${rigId}.name`));
     this.render();
   },
@@ -532,7 +536,8 @@ window.AppUI = {
       return;
     }
     window.MineGame.ensureAudio();
-    window.MineGame.beep(260, 0.12, 'sawtooth', 0.04, 140);
+    if (window.GameAudio && save.soundOn && typeof window.GameAudio.uiClick === 'function') window.GameAudio.uiClick();
+    else window.MineGame.beep(260, 0.12, 'sawtooth', 0.04, 140);
     this.showToast(window.I18N.t('smelter.started_toast', { min: res.durationMin || 6 }));
     this.render();
   },
@@ -866,7 +871,8 @@ window.AppUI = {
       return;
     }
     window.MineGame.ensureAudio();
-    window.MineGame.beep(620, 0.14, 'triangle', 0.06, 220);
+    if (window.GameAudio && save.soundOn && typeof window.GameAudio.workshopUpgrade === 'function') window.GameAudio.workshopUpgrade();
+    else window.MineGame.beep(620, 0.14, 'triangle', 0.06, 220);
     this.showToast(window.I18N.t('arsenal.upgraded_toast', { lvl: res.startLvl }));
     this.render();
   },
@@ -877,7 +883,7 @@ window.AppUI = {
     const cur = Math.max(1, Math.min(maxLvl, save.selectedMineLevel || maxLvl));
     save.selectedMineLevel = Math.max(1, Math.min(maxLvl, cur + delta));
     window.writeSave(save);
-    if (window.GameAudio && save.soundOn) window.GameAudio.pickup();
+    if (window.GameAudio && save.soundOn) (window.GameAudio.uiClick ? window.GameAudio.uiClick() : window.GameAudio.pickup());
     this.renderModalOnly();
   },
 
@@ -886,7 +892,7 @@ window.AppUI = {
     const maxLvl = Math.max(1, save.mineLevel || 1);
     save.selectedMineLevel = Math.max(1, Math.min(maxLvl, lvl));
     window.writeSave(save);
-    if (window.GameAudio && save.soundOn) window.GameAudio.pickup();
+    if (window.GameAudio && save.soundOn) (window.GameAudio.uiClick ? window.GameAudio.uiClick() : window.GameAudio.pickup());
     this.renderModalOnly();
   },
 
@@ -954,7 +960,7 @@ window.AppUI = {
       return;
     }
     window.MineGame.ensureAudio();
-    if (window.GameAudio && save.soundOn) window.GameAudio.levelUp();
+    if (window.GameAudio && save.soundOn) (window.GameAudio.workshopUpgrade ? window.GameAudio.workshopUpgrade() : window.GameAudio.levelUp());
     if (window.GameHaptics) window.GameHaptics.veinBreak(false);
     const name = window.I18N.t(`building.${id}.name`);
     if (wasUnbuilt) {
@@ -972,7 +978,7 @@ window.AppUI = {
 
   setMerchantTab(tab) {
     window.AppState.merchantTab = tab;
-    if (window.GameAudio && window.AppState.save.soundOn) window.GameAudio.pickup();
+    if (window.GameAudio && window.AppState.save.soundOn) (window.GameAudio.uiClick ? window.GameAudio.uiClick() : window.GameAudio.pickup());
     this.renderModalOnly();
   },
 
@@ -1013,7 +1019,7 @@ window.AppUI = {
     const res = window.upgradeAutoMine(save);
     if (!res.ok) return;
     window.MineGame.ensureAudio();
-    if (window.GameAudio && save.soundOn) window.GameAudio.levelUp();
+    if (window.GameAudio && save.soundOn) (window.GameAudio.workshopUpgrade ? window.GameAudio.workshopUpgrade() : window.GameAudio.levelUp());
     this.render();
   },
 
@@ -1095,7 +1101,11 @@ window.AppUI = {
     }
 
     window.MineGame.ensureAudio();
-    window.MineGame.beep(480, 0.08, 'triangle', 0.04, 120);
+    if (window.GameAudio && save.soundOn && typeof window.GameAudio.workshopUpgrade === 'function') {
+      window.GameAudio.workshopUpgrade();
+    } else {
+      window.MineGame.beep(480, 0.08, 'triangle', 0.04, 120);
+    }
     this.render();
     requestAnimationFrame(() => this.paintWorkshopPreview());
   },

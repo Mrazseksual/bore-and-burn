@@ -4,24 +4,28 @@
 (function () {
   'use strict';
 
+  const SFX_VER = '20261230k';
   const SFX_MANIFEST = {
-    shot_turret:  'assets/sfx/shot_turret.wav',
-    shot_minigun: 'assets/sfx/shot_minigun.wav',
-    shot_flame:   'assets/sfx/shot_flame.wav',
-    shot_laser:   'assets/sfx/shot_laser.wav',
-    rock_sand:    'assets/sfx/rock_sand.wav',
-    rock_stone:   'assets/sfx/rock_stone.wav',
-    vein_gold:    'assets/sfx/vein_gold.wav',
-    artifact:     'assets/sfx/artifact.wav',
-    explosion:    'assets/sfx/explosion.wav',
-    bug_hit:      'assets/sfx/bug_hit.wav',
-    bug_kill:     'assets/sfx/bug_kill.wav',
-    hull_hit:     'assets/sfx/hull_hit.wav',
-    boost:        'assets/sfx/boost.wav',
-    door_slam:    'assets/sfx/door_slam.wav',
-    level_up:     'assets/sfx/level_up.wav',
-    pickup:       'assets/sfx/pickup.wav',
-    drill_loop:   'assets/sfx/drill_loop.wav'
+    shot_turret:  `assets/sfx/shot_turret.wav?v=${SFX_VER}`,
+    shot_minigun: `assets/sfx/shot_minigun.wav?v=${SFX_VER}`,
+    shot_flame:   `assets/sfx/shot_flame.wav?v=${SFX_VER}`,
+    shot_laser:   `assets/sfx/shot_laser.wav?v=${SFX_VER}`,
+    rock_sand:    `assets/sfx/rock_sand.wav?v=${SFX_VER}`,
+    rock_stone:   `assets/sfx/rock_stone.wav?v=${SFX_VER}`,
+    vein_gold:    `assets/sfx/vein_gold.wav?v=${SFX_VER}`,
+    artifact:     `assets/sfx/artifact.wav?v=${SFX_VER}`,
+    explosion:    `assets/sfx/explosion.wav?v=${SFX_VER}`,
+    bug_hit:      `assets/sfx/bug_hit.wav?v=${SFX_VER}`,
+    bug_kill:     `assets/sfx/bug_kill.wav?v=${SFX_VER}`,
+    hull_hit:     `assets/sfx/hull_hit.wav?v=${SFX_VER}`,
+    boost:        `assets/sfx/boost.wav?v=${SFX_VER}`,
+    door_slam:    `assets/sfx/door_slam.wav?v=${SFX_VER}`,
+    level_up:     `assets/sfx/level_up.wav?v=${SFX_VER}`,
+    upgrade:      `assets/sfx/upgrade.wav?v=${SFX_VER}`,
+    ambush_rift:  `assets/sfx/ambush_rift.wav?v=${SFX_VER}`,
+    overheat:     `assets/sfx/overheat.wav?v=${SFX_VER}`,
+    pickup:       `assets/sfx/pickup.wav?v=${SFX_VER}`,
+    drill_loop:   `assets/sfx/drill_loop.wav?v=${SFX_VER}`
   };
 
   const BGM_MANIFEST = {
@@ -579,47 +583,47 @@
     // Public semantic SFX API (all backed by real WAV samples!)
     rockBreak(hardness = 1) {
       const now = performance.now();
-      if (now - this._lastRockMs < 46) return;
+      if (now - this._lastRockMs < 52) return;
       this._lastRockMs = now;
-      if (hardness >= 2) this.playSample('rock_stone', 0.42, hardness >= 3 ? 0.88 : 1.04, 0.09);
-      else this.playSample('rock_sand', 0.32, 1.0, 0.10);
+      if (hardness >= 2) this.playSample('rock_stone', 0.56, hardness >= 3 ? 0.88 : 1.02, 0.09);
+      else this.playSample('rock_sand', 0.48, 1.0, 0.10);
     },
 
     veinBreak(isAmber = false) {
-      this.playSample('vein_gold', 0.52, isAmber ? 1.12 : 1.0, 0.06);
+      this.playSample('vein_gold', 0.64, isAmber ? 1.10 : 1.0, 0.06);
     },
 
     artifactFound() {
-      this.playSample('artifact', 0.62, 1.0, 0.03);
+      this.playSample('artifact', 0.66, 1.0, 0.02);
     },
 
     turretShot(kind = 'turret') {
       const now = performance.now();
-      if (now - this._lastShotMs < 40) return;
+      if (now - this._lastShotMs < 42) return;
       this._lastShotMs = now;
-      if (kind === 'laser') this.playSample('shot_laser', 0.40, 1.0, 0.06);
+      if (kind === 'laser') this.playSample('shot_laser', 0.46, 1.0, 0.06);
       else if (kind === 'flame') this.playSample('shot_flame', 0.34, 1.0, 0.08);
       else if (kind === 'minigun') this.playSample('shot_minigun', 0.30, 1.04, 0.08);
-      else this.playSample('shot_turret', 0.38, 1.0, 0.07);
+      else this.playSample('shot_turret', 0.40, 1.0, 0.07);
     },
 
     explosion(power = 1) {
-      this.playSample('explosion', Math.min(0.75, 0.52 * power), power > 1 ? 0.90 : 1.02, 0.07);
+      this.playSample('explosion', Math.min(0.76, 0.54 * power), power > 1 ? 0.90 : 1.02, 0.07);
     },
 
     bugHit() {
       const now = performance.now();
-      if (now - this._lastBugHitMs < 42) return;
+      if (now - this._lastBugHitMs < 46) return;
       this._lastBugHitMs = now;
-      this.playSample('bug_hit', 0.34, 1.0, 0.10);
+      this.playSample('bug_hit', 0.46, 1.0, 0.10);
     },
 
     bugKill(heavy = false) {
-      this.playSample('bug_kill', heavy ? 0.52 : 0.38, heavy ? 0.82 : 1.06, 0.09);
+      this.playSample('bug_kill', heavy ? 0.56 : 0.42, heavy ? 0.82 : 1.06, 0.09);
     },
 
     playerHit(heavy = false) {
-      this.playSample('hull_hit', heavy ? 0.82 : 0.68, heavy ? 0.86 : 0.98, 0.05);
+      this.playSample('hull_hit', heavy ? 0.84 : 0.72, heavy ? 0.88 : 1.0, 0.05);
       // Deep low-end armor thud layered under the metallic clang so hits are unmistakable over drill/explosions
       if (!this.muted && this.ctx && this.master && this.ctx.state === 'running') {
         try {
@@ -640,11 +644,23 @@
     },
 
     boost(isPhase = false) {
-      this.playSample('boost', 0.48, isPhase ? 1.24 : 1.0, 0.05);
+      this.playSample('boost', 0.52, isPhase ? 1.20 : 1.0, 0.05);
+    },
+
+    overheat() {
+      this.playSample('overheat', 0.62, 1.0, 0.03);
+    },
+
+    ambushRift() {
+      this.playSample('ambush_rift', 0.70, 1.0, 0.04);
     },
 
     doorSlam() {
-      this.playSample('door_slam', 0.54, 1.0, 0.04);
+      this.playSample('door_slam', 0.58, 1.0, 0.04);
+    },
+
+    uiClick() {
+      this.playSample('door_slam', 0.34, 1.14, 0.05);
     },
 
     aegis() {
@@ -652,11 +668,15 @@
     },
 
     levelUp() {
-      this.playSample('level_up', 0.58, 1.0, 0.02);
+      this.playSample('level_up', 0.62, 1.0, 0.02);
+    },
+
+    workshopUpgrade() {
+      this.playSample('upgrade', 0.62, 1.0, 0.03);
     },
 
     extract() {
-      this.playSample('artifact', 0.65, 1.15, 0.02);
+      this.playSample('artifact', 0.68, 1.12, 0.02);
     },
 
     pickup() {
