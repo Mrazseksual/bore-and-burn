@@ -2894,8 +2894,8 @@ window.AppUI = {
         : '';
 
       return `
-        <div class="bscreen bscreen-mine relative">
-          <div style="top: calc(10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right));" class="absolute z-20 pointer-events-none select-none text-[10px] font-mono font-bold text-stone-200/45 tracking-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">v${window.BUILD_VER || 'dev'}</div>
+        <div class="bscreen bscreen-mine">
+          <span style="top: calc(10px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right));" class="absolute z-20 pointer-events-none select-none text-[10px] font-mono font-bold text-stone-200/45 tracking-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">v${window.BUILD_VER || 'dev'}</span>
           <div class="w-full max-w-lg mx-auto flex-1 flex flex-col gap-2.5 min-h-0 px-3 pt-[max(14px,env(safe-area-inset-top))] pb-[max(14px,env(safe-area-inset-bottom))]">
             <div class="text-center space-y-0.5 pt-1">
               <h2 class="text-lg sm:text-xl font-black uppercase tracking-wider text-amber-300 drop-shadow">${isUk ? 'ВИБІР РІВНЯ ШАХТИ' : 'SELECT MINE LEVEL'}</h2>
