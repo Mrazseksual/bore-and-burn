@@ -25,7 +25,6 @@
   };
 
   const BGM_MANIFEST = {
-    town: 'assets/music/town.mp3',
     mine: 'assets/music/mine.mp3',
     boss: 'assets/music/boss.mp3'
   };
@@ -329,14 +328,13 @@
     },
 
     _bgmTrackForMode(mode) {
-      if (mode === 'town') return 'town';
-      if (mode === 'mine_calm' || mode === 'mine_intense') return 'mine';
+      if (mode === 'town' || mode === 'mine_calm' || mode === 'mine_intense') return 'mine';
       if (mode === 'mine_boss') return 'boss';
       return null;
     },
 
     _bgmParamsForMode(mode) {
-      if (mode === 'town') return { gain: 0.86, rate: 1.0 };
+      if (mode === 'town') return { gain: 0.72, rate: 1.0 };
       if (mode === 'mine_intense') return { gain: 1.08, rate: 1.03 };
       if (mode === 'mine_boss') return { gain: 1.04, rate: 1.0 };
       return { gain: 0.94, rate: 1.0 };
