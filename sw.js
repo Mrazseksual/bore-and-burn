@@ -1,23 +1,23 @@
 // Fast two-tier Service Worker for BORE & BURN:
 // - CODE_CACHE updates on every release (only HTML + JS -> installs in <0.3s)
 // - ASSET_CACHE persists across JS updates so WebP sprites & WAV sounds load instantly from disk!
-const CODE_CACHE = 'bore-and-burn-code-v20261229ac';
+const CODE_CACHE = 'bore-and-burn-code-v20261230c';
 const ASSET_CACHE = 'bore-and-burn-assets-v2';
 
 const CORE_CODE = [
   './',
   './index.html',
   './manifest.json',
-  './js/vendor/pixi.min.js?v=20261229ac',
-  './js/i18n.js?v=20261229ac',
-  './js/assets.js?v=20261229ac',
-  './js/rig.js?v=20261229ac',
-  './js/meta.js?v=20261229ac',
-  './js/perks.js?v=20261229ac',
-  './js/audio_haptics.js?v=20261229ac',
-  './js/pixi_engine.js?v=20261229ac',
-  './js/mine.js?v=20261229ac',
-  './js/app.js?v=20261229ac'
+  './js/vendor/pixi.min.js?v=20261230c',
+  './js/i18n.js?v=20261230c',
+  './js/assets.js?v=20261230c',
+  './js/rig.js?v=20261230c',
+  './js/meta.js?v=20261230c',
+  './js/perks.js?v=20261230c',
+  './js/audio_haptics.js?v=20261230c',
+  './js/pixi_engine.js?v=20261230c',
+  './js/mine.js?v=20261230c',
+  './js/app.js?v=20261230c'
 ];
 
 // Only the ~18 critical town & menu assets are pre-cached on install; mine assets cache lazily on first fetch

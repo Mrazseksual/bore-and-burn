@@ -227,6 +227,35 @@ window.loadConfiguredAssets = function loadConfiguredAssets() {
   setTimeout(startPhase2, 450);
 };
 
+window.preloadMineRockAssets = function preloadMineRockAssets(level) {
+  const baseTier = (level || 1) <= 2 ? 1 : Math.min(27, (level || 1) - 1);
+  const blockKeys = [
+    'sand', 'clay', 'gravel', 'stone', 'limestone', 'slate', 'granite', 'basalt',
+    'copper', 'iron', 'quartzite', 'obsidian', 'sulfur', 'malachite', 'cobalt', 'titanium',
+    'tungsten', 'amethyst', 'ruby', 'emerald', 'sapphire', 'diamond', 'gabbro', 'uranium',
+    'mythril', 'adamantite', 'abyssal', 'iridium', 'neutron', 'titancore'
+  ];
+  const ids = ['blocks.tunnelFloor', 'blocks.launchBay', 'blocks.goldOverlay', 'blocks.amberVein'];
+  for (let t = baseTier; t <= Math.min(30, baseTier + 4); t++) {
+    const k = blockKeys[t - 1];
+    if (k) ids.push(`blocks.${k}`);
+  }
+  for (const id of ids) {
+    if (window.IMAGES[id]) continue;
+    const parts = id.split('.');
+    const val = window.ASSET_PATHS[parts[0]] && window.ASSET_PATHS[parts[0]][parts[1]];
+    if (!val) continue;
+    const img = new Image();
+    img.decoding = 'async';
+    if ('fetchPriority' in img) {
+      try { img.fetchPriority = 'high'; } catch (e) {}
+    }
+    const sep = val.includes('?') ? '&' : '?';
+    img.src = `${val}${sep}v=${window.ASSET_VER}`;
+    window.IMAGES[id] = img;
+  }
+};
+
 window.getLoadedImage = function getLoadedImage(id) {
   const img = window.IMAGES[id];
   if (img && img.complete && img.naturalWidth > 0) return img;

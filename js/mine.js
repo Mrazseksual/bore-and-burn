@@ -283,6 +283,7 @@ window.MineGame = {
     }
     const playCols = params.cols; // 25 ігрових блоків завширшки
     const playRows = params.rows; // 150 ігрових блоків завглибшки на старті
+    if (window.preloadMineRockAssets) window.preloadMineRockAssets(params.level);
     const totalCols = playCols + 2; // +2 бічні незруйновні стіни (індекси 0 та 26)
     const totalRows = playRows + 4; // +3 верхні ряди стартової камери + 1 нижнє дно
 
@@ -301,9 +302,22 @@ window.MineGame = {
     const baseTurretDmg = turretDef.getValue(effLvl(upg.turretDmg));
     const totalLvl = window.getTotalDrillLevel(save);
 
-    // Генерація карти: Пісок (10 ХП) -> Глина (20 ХП) -> Камінь (50 ХП на глибині ~108..150)
+    // Генерація карти: 4 контрастні шари порід на кожному рівні (t0 -> t1 -> t2 -> t3) із чесним масштабуванням міцності під апгрейди бура
     const grid = [];
     const surfaceOffset = 6; // ряд 6 = глибина 0 м (просторий стартовий шлюз із броневоротами)
+    const levelBaseTier = params.level <= 2 ? 1 : Math.min(27, params.level - 1);
+    const subHpFrac = params.level <= 2 ? 0.28 : 0.34;
+    const stratumRatios = [1.0, 1.45, 2.15, 3.10, 4.0];
+    const computeBlockHp = (bType) => {
+      const def = BLOCK_DEFS[bType] || BLOCK_DEFS[1];
+      const dScale = params.depthScale || 1;
+      if ((params.level || 1) <= 2) return Math.round(def.hp * dScale);
+      const rel = Math.max(0, bType - levelBaseTier);
+      const targetRatio = stratumRatios[Math.min(4, rel)];
+      const baseDefHp = (BLOCK_DEFS[levelBaseTier] || BLOCK_DEFS[1]).hp;
+      const lvlToughMult = 1 + Math.min(0.65, Math.max(0, (params.level || 1) - 3) * 0.055);
+      return Math.round(baseDefHp * targetRatio * dScale * lvlToughMult);
+    };
 
     for (let r = 0; r < totalRows; r++) {
       const row = [];
@@ -325,11 +339,10 @@ window.MineGame = {
 
         // Визначення породи за глибиною (природне змішування, як на 1-му рівні, на ВСІХ рівнях!)
         // Суцільний шар найміцнішої породи (t3) починається лише на останніх ~20 м з природними «впадинами» і вкрапленнями t1/t2
-        const baseTier = params.level <= 2 ? 1 : Math.min(27, params.level - 1);
-        const t0 = baseTier;
-        const t1 = Math.min(30, baseTier + 1);
-        const t2 = Math.min(30, baseTier + 2);
-        const t3 = Math.min(30, baseTier + 3);
+        const t0 = levelBaseTier;
+        const t1 = Math.min(30, levelBaseTier + 1);
+        const t2 = Math.min(30, levelBaseTier + 2);
+        const t3 = Math.min(30, levelBaseTier + 3);
         const rowsFromBottom = (playRows - 1) - depthIdx;
         const colWave = Math.sin(c * 0.45 + params.level * 1.7) * 2.8 + Math.cos(c * 0.92 + params.level * 0.9) * 1.4;
         const crustDepth = Math.max(14, Math.min(26, Math.round(20 + colWave + (Math.random() - 0.5) * 2.0)));
@@ -368,8 +381,7 @@ window.MineGame = {
           else bType = t2;
         }
 
-        const def = BLOCK_DEFS[bType] || BLOCK_DEFS[1];
-        const scaledHp = Math.round(def.hp * (params.depthScale || 1));
+        const scaledHp = computeBlockHp(bType);
         row.push({
           type: bType,
           hp: scaledHp,
@@ -383,14 +395,12 @@ window.MineGame = {
     }
 
     // Природні жили породи: м'які «дороги втечі» (t0) та міцні гряди-щити (t2) відповідно до поточного рівня
-    const levelBaseTier = params.level <= 2 ? 1 : Math.min(27, params.level - 1);
     const veinSoft = levelBaseTier;
     const veinHard = Math.min(30, levelBaseTier + 2);
     const setBlock = (rr, cc, bType) => {
       if (rr <= surfaceOffset + 1 || rr >= totalRows - 2 || cc <= 1 || cc >= totalCols - 2) return;
       if (grid[rr][cc].type === B_EMPTY || grid[rr][cc].type === B_WALL) return;
-      const bDef = BLOCK_DEFS[bType] || BLOCK_DEFS[1];
-      const sHp = Math.round(bDef.hp * (params.depthScale || 1));
+      const sHp = computeBlockHp(bType);
       grid[rr][cc] = { type: bType, hp: sHp, maxHp: sHp, gold: 0, artifact: null, seed: Math.random() };
     };
     // 10 м'яких жил (швидкі маршрути втечі)
@@ -421,42 +431,101 @@ window.MineGame = {
       }
     }
 
-    // Рідкісні підземні пустоти (печери), у які можна вирватися, щоб відірватися від рою
+    // 12px мікро-сітка міцності (SUB=4) для плавного 360° буріння та органічних печер без 90°-кутів!
+    const subCols = totalCols * SUB;
+    const subRows = totalRows * SUB;
+    const subHp = new Float32Array(subCols * subRows);
+    const fillSubFromCell = (r, c) => {
+      const cell = grid[r][c];
+      const val = cell.type === B_WALL
+        ? -1
+        : (cell.type === B_EMPTY ? 0 : Math.max(2, cell.maxHp * subHpFrac));
+      for (let dy = 0; dy < SUB; dy++) {
+        const rowOff = (r * SUB + dy) * subCols + c * SUB;
+        for (let dx = 0; dx < SUB; dx++) {
+          subHp[rowOff + dx] = val;
+        }
+      }
+    };
+    for (let r = 0; r < totalRows; r++) {
+      for (let c = 0; c < totalCols; c++) {
+        fillSubFromCell(r, c);
+      }
+    }
+
+    // Органічна шумна кисть (та сама плавна форма, що й у бура, без прямокутних «тетрисних» печер!)
+    const carveOrganicOval = (wx, wy, rxPx, ryPx, seed) => {
+      const maxRx = rxPx * 1.24;
+      const maxRy = ryPx * 1.24;
+      const minSr = Math.max((surfaceOffset + 1) * SUB, Math.floor((wy - maxRy) / SUB_CELL));
+      const maxSr = Math.min((totalRows - 2) * SUB - 1, Math.ceil((wy + maxRy) / SUB_CELL));
+      const minSc = Math.max(SUB * 2, Math.floor((wx - maxRx) / SUB_CELL));
+      const maxSc = Math.min((totalCols - 2) * SUB - 1, Math.ceil((wx + maxRx) / SUB_CELL));
+      for (let sr = minSr; sr <= maxSr; sr++) {
+        const cy = (sr + 0.5) * SUB_CELL;
+        const rowOff = sr * subCols;
+        for (let sc = minSc; sc <= maxSc; sc++) {
+          if (subHp[rowOff + sc] <= 0) continue;
+          const cx = (sc + 0.5) * SUB_CELL;
+          const dx = cx - wx;
+          const dy = cy - wy;
+          const ang = Math.atan2(dy, dx);
+          const wobble = 1.0
+            + 0.13 * Math.sin(ang * 3 + seed)
+            + 0.08 * Math.cos(ang * 5 - seed * 1.7)
+            + 0.045 * Math.sin(ang * 7 + seed * 2.3);
+          const nx = dx / (rxPx * wobble);
+          const ny = dy / (ryPx * wobble);
+          if (nx * nx + ny * ny <= 1.0) {
+            subHp[rowOff + sc] = 0;
+          }
+        }
+      }
+    };
+
+    const carveOrganicSegment = (x0, y0, x1, y1, rPx, seed) => {
+      const dist = Math.hypot(x1 - x0, y1 - y0);
+      const steps = Math.max(1, Math.ceil(dist / 16));
+      for (let i = 0; i <= steps; i++) {
+        const f = i / steps;
+        const px = x0 + (x1 - x0) * f;
+        const py = y0 + (y1 - y0) * f;
+        const rVar = rPx * (0.90 + 0.18 * Math.sin(f * 5.2 + seed));
+        carveOrganicOval(px, py, rVar, rVar * 0.92, seed + i * 0.85);
+      }
+    };
+
+    // Рідкісні підземні пустоти (органічні округлі печери, у які можна вирватися від рою)
     const voidCount = 5;
     for (let v = 0; v < voidCount; v++) {
       const bandMin = 0.14 + v * 0.15;
       const vr = surfaceOffset + Math.floor((bandMin + Math.random() * 0.10) * playRows);
       const vc = 4 + Math.floor(Math.random() * Math.max(1, playCols - 7));
-      const rx = 2.0 + Math.random() * 1.4;
-      const ry = 1.4 + Math.random() * 1.1;
-      for (let rr = Math.floor(vr - ry); rr <= Math.ceil(vr + ry); rr++) {
-        for (let cc = Math.floor(vc - rx); cc <= Math.ceil(vc + rx); cc++) {
-          if (rr <= surfaceOffset + 1 || rr >= totalRows - 2 || cc <= 1 || cc >= totalCols - 2) continue;
-          const dx = (cc - vc) / rx;
-          const dy = (rr - vr) / ry;
-          if (dx * dx + dy * dy <= 1.0) {
-            grid[rr][cc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
-          }
-        }
-      }
+      const rxPx = (2.1 + Math.random() * 1.3) * TILE;
+      const ryPx = (1.5 + Math.random() * 1.0) * TILE;
+      carveOrganicOval(vc * TILE + TILE * 0.5, vr * TILE + TILE * 0.5, rxPx, ryPx, v * 2.3 + Math.random() * 3);
     }
 
-    // Рандомні підземні доріжки/тунелі по всій карті, по яких жуки патрулюють і заходять із флангів
+    // Рандомні підземні доріжки/тунелі по всій карті (плавно вигнуті ходи без 90°-сходинок)
     const patrolSpots = [];
     const tunnelCount = 12;
     for (let t = 0; t < tunnelCount; t++) {
       const ratio = 0.06 + (t / tunnelCount) * 0.84 + (Math.random() - 0.5) * 0.04;
       let tr = Math.max(surfaceOffset + 3, Math.min(totalRows - 4, surfaceOffset + Math.floor(ratio * playRows)));
-      let tc = 2 + Math.floor(Math.random() * (playCols - 3));
+      let tc = 3 + Math.floor(Math.random() * Math.max(1, playCols - 5));
       const len = 10 + Math.floor(Math.random() * 14);
       let dirC = Math.random() < 0.5 ? 1 : -1;
+      let prevX = tc * TILE + TILE * 0.5;
+      let prevY = tr * TILE + TILE * 0.5;
       for (let s = 0; s < len; s++) {
         if (tr > surfaceOffset + 1 && tr < totalRows - 2 && tc > 1 && tc < totalCols - 2) {
-          grid[tr][tc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
+          const curX = tc * TILE + TILE * 0.5 + (Math.random() - 0.5) * 14;
+          const curY = tr * TILE + TILE * 0.5 + (Math.random() - 0.5) * 14;
+          const radPx = 28 + (Math.random() < 0.35 ? 10 : 0);
+          carveOrganicSegment(prevX, prevY, curX, curY, radPx, t * 3.1 + s * 0.7);
+          prevX = curX;
+          prevY = curY;
           if (s % 5 === 2) patrolSpots.push({ r: tr, c: tc });
-          if (Math.random() < 0.35 && tr + 1 < totalRows - 2) {
-            grid[tr + 1][tc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
-          }
         }
         if (Math.random() < 0.72) tc += dirC;
         else tr += Math.random() < 0.65 ? 1 : -1;
@@ -484,42 +553,33 @@ window.MineGame = {
       const isSealed = b !== 0 && b !== 2; // 2 великі відкриті арени + решта запечатані з багатим лутом!
       const rx = 4.9 + Math.random() * 0.65;
       const ry = 4.3 + Math.random() * 0.55;
-      // Спочатку оточуємо запечатану арену цільною стінкою породи, щоб випадковий тунель не відкрив її завчасно
+      const bx = bc * TILE + TILE / 2;
+      const by = br * TILE + TILE / 2;
+      // Спочатку оточуємо запечатану арену цільною стінкою породи (і в grid, і в subHp), щоб випадковий тунель не відкрив її завчасно
       if (isSealed) {
-        const wallType = bRatio > 0.45 ? B_GRAVEL : B_CLAY;
-        const wDef = BLOCK_DEFS[wallType];
-        for (let rr = Math.floor(br - ry - 1.5); rr <= Math.ceil(br + ry + 1.5); rr++) {
-          for (let cc = Math.floor(bc - rx - 1.5); cc <= Math.ceil(bc + rx + 1.5); cc++) {
+        const wallType = Math.min(30, levelBaseTier + (bRatio > 0.45 ? 2 : 1));
+        const wHp = computeBlockHp(wallType);
+        for (let rr = Math.floor(br - ry - 1.8); rr <= Math.ceil(br + ry + 1.8); rr++) {
+          for (let cc = Math.floor(bc - rx - 1.8); cc <= Math.ceil(bc + rx + 1.8); cc++) {
             if (rr <= surfaceOffset + 1 || rr >= totalRows - 2 || cc <= 1 || cc >= totalCols - 2) continue;
-            grid[rr][cc] = { type: wallType, hp: wDef.hp, maxHp: wDef.hp, gold: 0, artifact: null, seed: Math.random() };
+            grid[rr][cc] = { type: wallType, hp: wHp, maxHp: wHp, gold: 0, artifact: null, seed: Math.random() };
+            fillSubFromCell(rr, cc);
           }
         }
       }
-      for (let rr = Math.floor(br - ry - 0.6); rr <= Math.ceil(br + ry + 0.6); rr++) {
-        for (let cc = Math.floor(bc - rx - 0.6); cc <= Math.ceil(bc + rx + 0.6); cc++) {
-          if (rr <= surfaceOffset + 1 || rr >= totalRows - 2 || cc <= 1 || cc >= totalCols - 2) continue;
-          const dx = (cc - bc) / rx;
-          const dy = (rr - br) / ry;
-          const organic = 1.0 + Math.sin(rr * 1.3 + cc * 0.9 + b) * 0.10;
-          if (dx * dx + dy * dy <= organic) {
-            grid[rr][cc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
-          }
-        }
-      }
+      // Вирізаємо простору органічну печеру-арену тією самою скругленою/шумною маскою
+      carveOrganicOval(bx, by, rx * TILE, ry * TILE, b * 1.9 + 0.7);
+
       if (!isSealed) {
         const exitDir = bc > playCols / 2 ? -1 : 1;
-        for (let k = 1; k <= 7; k++) {
-          const ec = bc + exitDir * k;
-          if (ec > 1 && ec < totalCols - 2) {
-            grid[br][ec] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
-            if (br + 1 < totalRows - 2) grid[br + 1][ec] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
-          }
-        }
+        const startExitX = bx + exitDir * (rx * TILE * 0.75);
+        const endExitX = Math.max(TILE * 2.5, Math.min((totalCols - 2.5) * TILE, bx + exitDir * ((rx + 6.5) * TILE)));
+        const midY = by + (Math.random() - 0.5) * TILE * 1.2;
+        carveOrganicSegment(startExitX, by, (startExitX + endExitX) * 0.5, midY, 34, b * 2.7 + 1.1);
+        carveOrganicSegment((startExitX + endExitX) * 0.5, midY, endExitX, by + (Math.random() - 0.5) * TILE, 32, b * 2.7 + 2.4);
       }
 
       const depthFactor = b / Math.max(1, burrowCount - 1);
-      const bx = bc * TILE + TILE / 2;
-      const by = br * TILE + TILE / 2;
       const nestHp = Math.round(110 + depthFactor * 155 + totalLvl * 5);
       burrows.push({
         id: b,
@@ -550,6 +610,26 @@ window.MineGame = {
       });
     }
 
+    // Синхронізуємо макро-сітку grid із плавно вирізаними порожнинами subHp (для BFS, спавну та перевірки артефактів)
+    const syncMacroGridFromSubHp = () => {
+      for (let r = surfaceOffset; r < totalRows - 1; r++) {
+        for (let c = 1; c < totalCols - 1; c++) {
+          if (grid[r][c].type === B_WALL) continue;
+          let emptySub = 0;
+          for (let dy = 0; dy < SUB; dy++) {
+            const rowOff = (r * SUB + dy) * subCols + c * SUB;
+            for (let dx = 0; dx < SUB; dx++) {
+              if (subHp[rowOff + dx] === 0) emptySub++;
+            }
+          }
+          if (emptySub >= 9) {
+            grid[r][c] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
+          }
+        }
+      }
+    };
+    syncMacroGridFromSubHp();
+
     // Золото тепер нараховується строго за кожен зруйнований блок:
     // Пісок = 1, Глина = 2, Гравій = 5 (Камінь далі = 10).
 
@@ -565,53 +645,16 @@ window.MineGame = {
     }
     const artifactCoords = [];
     for (const band of bands) {
-      const rr = surfaceOffset + band.rMin + Math.floor(Math.random() * Math.max(1, band.rMax - band.rMin));
-      const cc = 3 + Math.floor(Math.random() * (playCols - 4));
-      const artId = band.pool[Math.floor(Math.random() * band.pool.length)];
-      const artDef = window.ARTIFACTS_CATALOG.find(a => a.id === artId) || window.ARTIFACTS_CATALOG[0];
-      if (grid[rr] && grid[rr][cc] && grid[rr][cc].type !== B_WALL && grid[rr][cc].type !== B_EMPTY) {
-        grid[rr][cc].artifact = artDef;
-        grid[rr][cc].gold = 0; // щоб візуально не плутати із золотом
-        artifactCoords.push({ r: rr, c: cc, artDef, collected: false });
-      }
-    }
-
-    // 12px мікро-сітка прочності (SUB=4) для вільного плавного 360° буріння без кутів
-    const subCols = totalCols * SUB;
-    const subRows = totalRows * SUB;
-    const subHp = new Float32Array(subCols * subRows);
-    for (let r = 0; r < totalRows; r++) {
-      for (let c = 0; c < totalCols; c++) {
-        const cell = grid[r][c];
-        const val = cell.type === B_WALL
-          ? -1
-          : (cell.type === B_EMPTY ? 0 : Math.max(2, cell.maxHp * 0.28));
-        for (let dy = 0; dy < SUB; dy++) {
-          const rowOff = (r * SUB + dy) * subCols + c * SUB;
-          for (let dx = 0; dx < SUB; dx++) {
-            subHp[rowOff + dx] = val;
-          }
-        }
-      }
-    }
-    // Згладжуємо всі початкові печери, стежки й нори жуків у плавні органічні порожнини
-    for (let r = surfaceOffset; r < totalRows - 1; r++) {
-      for (let c = 1; c < totalCols - 1; c++) {
-        if (grid[r][c].type !== B_EMPTY) continue;
-        const cx = c * TILE + TILE * 0.5;
-        const cy = r * TILE + TILE * 0.5;
-        const rad = TILE * 0.62;
-        const minSr = Math.max(surfaceOffset * SUB, Math.floor((cy - rad) / SUB_CELL));
-        const maxSr = Math.min(subRows - SUB - 1, Math.floor((cy + rad) / SUB_CELL));
-        const minSc = Math.max(SUB, Math.floor((cx - rad) / SUB_CELL));
-        const maxSc = Math.min(subCols - SUB - 1, Math.floor((cx + rad) / SUB_CELL));
-        for (let sr = minSr; sr <= maxSr; sr++) {
-          for (let sc = minSc; sc <= maxSc; sc++) {
-            const idx = sr * subCols + sc;
-            if (subHp[idx] <= 0) continue;
-            const d = Math.hypot((sc + 0.5) * SUB_CELL - cx, (sr + 0.5) * SUB_CELL - cy);
-            if (d <= rad) subHp[idx] = 0;
-          }
+      for (let aTry = 0; aTry < 16; aTry++) {
+        const rr = surfaceOffset + band.rMin + Math.floor(Math.random() * Math.max(1, band.rMax - band.rMin));
+        const cc = 3 + Math.floor(Math.random() * (playCols - 4));
+        const artId = band.pool[Math.floor(Math.random() * band.pool.length)];
+        const artDef = window.ARTIFACTS_CATALOG.find(a => a.id === artId) || window.ARTIFACTS_CATALOG[0];
+        if (grid[rr] && grid[rr][cc] && grid[rr][cc].type !== B_WALL && grid[rr][cc].type !== B_EMPTY) {
+          grid[rr][cc].artifact = artDef;
+          grid[rr][cc].gold = 0; // щоб візуально не плутати із золотом
+          artifactCoords.push({ r: rr, c: cc, artDef, collected: false });
+          break;
         }
       }
     }
@@ -690,24 +733,15 @@ window.MineGame = {
     const coreSideLeft = Math.random() < 0.5;
     const coreFrac = coreSideLeft ? (0.14 + Math.random() * 0.24) : (0.62 + Math.random() * 0.24);
     const coreC = Math.max(6, Math.min(playCols - 6, Math.round(playCols * coreFrac)));
-    const coreShellTier = Math.min(30, (params.level <= 2 ? 1 : Math.min(27, params.level - 1)) + 4);
-    const coreShellDef = BLOCK_DEFS[coreShellTier] || BLOCK_DEFS[5];
-    const coreShellHp = Math.round(coreShellDef.hp * (params.depthScale || 1));
-    const coreShellSubVal = Math.max(2, coreShellHp * 0.28);
+    const coreShellTier = Math.min(30, levelBaseTier + 4);
+    const coreShellHp = computeBlockHp(coreShellTier);
+    const coreShellSubVal = Math.max(2, coreShellHp * subHpFrac);
 
     for (let rr = coreR - 5; rr <= coreR + 5; rr++) {
       for (let cc = coreC - 5; cc <= coreC + 5; cc++) {
         if (!grid[rr] || !grid[rr][cc] || grid[rr][cc].type === B_WALL) continue;
         const dRing = Math.hypot(rr - coreR, cc - coreC);
-        if (dRing <= 2.45) {
-          // Внутрішня зала для Кристала Ядра та Боса-Охоронця
-          grid[rr][cc] = { type: B_EMPTY, hp: 0, maxHp: 0, gold: 0, artifact: null };
-          for (let sr = rr * SUB; sr < (rr + 1) * SUB; sr++) {
-            for (let sc = cc * SUB; sc < (cc + 1) * SUB; sc++) {
-              if (sr >= 0 && sr < subRows && sc >= 0 && sc < subCols) subHp[sr * subCols + sc] = 0;
-            }
-          }
-        } else if (dRing <= 4.65) {
+        if (dRing <= 4.65) {
           // 2-шарова броньована стіна з породи на +1 тір міцнішої за максимум цього рівня!
           grid[rr][cc] = {
             type: coreShellTier,
@@ -725,6 +759,9 @@ window.MineGame = {
         }
       }
     }
+    // Внутрішня органічна зала для Кристала Ядра та Боса-Охоронця (без 90°-кутів!)
+    carveOrganicOval(coreC * TILE + TILE / 2, coreR * TILE + TILE / 2, 2.55 * TILE, 2.40 * TILE, 9.4);
+    syncMacroGridFromSubHp();
     const coreMaxHp = Math.round(Math.max(90, baseDrillDps * 4.5 + 80 * (params.enemyScale || 1)));
     const coreCrystal = {
       x: coreC * TILE + TILE / 2,
@@ -750,6 +787,8 @@ window.MineGame = {
       subCols,
       subRows,
       subHp,
+      baseTier: levelBaseTier,
+      subHpFrac,
       veins,
       pocketNodes,
       coreCrystal,
@@ -835,6 +874,7 @@ window.MineGame = {
         maxHp: baseMaxHp,
         baseDrillDps: baseDrillDps * (rigClass.drillMult || 1) * achB.drillMult * (1 + (vaultB.drillPct || 0) / 100),
         moveSpeedPx: Math.min(TILE * 6.2, moveSpeedPx * (rigClass.speedMult || 1) * achB.speedMult),
+        drillSlowMult: 1,
         sizeScale,
         baseTurretDmg: baseTurretDmg * (rigClass.dmgMult || 1) * achB.dmgMult,
         achGoldMult: achB.goldMult * (1 + (vaultB.goldPct || 0) / 100),
@@ -940,6 +980,8 @@ window.MineGame = {
       enemyEggs: [],    // кокони Матки рою (розчави або розстріляй за 3.2с!)
       bossPylons: [],   // електро-пілони Вольт-Сколопендри
       particles: [],
+      goldNuggets: [],
+      nuggetSfxCd: 0,
       trackDecals: [], // шар 1: сліди гусениць на ґрунті
       magmaZones: [],  // розпечені колії від перку magma
       mines: [],       // сейсмо-міни в тунелі
@@ -1027,6 +1069,10 @@ window.MineGame = {
     this.computeTunnelBFS();
     if (params.mutator) {
       this.showEventBanner(window.I18N.t('mutator.banner', { lvl: params.level, name: window.I18N.t('mutator.' + params.mutator.id) }), '#facc15');
+    }
+    // Синхронізуємо HUD ДО рендера першого кадру (нуль стрибка з дефолтних 100/100 та 55 XP!)
+    if (window.AppUI && typeof window.AppUI.syncMineHUD === 'function') {
+      window.AppUI.syncMineHUD(this.state, false);
     }
     this.lastTime = performance.now();
     this.draw();
@@ -1485,19 +1531,53 @@ window.MineGame = {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = speed * (0.32 + Math.random() * 0.85);
-      const maxL = kind === 'smoke' ? (0.45 + Math.random() * 0.35) : (0.28 + Math.random() * 0.28);
+      const isBouncy = kind === 'shard' || kind === 'casing';
+      const maxL = kind === 'smoke'
+        ? (0.45 + Math.random() * 0.35)
+        : (isBouncy ? (0.44 + Math.random() * 0.30) : (0.28 + Math.random() * 0.28));
       st.particles.push({
         x, y,
         vx: Math.cos(a) * sp,
         vy: Math.sin(a) * sp,
+        z: isBouncy ? (3 + Math.random() * 5) : 0,
+        vz: isBouncy ? ((kind === 'casing' ? 135 : 115) + Math.random() * 90) : 0,
         rot: Math.random() * Math.PI * 2,
         vrot: (Math.random() - 0.5) * (kind === 'shard' ? 16 : 5),
-        drag: kind === 'smoke' ? 0.94 : (kind === 'spark' ? 0.92 : 0.89),
+        drag: kind === 'smoke' ? 0.94 : (kind === 'spark' ? 0.92 : 0.91),
         kind,
         color,
         size: size * (0.65 + Math.random() * 0.72),
         life: maxL,
         maxLife: maxL
+      });
+    }
+  },
+
+  spawnGoldNuggets(x, y, count = 5, isAmber = false) {
+    const st = this.state;
+    if (!st) return;
+    if (!st.goldNuggets) st.goldNuggets = [];
+    if (st.goldNuggets.length > 90) {
+      st.goldNuggets.splice(0, st.goldNuggets.length - 70);
+    }
+    const nCount = Math.max(4, Math.min(6, count));
+    const baseAng = Math.random() * Math.PI * 2;
+    for (let i = 0; i < nCount; i++) {
+      const a = baseAng + (i / nCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
+      const spd = 105 + Math.random() * 90;
+      st.goldNuggets.push({
+        x: x + Math.cos(a) * (4 + Math.random() * 6),
+        y: y + Math.sin(a) * (4 + Math.random() * 6),
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        z: 4 + Math.random() * 6,
+        vz: 165 + Math.random() * 85,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 14,
+        size: (isAmber ? 5.6 : 4.8) + Math.random() * 2.0,
+        delay: 0.24 + Math.random() * 0.14,
+        age: 0,
+        isAmber: Boolean(isAmber)
       });
     }
   },
@@ -2141,6 +2221,7 @@ window.MineGame = {
             st.runVeins = (st.runVeins || 0) + 1;
             this.addMomentum(v.type === 'amber' ? 28 : 16);
             this.carveSubCircle(v.x, v.y, v.r + 12);
+            this.spawnGoldNuggets(v.x, v.y, v.type === 'amber' ? 6 : (4 + Math.floor(Math.random() * 3)), v.type === 'amber');
             this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#fde047', 16, 175, 4.0, 'spark');
             this.addFloater(v.x, v.y - 12, `+${gAmt} G`, '#fde047', 14);
           }
@@ -2233,6 +2314,7 @@ window.MineGame = {
             st.runVeins = (st.runVeins || 0) + 1;
             this.addMomentum(v.type === 'amber' ? 28 : 16);
             this.carveSubCircle(v.x, v.y, v.r + 12);
+            this.spawnGoldNuggets(v.x, v.y, v.type === 'amber' ? 6 : (4 + Math.floor(Math.random() * 3)), v.type === 'amber');
             this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#fde047', 16, 175, 4.0, 'spark');
             this.addFloater(v.x, v.y - 12, `+${gAmt} G`, '#fde047', 14);
           }
@@ -2255,13 +2337,14 @@ window.MineGame = {
     const wx = c * TILE + TILE / 2;
     const wy = r * TILE + TILE / 2;
 
-    const hardness = cell.type >= B_STONE ? 3 : (cell.type >= B_GRAVEL ? 2 : 1);
+    const relTier = Math.max(0, cell.type - (st.baseTier || 1));
+    const hardness = relTier >= 2 ? 3 : (relTier >= 1 ? 2 : 1);
     this.spawnParticles(wx, wy, def ? def.chip : '#cbd5e1', 10, 145, 4.2, 'shard');
     this.spawnParticles(wx, wy, '#78716c', 3, 55, 6.5, 'smoke');
     if (window.GameAudio && window.AppState && window.AppState.save.soundOn) {
       window.GameAudio.rockBreak(hardness);
     } else {
-      this.beep(cell.type === B_STONE ? 120 : 190, 0.05, 'square', 0.025, -40);
+      this.beep(hardness >= 3 ? 120 : 190, 0.05, 'square', 0.025, -40);
     }
     if (window.GameHaptics) window.GameHaptics.blockBreak(hardness >= 2);
     if (hardness >= 2) {
@@ -2727,7 +2810,7 @@ window.MineGame = {
     const side = pCol > st.playCols / 2 ? -1 : 1;
     const targetC = Math.max(3, Math.min(st.totalCols - 4, pCol + side * (5 + Math.floor(Math.random() * 6))));
 
-    // Розчищаємо посадковий майданчик 3x3 під капсулу
+    // Розчищаємо посадковий майданчик під капсулу плавним круглим кратером
     for (let rr = targetR - 1; rr <= targetR + 1; rr++) {
       for (let cc = targetC - 1; cc <= targetC + 1; cc++) {
         if (rr > st.surfaceOffset && rr < st.totalRows - 1 && cc > 0 && cc < st.totalCols - 1) {
@@ -2744,6 +2827,7 @@ window.MineGame = {
       holdSec: 0,
       holdNeed: 4.0
     };
+    this.carveSubCircle(st.extraction.x, st.extraction.y, 74);
     st.shake = Math.max(st.shake, 11);
     this.beep(520, 0.28, 'triangle', 0.08, 320);
     this.showEventBanner(window.I18N.t('event.extraction'), '#34d399');
@@ -2969,6 +3053,9 @@ window.MineGame = {
         pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt;
         if (pt.life <= 0) st.particles.splice(i, 1);
       }
+      if (window.AppUI && typeof window.AppUI.syncMineHUD === 'function') {
+        window.AppUI.syncMineHUD(st, false);
+      }
       return;
     }
 
@@ -3110,9 +3197,10 @@ window.MineGame = {
     const isBoosting = p.boostTimer > 0;
     const chillMult = (p.chillTimer > 0 && !isBoosting) ? 0.65 : 1.0;
     const speedSurgeMult = (p.speedSurgeTimer || 0) > 0 ? 1.25 : 1.0;
+    const drillDragMult = p.drillSlowMult !== undefined ? p.drillSlowMult : 1.0;
     const targetSpeed = isBoosting
-      ? p.moveSpeedPx * 1.85
-      : (hasInput ? p.moveSpeedPx * throttle * chillMult * speedSurgeMult : 0);
+      ? p.moveSpeedPx * 1.85 * drillDragMult
+      : (hasInput ? p.moveSpeedPx * throttle * chillMult * speedSurgeMult * drillDragMult : 0);
     const targetVx = Math.cos(p.angle) * targetSpeed;
     const targetVy = Math.sin(p.angle) * targetSpeed;
     const accelRate = isBoosting ? 18 : (hasInput ? 13.5 : 12.0);
@@ -3152,7 +3240,9 @@ window.MineGame = {
 
     p.drillingBlock = null;
     p.laserCutActive = false;
-    let drillingStone = false;
+    let drillingHardRock = false;
+    let stallingHardRock = false;
+    let hitRelTier = 0;
 
     if (hasInput || isBoosting) {
       const tipDist = bodyRadius + (p.rigId === 'laser' ? 28 : 8) + (p.sizeScale - 1) * 8;
@@ -3175,12 +3265,18 @@ window.MineGame = {
       const subHp = st.subHp;
       const subCols = st.subCols;
       const subRows = st.subRows;
+      const subFrac = st.subHpFrac || 0.28;
+      const baseTier = st.baseTier || 1;
       const minSr = Math.max(st.surfaceOffset * SUB, Math.floor((tipY - boundR) / SUB_CELL));
       const maxSr = Math.min(subRows - SUB - 1, Math.floor((tipY + boundR) / SUB_CELL));
       const minSc = Math.max(SUB, Math.floor((tipX - boundR) / SUB_CELL));
       const maxSc = Math.min(subCols - SUB - 1, Math.floor((tipX + boundR) / SUB_CELL));
 
       let hitAnyRock = false;
+      let hitSolidRock = false;
+      let solidHits = 0;
+      let sumRatedSubHp = 0;
+      let maxHitType = baseTier;
       let hitChipColor = '#d8b47c';
       let dmgStep = dps * dt * (p.perks.drill_vortex > 0 ? (1 + 0.18 + this.getPerkPower('drill_vortex') * 0.12) : 1);
 
@@ -3203,12 +3299,19 @@ window.MineGame = {
           if (dist > carveR) continue;
 
           hitAnyRock = true;
+          hitSolidRock = true;
+          solidHits++;
           const mr = Math.floor(sr / SUB);
           const mc = Math.floor(sc / SUB);
           const macroCell = st.grid[mr] && st.grid[mr][mc];
           if (!p.drillingBlock) p.drillingBlock = { r: mr, c: mc };
-          if (macroCell && macroCell.type === B_STONE && dps < 22) drillingStone = true;
-          if (macroCell && BLOCK_DEFS[macroCell.type]) hitChipColor = BLOCK_DEFS[macroCell.type].chip;
+          if (macroCell && macroCell.type > 0 && macroCell.type !== B_WALL) {
+            if (macroCell.type > maxHitType) maxHitType = macroCell.type;
+            sumRatedSubHp += Math.max(2, (macroCell.maxHp || 10) * subFrac);
+            if (BLOCK_DEFS[macroCell.type]) hitChipColor = BLOCK_DEFS[macroCell.type].chip;
+          } else {
+            sumRatedSubHp += Math.max(2, hp);
+          }
 
           // Центр свердла гризе трохи швидше, ніж краї, створюючи плавну форму тунелю
           const falloff = 1.15 - 0.35 * (dist / carveR);
@@ -3227,6 +3330,24 @@ window.MineGame = {
             subHp[idx] = newHp;
           }
         }
+      }
+
+      // Фізичний опір породи: у готовому тунелі 100% швидкості, а при копанні швидкість відчутно падає залежно від шару (t0..t3) та DPS бура!
+      if (hitSolidRock && solidHits > 0) {
+        hitRelTier = Math.max(0, Math.min(4, maxHitType - baseTier));
+        const avgSubHp = sumRatedSubHp / solidHits;
+        const breakSec = avgSubHp / Math.max(1, dps * 1.15);
+        const tierCaps = [0.72, 0.59, 0.45, 0.35, 0.29];
+        const dynMult = 1 / (1 + breakSec * 1.85);
+        let targetDrag = Math.max(0.24, Math.min(tierCaps[hitRelTier], dynMult));
+        if (isBoosting) targetDrag = Math.max(0.68, targetDrag + (1 - targetDrag) * 0.58);
+        const dragAlpha = 1 - Math.exp(-15 * dt);
+        p.drillSlowMult = (p.drillSlowMult !== undefined ? p.drillSlowMult : 1) + (targetDrag - (p.drillSlowMult !== undefined ? p.drillSlowMult : 1)) * dragAlpha;
+        drillingHardRock = hitRelTier >= 2 || breakSec > 0.55;
+        stallingHardRock = hitRelTier >= 2 && breakSec > 0.90;
+      } else {
+        const recAlpha = 1 - Math.exp(-8.5 * dt);
+        p.drillSlowMult = (p.drillSlowMult !== undefined ? p.drillSlowMult : 1) + (1 - (p.drillSlowMult !== undefined ? p.drillSlowMult : 1)) * recAlpha;
       }
 
       if (p.rigId === 'laser' && hitAnyRock) {
@@ -3257,6 +3378,7 @@ window.MineGame = {
       }
 
       // Видобуток золотих та янтарних жил при бурінні або проїзді корпусом по викопаній жилі!
+      let hitOreVein = false;
       if (st.veins && st.veins.length > 0) {
         const harvestBonusR = p.rigId === 'harvester' ? 38 : 0;
         for (let i = 0; i < st.veins.length; i++) {
@@ -3268,6 +3390,7 @@ window.MineGame = {
           const touchedBody = vdBody <= bodyRadius + v.r * 0.95 + harvestBonusR;
           if (touchedTip || touchedBody) {
             hitAnyRock = true;
+            hitOreVein = true;
             const vSc = Math.max(0, Math.min(subCols - 1, Math.floor(v.x / SUB_CELL)));
             const vSr = Math.max(0, Math.min(subRows - 1, Math.floor(v.y / SUB_CELL)));
             const exposed = subHp[vSr * subCols + vSc] <= 0;
@@ -3277,8 +3400,8 @@ window.MineGame = {
             } else {
               v.hp -= dps * dt * 2.6;
               v.flash = 0.14;
-              if (Math.random() < 0.65) {
-                this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#facc15', 2, 115, 3.2, 'spark');
+              if (Math.random() < 0.82) {
+                this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#fde047', 3, 145, 3.6, 'spark');
               }
             }
             if (v.hp <= 0) {
@@ -3291,11 +3414,14 @@ window.MineGame = {
               if (st.goldStats) st.goldStats.veins += earned;
               this.addMomentum(v.type === 'amber' ? 28 : 16);
               this.carveSubCircle(v.x, v.y, v.r + 12);
-              this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#fde047', 22, 185, 4.4, 'spark');
+              const nugCount = v.type === 'amber' ? 6 : (4 + Math.floor(Math.random() * 3));
+              this.spawnGoldNuggets(v.x, v.y, nugCount, v.type === 'amber');
+              this.spawnParticles(v.x, v.y, v.type === 'amber' ? '#fb923c' : '#fde047', 24, 195, 4.5, 'spark');
+              this.spawnParticles(v.x, v.y, hitChipColor, 6, 135, 3.8, 'shard');
               if (window.GameAudio && window.AppState && window.AppState.save.soundOn) window.GameAudio.veinBreak(v.type === 'amber');
               else this.beep(v.type === 'amber' ? 520 : 420, 0.14, 'triangle', 0.065, 220);
               if (window.GameHaptics) window.GameHaptics.veinBreak(v.type === 'amber');
-              this.triggerImpact(v.type === 'amber' ? 5.5 : 3.5, v.type === 'amber' ? 0.018 : 0, 0.35);
+              this.triggerImpact(v.type === 'amber' ? 5.8 : 3.8, v.type === 'amber' ? 0.018 : 0, 0.35);
               this.addFloater(v.x, v.y - 10, window.I18N.t('float.gold', { val: earned }), v.type === 'amber' ? '#fdba74' : '#fde047', v.type === 'amber' ? 16 : 14);
               this.gainRunXp(v.type === 'amber' ? 8 : 4);
             }
@@ -3305,22 +3431,28 @@ window.MineGame = {
 
       if (hitAnyRock) {
         p.continuousDrillSec = Math.min(4, p.continuousDrillSec + dt);
-        p.spinPhase += dt * (isBoosting ? 56 : 38);
-        const drillHardness = drillingStone ? 3 : (p.drillingBlock && st.grid[p.drillingBlock.r] && st.grid[p.drillingBlock.r][p.drillingBlock.c] && st.grid[p.drillingBlock.r][p.drillingBlock.c].type >= B_GRAVEL ? 2 : 1);
+        p.spinPhase += dt * (isBoosting ? 56 : (drillingHardRock ? 30 : 38));
+        const drillHardness = drillingHardRock ? 3 : (hitRelTier >= 1 ? 2 : 1);
         if (window.GameHaptics) window.GameHaptics.drillTick(drillHardness);
-        if (isBoosting) st.shake = Math.max(st.shake, 1.5);
-        else if (drillHardness >= 3) st.shake = Math.max(st.shake, 0.9);
-        if (Math.random() < 0.78) {
-          this.spawnParticles(tipX + (Math.random() - 0.5) * 14, tipY + (Math.random() - 0.5) * 14, hitChipColor, 2, 115, 3.4, 'shard');
+        // Відчутний мікро-шейк камери при контакті бура з породою й особливо з твердою породою/рудою
+        const drillShake = hitOreVein
+          ? 1.9
+          : (isBoosting ? 1.75 : (drillHardness >= 3 ? 1.55 : (drillHardness >= 2 ? 1.05 : 0.65)));
+        st.shake = Math.max(st.shake, drillShake);
+        if (Math.random() < 0.88) {
+          this.spawnParticles(tipX + (Math.random() - 0.5) * 16, tipY + (Math.random() - 0.5) * 16, hitChipColor, drillHardness >= 3 ? 4 : (drillHardness >= 2 ? 3 : 2), 138, 3.9, 'shard');
         }
-        if (Math.random() < (drillHardness >= 2 ? 0.55 : 0.28)) {
-          this.spawnParticles(tipX + (Math.random() - 0.5) * 10, tipY + (Math.random() - 0.5) * 10, '#fde047', 1, 155, 2.8, 'spark');
+        if (Math.random() < (hitOreVein ? 0.92 : (drillHardness >= 3 ? 0.86 : (drillHardness >= 2 ? 0.68 : 0.46)))) {
+          const sparkCol = hitOreVein ? '#fef08a' : (Math.random() < 0.35 ? '#fb923c' : '#fde047');
+          this.spawnParticles(tipX + (Math.random() - 0.5) * 12, tipY + (Math.random() - 0.5) * 12, sparkCol, hitOreVein || drillHardness >= 3 ? 2 : 1, 178, 3.3, 'spark');
         }
       } else {
         p.continuousDrillSec = Math.max(0, p.continuousDrillSec - dt * 2);
         p.spinPhase += dt * 14;
       }
     } else {
+      const recAlpha = 1 - Math.exp(-8.5 * dt);
+      p.drillSlowMult = (p.drillSlowMult !== undefined ? p.drillSlowMult : 1) + (1 - (p.drillSlowMult !== undefined ? p.drillSlowMult : 1)) * recAlpha;
       p.continuousDrillSec = Math.max(0, p.continuousDrillSec - dt * 2);
       p.spinPhase += dt * 6;
     }
@@ -3330,7 +3462,7 @@ window.MineGame = {
       const soundOn = !window.AppState || window.AppState.save.soundOn;
       window.GameAudio.setMuted(!soundOn);
       const speedRatio = Math.min(1, Math.hypot(p.vx, p.vy) / Math.max(1, p.moveSpeedPx));
-      const hardLvl = drillingStone ? 3 : (p.drillingBlock ? 1.6 : 1);
+      const hardLvl = drillingHardRock ? 3 : (p.drillingBlock ? (hitRelTier >= 1 ? 2.1 : 1.5) : 1);
       window.GameAudio.updateDrillLoop(soundOn && this.active && !this.paused, Boolean(p.drillingBlock), hardLvl, p.heat || 0, isBoosting, speedRatio);
     }
 
@@ -3344,7 +3476,7 @@ window.MineGame = {
     const curDepthM = Math.max(0, Math.floor(p.y / TILE) - st.surfaceOffset + 1);
     if (curDepthM > st.maxDepthReached) st.maxDepthReached = curDepthM;
 
-    // Зависання зараховується ЛИШЕ якщо вперто довбати Камінь (50 ХП) слабким буром або взагалі стояти без руху й копки > 6.5 сек!
+    // Зависання зараховується ЛИШЕ якщо вперто довбати надто міцну породу слабким буром або стояти без руху й копки > 6.5 сек!
     const movedFromAnchor = Math.hypot(p.x - p.lastProgressPos.x, p.y - p.lastProgressPos.y);
     if (movedFromAnchor > TILE * 0.65) {
       p.lastProgressPos.x = p.x;
@@ -3353,7 +3485,7 @@ window.MineGame = {
     } else if (!p.drillingBlock) {
       p.lowMoveSec += dt;
     }
-    p.stallOnStoneSec = drillingStone ? p.stallOnStoneSec + dt : Math.max(0, p.stallOnStoneSec - dt * 1.6);
+    p.stallOnStoneSec = stallingHardRock ? p.stallOnStoneSec + dt : Math.max(0, p.stallOnStoneSec - dt * 1.6);
 
     // Модульний бур: перегрів, сліди гусениць (шар 1) та іскри з вістря (шар 6)
     p.heat = Math.min(1, p.continuousDrillSec / 4);
@@ -5849,7 +5981,7 @@ window.MineGame = {
       }
     }
 
-    // Фізичні частинки (обертові осколки, іскри, дим) та написи
+    // Фізичні частинки (2.5D підстрибування по дузі Z + відскок від підлоги) та написи
     const dragPow = Math.max(0.5, dt * 60);
     for (let i = st.particles.length - 1; i >= 0; i--) {
       const pt = st.particles[i];
@@ -5858,9 +5990,74 @@ window.MineGame = {
       const df = Math.pow(pt.drag || 0.9, dragPow);
       pt.vx *= df;
       pt.vy *= df;
+      if (pt.kind === 'shard' || pt.kind === 'casing') {
+        pt.vz = (pt.vz || 0) - 560 * dt;
+        pt.z = (pt.z || 0) + pt.vz * dt;
+        if (pt.z < 0) {
+          pt.z = 0;
+          if (Math.abs(pt.vz) > 42) {
+            pt.vz = -pt.vz * 0.44;
+            pt.vx *= 0.74;
+            pt.vy *= 0.74;
+          } else {
+            pt.vz = 0;
+          }
+        }
+      }
       if (pt.vrot) pt.rot = (pt.rot || 0) + pt.vrot * dt;
       pt.life -= dt;
       if (pt.life <= 0) st.particles.splice(i, 1);
+    }
+
+    // Золоті й янтарні самородки: підстрибують по 2.5D-дузі з відскоком і з прискоренням примагнічуються в корпус бура!
+    if (st.nuggetSfxCd > 0) st.nuggetSfxCd = Math.max(0, st.nuggetSfxCd - dt);
+    if (p.nuggetFlash > 0) p.nuggetFlash = Math.max(0, p.nuggetFlash - dt);
+    if (st.goldNuggets && st.goldNuggets.length > 0) {
+      for (let i = st.goldNuggets.length - 1; i >= 0; i--) {
+        const n = st.goldNuggets[i];
+        n.age += dt;
+        n.rot += n.vrot * dt;
+        if (n.delay > 0) {
+          n.delay -= dt;
+          n.x += n.vx * dt;
+          n.y += n.vy * dt;
+          const ndf = Math.pow(0.92, dragPow);
+          n.vx *= ndf;
+          n.vy *= ndf;
+          n.vz = (n.vz || 0) - 640 * dt;
+          n.z = (n.z || 0) + n.vz * dt;
+          if (n.z < 0) {
+            n.z = 0;
+            n.vz = Math.abs(n.vz) > 45 ? -n.vz * 0.48 : 0;
+            n.vx *= 0.76;
+            n.vy *= 0.76;
+          }
+        } else {
+          const dx = p.x - n.x;
+          const dy = p.y - n.y;
+          const d = Math.hypot(dx, dy);
+          if (d <= 22 || n.age > 2.0) {
+            st.goldNuggets.splice(i, 1);
+            p.nuggetFlash = 0.14;
+            this.spawnParticles(p.x + (Math.random() - 0.5) * 14, p.y + (Math.random() - 0.5) * 14, n.isAmber ? '#fdba74' : '#fef08a', 2, 95, 2.8, 'spark');
+            if (st.nuggetSfxCd <= 0) {
+              st.nuggetSfxCd = 0.048;
+              const pitch = (n.isAmber ? 780 : 660) + Math.min(280, Math.floor(n.age * 320));
+              this.beep(pitch, 0.055, 'triangle', 0.036, 120);
+            }
+            continue;
+          }
+          const nx = dx / Math.max(0.001, d);
+          const ny = dy / Math.max(0.001, d);
+          const pullSpd = Math.min(920, 310 + n.age * 1180);
+          const steer = Math.min(1, dt * (11 + n.age * 14));
+          n.vx += (nx * pullSpd - n.vx) * steer;
+          n.vy += (ny * pullSpd - n.vy) * steer;
+          n.x += n.vx * dt;
+          n.y += n.vy * dt;
+          n.z = (n.z || 0) + (8 - (n.z || 0)) * Math.min(1, dt * 10);
+        }
+      }
     }
     for (let i = st.floaters.length - 1; i >= 0; i--) {
       const fl = st.floaters[i];
@@ -5950,7 +6147,22 @@ window.MineGame = {
     if (tfImg && !this.tunnelFloorFromArt) {
       const c = document.createElement('canvas');
       c.width = 256; c.height = 256;
-      c.getContext('2d').drawImage(tfImg, 0, 0, 256, 256);
+      const tctx = c.getContext('2d');
+      tctx.drawImage(tfImg, 0, 0, 256, 256);
+      // Приглушений пильно-коричневий/сланцевий відтінок (орієнтир #38302A) для чіткого контрасту жуків і слідів гусениць
+      try {
+        const imgData = tctx.getImageData(0, 0, 256, 256);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          d[i]     = Math.min(255, Math.round(d[i] * 0.92 + 12));
+          d[i + 1] = Math.min(255, Math.round(d[i + 1] * 0.96 + 12));
+          d[i + 2] = Math.min(255, Math.round(d[i + 2] * 1.02 + 12));
+        }
+        tctx.putImageData(imgData, 0, 0);
+      } catch (e) {
+        tctx.fillStyle = 'rgba(138, 122, 108, 0.24)';
+        tctx.fillRect(0, 0, 256, 256);
+      }
       this.tunnelFloorPat = ctx.createPattern(c, 'repeat');
       this.tunnelFloorFromArt = true;
     }
@@ -5963,10 +6175,21 @@ window.MineGame = {
       this.wallPlateFromArt = true;
     }
     if (!this.tunnelFloorPat) {
-      this.tunnelFloorPat = '#1b1511';
+      this.tunnelFloorPat = '#38302a';
     }
     if (!this.wallPlatePat) {
       this.wallPlatePat = '#1b2027';
+    }
+  },
+
+  markChunkDirty(r) {
+    const st = this.state;
+    if (!st || !st.chunks) return;
+    const cMin = Math.max(0, Math.floor((r - 1) / CHUNK_ROWS));
+    const cMax = Math.floor((r + 1) / CHUNK_ROWS);
+    for (let ci = cMin; ci <= cMax; ci++) {
+      const chunk = st.chunks.get(ci);
+      if (chunk) chunk.needsRebuild = true;
     }
   },
 
@@ -6002,7 +6225,7 @@ window.MineGame = {
   stampChunkCarve(wx, wy, radius) {
     const st = this.state;
     if (!st || !st.chunks) return;
-    const pad = radius + 14;
+    const pad = radius + 12;
     const cMin = Math.max(0, Math.floor((wy - pad) / (CHUNK_ROWS * TILE)));
     const cMax = Math.floor((wy + pad) / (CHUNK_ROWS * TILE));
     for (let ci = cMin; ci <= cMax; ci++) {
@@ -6011,23 +6234,19 @@ window.MineGame = {
       const ly = wy - ci * CHUNK_ROWS * TILE;
       const cctx = chunk.ctx;
       cctx.save();
-      // 1) Об'ємна 3D-кромка тунелю: широке AO-затемнення, теплий верхньо-лівий блік сколу та глибока тінь обриву
+      // 1) Чіткий об'ємний ободок-кромка породи по краю тунелю (замість розмитої чорної тіні)
       cctx.globalCompositeOperation = 'source-atop';
-      cctx.fillStyle = 'rgba(6, 4, 2, 0.24)';
+      cctx.fillStyle = 'rgba(20, 14, 9, 0.26)';
       cctx.beginPath();
-      cctx.arc(wx + 1.5, ly + 2.6, radius + 11.5, 0, Math.PI * 2);
+      cctx.arc(wx + 0.9, ly + 1.3, radius + 6.4, 0, Math.PI * 2);
       cctx.fill();
-      cctx.fillStyle = 'rgba(255, 228, 182, 0.20)';
+      cctx.fillStyle = 'rgba(244, 218, 178, 0.36)';
       cctx.beginPath();
-      cctx.arc(wx - 1.6, ly - 2.8, radius + 6.4, 0, Math.PI * 2);
+      cctx.arc(wx - 1.3, ly - 1.6, radius + 4.4, 0, Math.PI * 2);
       cctx.fill();
-      cctx.fillStyle = 'rgba(10, 6, 4, 0.52)';
+      cctx.fillStyle = 'rgba(24, 16, 11, 0.84)';
       cctx.beginPath();
-      cctx.arc(wx + 0.8, ly + 1.6, radius + 7.6, 0, Math.PI * 2);
-      cctx.fill();
-      cctx.fillStyle = 'rgba(6, 4, 2, 0.86)';
-      cctx.beginPath();
-      cctx.arc(wx, ly + 0.4, radius + 4.0, 0, Math.PI * 2);
+      cctx.arc(wx + 0.5, ly + 0.7, radius + 2.3, 0, Math.PI * 2);
       cctx.fill();
       // 2) Плавний органічний виріз породи
       cctx.globalCompositeOperation = 'destination-out';
@@ -6257,19 +6476,55 @@ window.MineGame = {
     return cv;
   },
 
+  getRockPatternCanvas(bType) {
+    if (!this._rockCanvasCache) this._rockCanvasCache = {};
+    const def = BLOCK_DEFS[bType] || BLOCK_DEFS[B_SAND];
+    const img = (def.asset && window.getLoadedImage(def.asset)) || this.getDeepRockTexture(bType, def);
+    const cached = this._rockCanvasCache[bType];
+    if (cached && cached.img === img) return cached.canvas;
+    const S = 288; // 6 * TILE (48px) — безшовний 1:1 світовий масштаб
+    const cv = document.createElement('canvas');
+    cv.width = S;
+    cv.height = S;
+    const tctx = cv.getContext('2d');
+    if (img && (img.naturalWidth || img.width) > 0) {
+      tctx.drawImage(img, 0, 0, S, S);
+    } else {
+      tctx.fillStyle = def.fill;
+      tctx.fillRect(0, 0, S, S);
+    }
+    this._rockCanvasCache[bType] = { img, canvas: cv };
+    return cv;
+  },
+
   ensureChunk(chunkIdx) {
     const st = this.state;
-    const artReadyKey =
-      (window.getLoadedImage('blocks.sand') ? '1' : '0') +
-      (window.getLoadedImage('blocks.clay') ? '1' : '0') +
-      (window.getLoadedImage('blocks.gravel') ? '1' : '0') +
-      (window.getLoadedImage('blocks.stone') ? '1' : '0');
-
-    const existing = st.chunks.get(chunkIdx);
-    if (existing && existing.artReadyKey === artReadyKey) return existing;
-
     const r0 = chunkIdx * CHUNK_ROWS;
     const r1 = Math.min(st.totalRows, r0 + CHUNK_ROWS);
+    const rCheckStart = Math.max(st.surfaceOffset, r0 - 2);
+    const rCheckEnd = Math.min(st.totalRows - 1, r1 + 1);
+
+    // Збираємо ключ готовності ВСІХ порід, що реально присутні в цьому чанку та сусідніх рядах
+    const seenTypes = new Set();
+    for (let r = rCheckStart; r <= rCheckEnd; r++) {
+      const row = st.grid[r];
+      if (!row) continue;
+      for (let c = 1; c < st.totalCols - 1; c++) {
+        const bt = row[c].type;
+        if (bt > 0 && bt !== B_WALL) seenTypes.add(bt);
+      }
+    }
+    let artReadyKey = '';
+    const sortedTypes = Array.from(seenTypes).sort((a, b) => a - b);
+    for (let i = 0; i < sortedTypes.length; i++) {
+      const bt = sortedTypes[i];
+      const def = BLOCK_DEFS[bt];
+      artReadyKey += `${bt}:${(def && def.asset && window.getLoadedImage(def.asset)) ? 1 : 0},`;
+    }
+
+    const existing = st.chunks.get(chunkIdx);
+    if (existing && !existing.needsRebuild && existing.artReadyKey === artReadyKey) return existing;
+
     const chunkW = st.totalCols * TILE;
     const chunkH = Math.max(TILE, (r1 - r0) * TILE);
 
@@ -6279,142 +6534,148 @@ window.MineGame = {
     const cctx = canvas.getContext('2d');
     cctx.clearRect(0, 0, chunkW, chunkH);
 
-    // М'який буфер для плавного розтушовування переходів між породами (без різких круглих латок!)
-    if (!this._blobScratch || this._blobScratch.width !== 108) {
-      const sc = document.createElement('canvas');
-      sc.width = 108;
-      sc.height = 108;
-      this._blobScratch = sc;
-      this._blobCtx = sc.getContext('2d');
-    }
-    const bScr = this._blobScratch;
-    const bCtx = this._blobCtx;
-
-    // 1) Малюємо суцільні безшовні шари породи з м'якими градієнтними вкрапленнями
-    const tilesPerTex = 6;
-    const drawRockTile = (bType, r, c, x, ly, asBlob) => {
-      const def = BLOCK_DEFS[bType] || BLOCK_DEFS[B_SAND];
-      const img = def.asset ? window.getLoadedImage(def.asset) : this.getDeepRockTexture(bType, def);
-      const imgW = img ? (img.naturalWidth || img.width) : 0;
-      const imgH = img ? (img.naturalHeight || img.height) : 0;
-      if (asBlob) {
-        const j = (((r * 73856093) ^ (c * 19349663)) & 7) - 3.5;
-        const size = 102;
-        bCtx.clearRect(0, 0, 108, 108);
-        bCtx.save();
-        bCtx.globalCompositeOperation = 'source-over';
-        if (img && imgW > 0 && imgH > 0) {
-          const sw = imgW / tilesPerTex;
-          const sh = imgH / tilesPerTex;
-          const tsx = (c % tilesPerTex) * sw;
-          const tsy = (r % tilesPerTex) * sh;
-          bCtx.drawImage(img, tsx, tsy, sw, sh, 3, 3, size, size);
-        } else {
-          bCtx.fillStyle = def.fill;
-          bCtx.fillRect(3, 3, size, size);
-        }
-        // М'яка радіальна альфа-маска: центр насичений, краї плавно розчиняються
-        bCtx.globalCompositeOperation = 'destination-in';
-        const grad = bCtx.createRadialGradient(54, 54, 14, 54, 54, 51);
-        grad.addColorStop(0, 'rgba(0,0,0,0.95)');
-        grad.addColorStop(0.52, 'rgba(0,0,0,0.60)');
-        grad.addColorStop(0.82, 'rgba(0,0,0,0.18)');
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        bCtx.fillStyle = grad;
-        bCtx.fillRect(0, 0, 108, 108);
-        bCtx.restore();
-        cctx.drawImage(bScr, x + TILE * 0.5 - 54 + j * 1.6, ly + TILE * 0.5 - 54 - j * 1.2);
-        return;
-      }
-      cctx.save();
-      if (img && imgW > 0 && imgH > 0) {
-        const sw = imgW / tilesPerTex;
-        const sh = imgH / tilesPerTex;
-        const tsx = (c % tilesPerTex) * sw;
-        const tsy = (r % tilesPerTex) * sh;
-        cctx.drawImage(img, tsx, tsy, sw, sh, x, ly, TILE + 0.5, TILE + 0.5);
-      } else {
-        cctx.fillStyle = def.fill;
-        cctx.fillRect(x, ly, TILE + 0.5, TILE + 0.5);
-      }
-      cctx.restore();
+    // Локальний кеш CanvasPattern для цього контексту (1:1 безшовна заливка без квадратних стиків)
+    const patCache = {};
+    const getPat = (bType) => {
+      if (patCache[bType] !== undefined) return patCache[bType];
+      const cv = this.getRockPatternCanvas(bType);
+      const p = cctx.createPattern(cv, 'repeat');
+      patCache[bType] = p;
+      return p;
     };
 
-    let prevDomType = null;
-    for (let r = r0; r < r1; r++) {
-      if (r < st.surfaceOffset) continue;
-      const ly = (r - r0) * TILE;
-      // Визначаємо домінуючу породу ряду, щоб суцільний фон був 100% безшовним
+    // Детермінована домінуюча порода ряду (однакова в сусідніх чанках)
+    const domCache = {};
+    const getRowDomType = (rowIdx) => {
+      if (domCache[rowIdx] !== undefined) return domCache[rowIdx];
+      const row = st.grid[rowIdx];
+      if (!row || rowIdx < st.surfaceOffset) { domCache[rowIdx] = B_SAND; return B_SAND; }
       const counts = {};
       let domType = B_SAND, domCnt = 0;
       for (let c = 1; c < st.totalCols - 1; c++) {
-        const bt = st.grid[r][c].type;
+        const bt = row[c].type;
         if (bt > 0 && bt !== B_WALL) {
           counts[bt] = (counts[bt] || 0) + 1;
           if (counts[bt] > domCnt) { domCnt = counts[bt]; domType = bt; }
         }
       }
-      for (let c = 1; c < st.totalCols - 1; c++) {
-        if (st.grid[r][c].type === B_WALL) continue;
-        drawRockTile(domType, r, c, c * TILE, ly, false);
+      domCache[rowIdx] = domType;
+      return domType;
+    };
+
+    const chunkY = r0 * TILE;
+    const playLeft = TILE;
+    const playW = (st.totalCols - 2) * TILE;
+
+    // 1а) Суцільна безшовна заливка базових шарів породи в єдиній світовій системі координат (без потайлового обрізання!)
+    cctx.save();
+    cctx.translate(0, -chunkY);
+    let runStartR = -1;
+    let runType = -1;
+    const flushBaseRun = (endR) => {
+      if (runStartR < 0 || runType <= 0) return;
+      const pat = getPat(runType);
+      cctx.fillStyle = pat || (BLOCK_DEFS[runType] ? BLOCK_DEFS[runType].fill : '#57534e');
+      cctx.fillRect(playLeft, runStartR * TILE, playW, (endR - runStartR) * TILE);
+      runStartR = -1;
+      runType = -1;
+    };
+    for (let r = r0; r < r1; r++) {
+      if (r < st.surfaceOffset) continue;
+      // Перевіряємо чи ряд не є нижнім незруйновним дном (B_WALL)
+      if (r >= st.totalRows - 1) {
+        flushBaseRun(r);
+        continue;
       }
-      // М'яке зшивання горизонтального стику, якщо змінився домінуючий шар
-      if (prevDomType !== null && prevDomType !== domType) {
-        for (let c = 1; c < st.totalCols - 1; c += 1) {
-          if (st.grid[r][c].type !== B_WALL) {
-            drawRockTile(prevDomType, r, c, c * TILE, ly - TILE * 0.45, true);
-          }
-        }
-      }
-      prevDomType = domType;
-      // Накладаємо вкраплення іншої породи (перехід шарів) м'якими органічними плямами
-      for (let c = 1; c < st.totalCols - 1; c++) {
-        const bt = st.grid[r][c].type;
-        if (bt > 0 && bt !== B_WALL && bt !== domType) {
-          drawRockTile(bt, r, c, c * TILE, ly, true);
-        }
+      const domType = getRowDomType(r);
+      if (domType !== runType) {
+        flushBaseRun(r);
+        runStartR = r;
+        runType = domType;
       }
     }
+    flushBaseRun(Math.min(r1, st.totalRows - 1));
 
-    // 1б) Макро-антитайлінг породи: природні геологічні перепади тону та тіні без повторюваної сітки
-    cctx.save();
+    // 1б) Природні хвилясті геологічні межі між шарами та органічні виходи інших порід (без розмитих градієнтних плям і без обрізання по сітці!)
     cctx.globalCompositeOperation = 'source-atop';
-    const patchStep = 3;
-    for (let pr = Math.floor(r0 / patchStep) * patchStep; pr < r1 + patchStep; pr += patchStep) {
-      if (pr < st.surfaceOffset) continue;
-      for (let pc = 1; pc < st.totalCols - 1; pc += patchStep) {
-        const h = Math.imul(pr * 374761393 + pc * 668265263, 1274126177) >>> 0;
-        const jx = ((h & 255) / 255 - 0.5) * TILE * 2.2;
-        const jy = (((h >> 8) & 255) / 255 - 0.5) * TILE * 2.2;
-        const rad = TILE * (1.8 + (((h >> 16) & 255) / 255) * 1.7);
-        const px = pc * TILE + jx;
-        const py = (pr - r0) * TILE + jy;
-        const isWarm = (h & 512) !== 0;
-        const g = cctx.createRadialGradient(px, py, rad * 0.12, px, py, rad);
-        if (isWarm) {
-          g.addColorStop(0, 'rgba(255, 224, 175, 0.065)');
-          g.addColorStop(1, 'rgba(255, 224, 175, 0)');
-        } else {
-          g.addColorStop(0, 'rgba(8, 5, 4, 0.17)');
-          g.addColorStop(1, 'rgba(8, 5, 4, 0)');
-        }
-        cctx.fillStyle = g;
+    const seamStep = 16;
+    const playRight = playLeft + playW;
+    for (let r = Math.max(st.surfaceOffset + 1, rCheckStart); r <= Math.min(st.totalRows - 2, rCheckEnd); r++) {
+      const prevDom = getRowDomType(r - 1);
+      const curDom = getRowDomType(r);
+      if (prevDom === curDom) continue;
+      const baseY = r * TILE;
+      if (baseY + 34 < chunkY || baseY - 34 > chunkY + chunkH) continue;
+      // Верхній шар хвилясто заходить униз
+      const patPrev = getPat(prevDom);
+      cctx.fillStyle = patPrev || (BLOCK_DEFS[prevDom] ? BLOCK_DEFS[prevDom].fill : '#57534e');
+      cctx.beginPath();
+      cctx.moveTo(playLeft, baseY - 28);
+      for (let wx = playLeft; wx <= playRight; wx += seamStep) {
+        const wy = baseY + Math.sin(wx * 0.017 + r * 1.9) * 14 + Math.cos(wx * 0.043 - r * 0.8) * 7 + Math.sin(wx * 0.088 + r * 3.1) * 3.5;
+        cctx.lineTo(wx, wy);
+      }
+      cctx.lineTo(playRight, baseY - 28);
+      cctx.closePath();
+      cctx.fill();
+
+      // Нижній шар хвилясто заходить угору
+      const patCur = getPat(curDom);
+      cctx.fillStyle = patCur || (BLOCK_DEFS[curDom] ? BLOCK_DEFS[curDom].fill : '#57534e');
+      cctx.beginPath();
+      cctx.moveTo(playLeft, baseY + 28);
+      for (let wx = playLeft; wx <= playRight; wx += seamStep) {
+        const wy = baseY + Math.sin(wx * 0.017 + r * 1.9) * 14 + Math.cos(wx * 0.043 - r * 0.8) * 7 + Math.sin(wx * 0.088 + r * 3.1) * 3.5;
+        cctx.lineTo(wx, wy);
+      }
+      cctx.lineTo(playRight, baseY + 28);
+      cctx.closePath();
+      cctx.fill();
+    }
+
+    // Органічні скельні включення (жили іншої породи без розмитих градієнтних кругів)
+    for (let r = rCheckStart; r <= Math.min(st.totalRows - 2, rCheckEnd); r++) {
+      const row = st.grid[r];
+      if (!row) continue;
+      const domType = getRowDomType(r);
+      const cyBase = (r + 0.5) * TILE;
+      if (cyBase + 46 < chunkY || cyBase - 46 > chunkY + chunkH) continue;
+      for (let c = 1; c < st.totalCols - 1; c++) {
+        const bt = row[c].type;
+        if (bt <= 0 || bt === B_WALL || bt === domType) continue;
+        const h = Math.imul(r * 73856093 ^ c * 19349663, 2654435761) >>> 0;
+        const jx = (((h & 255) / 255) - 0.5) * 14;
+        const jy = ((((h >> 8) & 255) / 255) - 0.5) * 14;
+        const cx = (c + 0.5) * TILE + jx;
+        const cy = cyBase + jy;
+        const baseRad = 27 + (((h >> 16) & 63) / 63) * 10;
+        const pat = getPat(bt);
+        cctx.fillStyle = pat || (BLOCK_DEFS[bt] ? BLOCK_DEFS[bt].fill : '#57534e');
         cctx.beginPath();
-        cctx.arc(px, py, rad, 0, Math.PI * 2);
+        const verts = 10;
+        for (let vi = 0; vi < verts; vi++) {
+          const ang = (vi / verts) * Math.PI * 2 + ((h >> 22) & 15) * 0.08;
+          const n = Math.sin(ang * 3 + (h & 31)) * 0.16 + Math.cos(ang * 2 - ((h >> 5) & 31)) * 0.12;
+          const rr = baseRad * (1 + n);
+          const vx = cx + Math.cos(ang) * rr;
+          const vy = cy + Math.sin(ang) * rr;
+          if (vi === 0) cctx.moveTo(vx, vy);
+          else cctx.lineTo(vx, vy);
+        }
+        cctx.closePath();
         cctx.fill();
       }
     }
     cctx.restore();
 
-    // 2) Вирізаємо всі прориті мікро-комірки (subHp === 0) плавними органічними колами + 3D-кромкою!
+    // 2) Вирізаємо всі прориті мікро-комірки (subHp === 0) плавними органічними колами + чітким ободком-кромкою породи!
     const subHp = st.subHp;
     const subCols = st.subCols;
     const subRows = st.subRows;
     const sr0 = Math.max(st.surfaceOffset * SUB, r0 * SUB - 2);
     const sr1 = Math.min(subRows - 1, r1 * SUB + 2);
-    const chunkY = r0 * TILE;
 
-    // Збираємо граничні порожні мікро-комірки один раз для тришарового 3D-скосу
+    // Збираємо граничні порожні мікро-комірки один раз для чіткого 3D-ободка породи
     const rimPts = [];
     for (let sr = sr0; sr <= sr1; sr++) {
       const rowOff = sr * subCols;
@@ -6433,33 +6694,33 @@ window.MineGame = {
     cctx.save();
     cctx.globalCompositeOperation = 'source-atop';
     if (rimPts.length > 0) {
-      // Прохід 2а-1: м'яке широке AO-затемнення навколо печер і тунелів
-      cctx.fillStyle = 'rgba(6, 4, 2, 0.28)';
+      // Прохід 2а-1: компактне заземлення кромки без широкої чорної розмитої тіні
+      cctx.fillStyle = 'rgba(20, 14, 9, 0.26)';
       cctx.beginPath();
       for (let i = 0; i < rimPts.length; i += 2) {
-        const wx = rimPts[i] + 1.4, ly = rimPts[i + 1] + 2.2;
-        cctx.moveTo(wx + 23.5, ly);
-        cctx.arc(wx, ly, 23.5, 0, Math.PI * 2);
+        const wx = rimPts[i] + 1.0, ly = rimPts[i + 1] + 1.4;
+        cctx.moveTo(wx + 19.0, ly);
+        cctx.arc(wx, ly, 19.0, 0, Math.PI * 2);
       }
       cctx.fill();
 
-      // Прохід 2а-2: теплий верхньо-лівий блік сколу породи (псевдо-3D об'єм)
-      cctx.fillStyle = 'rgba(255, 228, 182, 0.19)';
+      // Прохід 2а-2: чіткий світлий обідок-скол породи по контуру вирізаного тунелю (об'єм!)
+      cctx.fillStyle = 'rgba(244, 218, 178, 0.36)';
       cctx.beginPath();
       for (let i = 0; i < rimPts.length; i += 2) {
-        const wx = rimPts[i] - 1.8, ly = rimPts[i + 1] - 2.6;
-        cctx.moveTo(wx + 18.2, ly);
-        cctx.arc(wx, ly, 18.2, 0, Math.PI * 2);
+        const wx = rimPts[i] - 1.4, ly = rimPts[i + 1] - 1.7;
+        cctx.moveTo(wx + 16.6, ly);
+        cctx.arc(wx, ly, 16.6, 0, Math.PI * 2);
       }
       cctx.fill();
 
-      // Прохід 2а-3: глибока темна кромка обриву
-      cctx.fillStyle = 'rgba(7, 4, 2, 0.84)';
+      // Прохід 2а-3: виразна темна кромка зрізу породи на самому стику з підлогою
+      cctx.fillStyle = 'rgba(24, 16, 11, 0.84)';
       cctx.beginPath();
       for (let i = 0; i < rimPts.length; i += 2) {
-        const wx = rimPts[i], ly = rimPts[i + 1] + 0.5;
-        cctx.moveTo(wx + 16.8, ly);
-        cctx.arc(wx, ly, 16.8, 0, Math.PI * 2);
+        const wx = rimPts[i] + 0.5, ly = rimPts[i + 1] + 0.7;
+        cctx.moveTo(wx + 14.8, ly);
+        cctx.arc(wx, ly, 14.8, 0, Math.PI * 2);
       }
       cctx.fill();
     }
@@ -6483,7 +6744,7 @@ window.MineGame = {
     cctx.fill();
     cctx.restore();
 
-    const chunkObj = { canvas, ctx: cctx, artReadyKey, chunkY };
+    const chunkObj = { canvas, ctx: cctx, artReadyKey, chunkY, dirty: true, needsRebuild: false };
     st.chunks.set(chunkIdx, chunkObj);
 
     // Вивантажуємо далекі чанки, щоб економити пам'ять на телефоні
@@ -6524,7 +6785,7 @@ window.MineGame = {
     const endC = Math.min(st.totalCols - 1, Math.ceil((st.camX + w / 2) / TILE) + 1);
 
     // 1) Безшовна текстура підземної породи-підлоги (відкривається під кожним зруйнованим шаром!)
-    ctx.fillStyle = this.tunnelFloorPat || '#1b1511';
+    ctx.fillStyle = this.tunnelFloorPat || '#38302a';
     ctx.fillRect(startC * TILE, startR * TILE, (endC - startC + 1) * TILE, (endR - startR + 1) * TILE);
 
     // 2) Стартовий індустріальний шлюз спуску з анімованими броневоротами (ряди 0..surfaceOffset-1)
@@ -7452,14 +7713,17 @@ window.MineGame = {
     // 360°-стрілки Радарної вишки навколо бура (сундуки, жили, нори, артефакти)
     const rLvl = st.radarLvl || 0;
     const drawBeacon = (tx, ty, color, distPx, size = 7.5) => {
+      const d = Math.hypot(tx - p.x, ty - p.y);
       const ang = Math.atan2(ty - p.y, tx - p.x);
-      const mx = p.x + Math.cos(ang) * distPx;
-      const my = p.y + Math.sin(ang) * distPx;
+      const mx = p.x + Math.cos(ang) * (distPx + 28);
+      const my = p.y + Math.sin(ang) * (distPx + 28);
+      const distAlpha = d > 420 ? Math.max(0.42, 0.85 - (d - 420) / 900) : 0.88;
       ctx.save();
+      ctx.globalAlpha = distAlpha;
       ctx.translate(mx, my);
       ctx.rotate(ang);
       ctx.fillStyle = color;
-      ctx.strokeStyle = 'rgba(12, 10, 9, 0.85)';
+      ctx.strokeStyle = 'rgba(12, 10, 9, 0.82)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(size, 0);
@@ -7523,11 +7787,54 @@ window.MineGame = {
       }
     }
 
-    // Частинки та написи
+    // Блискучі золоті/янтарні 2.5D самородки, що підстрибують над тінню й летять у корпус бура
+    if (st.goldNuggets && st.goldNuggets.length > 0) {
+      for (const n of st.goldNuggets) {
+        const z = Math.max(0, n.z || 0);
+        const s = n.size || 5.2;
+        const shScale = Math.max(0.45, 1 - z / 72);
+        ctx.save();
+        ctx.fillStyle = `rgba(10, 7, 5, ${(0.45 * shScale).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(n.x, n.y + 4, s * 1.1 * shScale, s * 0.58 * shScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.translate(n.x, n.y - z);
+        ctx.rotate(n.rot);
+        ctx.fillStyle = n.isAmber ? '#fb923c' : '#facc15';
+        ctx.strokeStyle = '#fef9c3';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(s, 0);
+        ctx.lineTo(s * 0.25, -s * 0.85);
+        ctx.lineTo(-s * 0.85, -s * 0.45);
+        ctx.lineTo(-s * 0.65, s * 0.72);
+        ctx.lineTo(s * 0.4, s * 0.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(s * 0.15, -s * 0.2, s * 0.26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 2.5D частинки з дугою підстрибування та маленькою тінню на підлозі
     for (const pt of st.particles) {
-      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      const a = Math.max(0, pt.life / Math.max(0.01, pt.maxLife));
+      const z = Math.max(0, pt.z || 0);
+      if (pt.kind === 'shard' || pt.kind === 'casing') {
+        const shS = Math.max(0.45, 1 - z / 68);
+        ctx.globalAlpha = a * 0.42 * shS;
+        ctx.fillStyle = '#0c0a09';
+        ctx.beginPath();
+        ctx.ellipse(pt.x, pt.y + 3, pt.size * 0.7 * shS, pt.size * 0.4 * shS, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = a;
       ctx.fillStyle = pt.color;
-      ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+      ctx.fillRect(pt.x - pt.size / 2, pt.y - z - pt.size / 2, pt.size, pt.size);
     }
     ctx.globalAlpha = 1;
 
@@ -7633,45 +7940,55 @@ window.MineGame = {
       ctx.restore();
     }
 
-    // Банер хвилі / боса / евакуації (нижче верхніх плашок HUD!)
-    if (st.eventBanner) {
+    // Банер хвилі / перегріву / боса / евакуації (основний рендер у DOM #hudEventBannerWrap строго нижче полоски XP!)
+    if (st.eventBanner && !document.getElementById('hudEventBannerWrap')) {
       const eb = st.eventBanner;
       const alpha = Math.min(1, eb.life * 1.4, (eb.maxLife - eb.life) * 4 + 0.1);
+      let bannerTop = 182;
+      const anchorEl = document.getElementById('mineHudXpWrap') || document.getElementById('mineHudTop');
+      if (anchorEl && this.canvas) {
+        const aRect = anchorEl.getBoundingClientRect();
+        const cvRect = this.canvas.getBoundingClientRect();
+        if (aRect.height > 0) bannerTop = Math.max(132, Math.round(aRect.bottom - cvRect.top + 14));
+      }
       ctx.save();
       ctx.globalAlpha = Math.max(0, alpha);
-      ctx.font = '900 16px system-ui, sans-serif';
-      const tw = ctx.measureText(eb.text).width + 32;
+      ctx.font = '900 15px system-ui, sans-serif';
+      const tw = Math.min(w - 24, ctx.measureText(eb.text).width + 28);
       const bx = (w - tw) / 2;
-      const by = 114;
-      ctx.fillStyle = 'rgba(12, 10, 9, 0.86)';
+      const by = bannerTop;
+      ctx.fillStyle = 'rgba(12, 10, 9, 0.88)';
       ctx.strokeStyle = eb.color || '#fbbf24';
-      ctx.lineWidth = 2;
-      ctx.fillRect(bx, by, tw, 34);
-      ctx.strokeRect(bx, by, tw, 34);
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(bx, by, tw, 32);
+      ctx.strokeRect(bx, by, tw, 32);
       ctx.fillStyle = eb.color || '#fbbf24';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(eb.text, w / 2, by + 17);
+      ctx.fillText(eb.text, w / 2, by + 16, tw - 14);
       ctx.restore();
     }
 
-    // Візуал плаваючого джойстика під пальцем (для гри однією рукою)
+    // Візуал плаваючого джойстика під пальцем (тонкий і напівпрозорий 30-40%, не перетягує увагу)
     if (this.pointer.active) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.30)';
+      ctx.fillStyle = 'rgba(12, 10, 9, 0.12)';
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.arc(this.pointer.startX, this.pointer.startY, 46, 0, Math.PI * 2);
+      ctx.arc(this.pointer.startX, this.pointer.startY, 44, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      const kx = this.pointer.startX + this.pointer.dx * this.pointer.mag * 46;
-      const ky = this.pointer.startY + this.pointer.dy * this.pointer.mag * 46;
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.85)';
+      const kx = this.pointer.startX + this.pointer.dx * this.pointer.mag * 36;
+      const ky = this.pointer.startY + this.pointer.dy * this.pointer.mag * 36;
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.34)';
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.38)';
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.arc(kx, ky, 19, 0, Math.PI * 2);
+      ctx.arc(kx, ky, 14, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
   },

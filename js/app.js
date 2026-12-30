@@ -1538,6 +1538,24 @@ window.AppUI = {
       }
     }
 
+    const bannerWrap = document.getElementById('hudEventBannerWrap');
+    const bannerEl = document.getElementById('hudEventBanner');
+    if (bannerWrap && bannerEl) {
+      const eb = st.eventBanner;
+      if (eb && eb.life > 0 && eb.text) {
+        const maxL = eb.maxLife || 3.6;
+        const bAlpha = Math.max(0, Math.min(1, eb.life * 2, (maxL - eb.life) * 5 + 0.15));
+        const col = eb.color || '#fde047';
+        if (bannerEl.textContent !== eb.text) bannerEl.textContent = eb.text;
+        bannerEl.style.color = col;
+        bannerEl.style.borderColor = col;
+        bannerWrap.style.opacity = bAlpha.toFixed(3);
+        bannerWrap.classList.remove('hidden');
+      } else {
+        bannerWrap.classList.add('hidden');
+      }
+    }
+
     const boostBtn = document.getElementById('hudBoostBtn');
     if (boostBtn) {
       boostBtn.style.opacity = p.boostCd <= 0 ? '1' : '0.62';
@@ -2384,18 +2402,29 @@ window.AppUI = {
             </div>
 
             <!-- 3 вбудовані капсули ресурсів (Золото / Злитки / Артефакти) строго по центру вікон -->
-            <div style="left:59.6%; top:24%; width:10.2%; height:52%;" class="absolute flex items-center justify-center gap-0.5 pointer-events-none">
-              ${window.UI_ICONS.coin}
-              <span class="text-[10px] sm:text-[11px] font-mono font-black text-amber-300 leading-none truncate">${save.gold}</span>
-            </div>
-            <div style="left:72.6%; top:24%; width:10.4%; height:52%;" class="absolute flex items-center justify-center gap-0.5 pointer-events-none">
-              ${window.UI_ICONS.ingot}
-              <span class="text-[10px] sm:text-[11px] font-mono font-black text-orange-300 leading-none truncate">${save.ingots || 0}</span>
-            </div>
-            <div style="left:85.4%; top:24%; width:10.2%; height:52%;" class="absolute flex items-center justify-center gap-0.5 pointer-events-none" title="3 = +1">
-              ${window.UI_ICONS.relic}
-              <span class="text-[10px] sm:text-[11px] font-mono font-black text-cyan-300 leading-none truncate">${save.artifacts.length}/3</span>
-            </div>
+            ${(() => {
+              const fmtRes = (v) => {
+                const n = Math.max(0, Math.floor(v || 0));
+                if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+                if (n >= 10000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+                return String(n);
+              };
+              const iconSm = (svg) => svg.replace('w-3.5 h-3.5', 'w-3 h-3 sm:w-3.5 sm:h-3.5');
+              return `
+                <div style="left:58.6%; top:24%; width:12.2%; height:52%;" class="absolute flex items-center justify-center gap-0.5 pointer-events-none" title="${save.gold}">
+                  ${iconSm(window.UI_ICONS.coin)}
+                  <span class="text-[9.5px] sm:text-[11px] font-mono font-black tracking-tighter text-amber-300 leading-none whitespace-nowrap">${fmtRes(save.gold)}</span>
+                </div>
+                <div style="left:71.8%; top:24%; width:11.8%; height:52%;" class="absolute flex items-center justify-center gap-0.5 pointer-events-none" title="${save.ingots || 0}">
+                  ${iconSm(window.UI_ICONS.ingot)}
+                  <span class="text-[9.5px] sm:text-[11px] font-mono font-black tracking-tighter text-orange-300 leading-none whitespace-nowrap">${fmtRes(save.ingots || 0)}</span>
+                </div>
+                <div style="left:84.8%; top:24%; width:11.2%; height:52%;" class="absolute flex items-center justify-center gap-0.5 pointer-events-none" title="3 = +1">
+                  ${iconSm(window.UI_ICONS.relic)}
+                  <span class="text-[9.5px] sm:text-[11px] font-mono font-black tracking-tighter text-cyan-300 leading-none whitespace-nowrap">${save.artifacts.length}/3</span>
+                </div>
+              `;
+            })()}
           </div>
         </header>
 
@@ -2507,40 +2536,78 @@ window.AppUI = {
     const world = document.getElementById('townWorld');
     if (!vp || !world) return;
 
-    const vw = vp.clientWidth || window.innerWidth;
-    const vh = vp.clientHeight || (window.innerHeight - 52);
-    // Масштабуємо велику карту так, щоб будівлі залишались великими і можна було вільно свайпати в усі боки
-    const baseW = 2350;
-    const baseH = 1008;
-    const scale = Math.max(vh / baseH, Math.min(1.12, Math.max(0.72, (vw * 1.72) / baseW)));
-    const worldW = Math.round(baseW * scale);
-    const worldH = Math.round(baseH * scale);
-    world.style.width = `${worldW}px`;
-    world.style.height = `${worldH}px`;
+    const layoutTown = (isInit) => {
+      const vpNow = document.getElementById('townViewport');
+      const worldNow = document.getElementById('townWorld');
+      if (!vpNow || !worldNow) return;
+      const vw = Math.min(vpNow.clientWidth || window.innerWidth, window.innerWidth);
+      const vh = Math.min(vpNow.clientHeight || (window.innerHeight - 62), window.innerHeight - 54);
+      // Масштабуємо велику карту так, щоб будівлі залишались великими і можна було вільно свайпати в усі боки
+      const baseW = 2350;
+      const baseH = 1008;
+      const scale = Math.max(vh / baseH, Math.min(1.12, Math.max(0.72, (vw * 1.72) / baseW)));
+      const worldW = Math.round(baseW * scale);
+      const worldH = Math.round(baseH * scale);
+      worldNow.style.width = `${worldW}px`;
+      worldNow.style.height = `${worldH}px`;
 
-    const clamp = (x, y) => {
-      const minX = Math.min(0, vw - worldW);
-      const minY = Math.min(0, vh - worldH);
-      return {
-        x: Math.max(minX, Math.min(0, x)),
-        y: Math.max(minY, Math.min(0, y))
+      const clamp = (x, y) => {
+        const minX = Math.min(0, vw - worldW);
+        const minY = Math.min(0, vh - worldH);
+        return {
+          x: Math.max(minX, Math.min(0, x)),
+          y: Math.max(minY, Math.min(0, y))
+        };
       };
+
+      if (!window.AppState.townCam || isInit) {
+        // Відкриваємо камеру так, щоб Спуск у шахту (30.8%) разом із повним підписом не зрізався лівим краєм, а Майстерня й Торговець залишались у кадрі
+        const defaultInitX = -(worldW * 0.372 - vw / 2);
+        const minMineScreenX = Math.min(vw * 0.42, 134);
+        const safeMineInitX = minMineScreenX - worldW * 0.308;
+        const initX = Math.max(defaultInitX, safeMineInitX);
+        const initY = -(worldH * 0.54 - vh * 0.52);
+        window.AppState.townCam = clamp(initX, initY);
+      } else {
+        window.AppState.townCam = clamp(window.AppState.townCam.x, window.AppState.townCam.y);
+      }
+
+      worldNow.style.transform = `translate3d(${window.AppState.townCam.x}px, ${window.AppState.townCam.y}px, 0)`;
+
+      // Пряма перевірка реального DOM-прямокутника підпису Шахти: гарантовано >= 12px від лівого краю!
+      if (isInit) {
+        const mineBtn = worldNow.querySelector('[data-building-id="mine"]');
+        const mineLabel = mineBtn && mineBtn.nextElementSibling;
+        if (mineLabel) {
+          const rect = mineLabel.getBoundingClientRect();
+          const vpRect = vpNow.getBoundingClientRect();
+          const leftMargin = rect.left - vpRect.left;
+          if (leftMargin < 12) {
+            window.AppState.townCam = clamp(window.AppState.townCam.x + (14 - leftMargin), window.AppState.townCam.y);
+            worldNow.style.transform = `translate3d(${window.AppState.townCam.x}px, ${window.AppState.townCam.y}px, 0)`;
+          }
+        }
+      }
+      return { vw, vh, worldW, worldH, clamp };
     };
 
-    if (!window.AppState.townCam) {
-      // Відкриваємо камеру по центру між Спуском (30.8%) та Майстернею (48.5%), щоб обидві будівлі й Торговець були в кадрі без свайпу!
-      const initX = -(worldW * 0.372 - vw / 2);
-      const initY = -(worldH * 0.54 - vh * 0.52);
-      window.AppState.townCam = clamp(initX, initY);
-    } else {
-      window.AppState.townCam = clamp(window.AppState.townCam.x, window.AppState.townCam.y);
+    const wasUnset = !window.AppState.townCam;
+    let dims = layoutTown(wasUnset);
+    if (!dims) return;
+    if (wasUnset) {
+      // Після асинхронного застосування стилів Tailwind повторно вирівнюємо стартову камеру
+      requestAnimationFrame(() => {
+        if (!document.getElementById('townWorld')) return;
+        const updated = layoutTown(true);
+        if (updated) dims = updated;
+      });
     }
 
+    const clamp = (x, y) => dims.clamp(x, y);
     const applyCam = () => {
       const c = window.AppState.townCam;
       world.style.transform = `translate3d(${c.x}px, ${c.y}px, 0)`;
     };
-    applyCam();
 
     let dragging = false;
     let movedDist = 0;
@@ -2630,20 +2697,38 @@ window.AppUI = {
     const boostBtnUrl = window.ASSET_PATHS.ui.boostBtn;
     const unit = window.I18N.lang === 'en' ? 'm' : 'м';
     const saveNow = window.AppState && window.AppState.save;
-    const initMp = window.getMineParams ? window.getMineParams(saveNow) : { surviveSec: 180, displayDepth: 150, rows: 150 };
+    const dailyInfo = saveNow && saveNow._dailyRun ? saveNow._dailyRun : null;
+    const initMp = window.getMineParams ? window.getMineParams(saveNow, dailyInfo ? dailyInfo.level : undefined) : { level: 1, surviveSec: 180, displayDepth: 150, rows: 150 };
     const initExtraSec = (window.getVaultBonuses && saveNow) ? (window.getVaultBonuses(saveNow).extraSec || 0) : 0;
     const initTimerStr = window.formatTimeMMSS ? window.formatTimeMMSS((initMp.surviveSec || 180) + initExtraSec) : '03:00';
     const initDepthMax = initMp.displayDepth || initMp.rows || 150;
 
+    // Точний стартовий HP та поріг XP одразу до першого кадру (нуль стрибків 100/100 -> 950/950!)
+    let initMaxHp = 100;
+    let initXpNeed = Math.round(90 + Math.min(90, Math.max(0, (initMp.level || 1) - 1) * 7));
+    if (saveNow) {
+      const rigClass = window.getSelectedRigClass ? window.getSelectedRigClass(saveNow) : { id: 'standard', hpMult: 1 };
+      const upg = window.getRigUpgrades ? window.getRigUpgrades(saveNow, rigClass.id) : (saveNow.upgrades || {});
+      const effLvl = (raw) => (window.getEffectiveUpgradeLevel ? window.getEffectiveUpgradeLevel(rigClass, raw || 0) : (raw || 0));
+      const achB = typeof window.getAchievementBonuses === 'function' ? window.getAchievementBonuses(saveNow) : { hpMult: 1 };
+      const vaultB = typeof window.getVaultBonuses === 'function' ? window.getVaultBonuses(saveNow) : { hpPct: 0 };
+      const skinTier = window.getSkinTierInfo ? window.getSkinTierInfo(saveNow).tier : 1;
+      const avgRigUpg = (effLvl(upg.drillDmg) + effLvl(upg.speed) + effLvl(upg.drillSize) + effLvl(upg.turretDmg)) / 4;
+      initMaxHp = Math.round((100 + (skinTier - 1) * 28 + avgRigUpg * 8) * (rigClass.hpMult || 1) * (achB.hpMult || 1) * (1 + (vaultB.hpPct || 0) / 100));
+      if (Array.isArray(saveNow.activeConsumables) && saveNow.activeConsumables.includes('repair_kit')) {
+        initMaxHp = Math.round(initMaxHp * 1.45);
+      }
+    }
+
     return `
       <div class="safe-inset-hud pointer-events-none absolute inset-0 flex flex-col justify-between z-10">
-        <div class="space-y-1 flex flex-col items-center">
+        <div id="mineHudTop" class="space-y-1 flex flex-col items-center">
           <div class="relative w-full max-w-[440px] aspect-[4.51/1] min-h-[62px] max-h-[80px] drop-shadow-[0_6px_16px_rgba(0,0,0,0.85)]" style="background-image:url('${mineHudUrl}'); background-size:100% 100%; background-repeat:no-repeat;">
             <!-- Ліве вікно: Корпус / ХП (точні координати 6.4%..44.3%) -->
             <div style="left:6.8%; top:25%; width:37.0%; height:50%;" class="absolute flex flex-col justify-center px-1.5">
               <div class="flex justify-between text-[10px] font-black text-stone-200 leading-none mb-1">
                 <span class="truncate">${t('hud.hull')}</span>
-                <span id="hudHpText" class="font-mono text-amber-200">100/100</span>
+                <span id="hudHpText" class="font-mono text-amber-200">${initMaxHp}/${initMaxHp}</span>
               </div>
               <div class="w-full h-2 rounded-sm bg-stone-900 border border-stone-700/80 overflow-hidden">
                 <div id="hudHpBar" class="h-full bg-gradient-to-r from-red-600 to-rose-400 transition-all duration-100" style="width:100%"></div>
@@ -2668,11 +2753,11 @@ window.AppUI = {
           </div>
 
           <!-- Полоска досвіду (мальована дизельпанк-рамка xp_bar_frame.webp) -->
-          <div class="relative w-full max-w-[440px] h-[24px] sm:h-[26px] drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]" style="background-image:url('assets/ui/xp_bar_frame.webp?v=${window.ASSET_VER}'); background-size:100% 100%; background-repeat:no-repeat;">
+          <div id="mineHudXpWrap" class="relative w-full max-w-[440px] h-[24px] sm:h-[26px] drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]" style="background-image:url('assets/ui/xp_bar_frame.webp?v=${window.ASSET_VER}'); background-size:100% 100%; background-repeat:no-repeat;">
             <div style="left:4.6%; right:4.6%; top:24%; bottom:24%;" class="absolute rounded-[2px] bg-stone-950/90 overflow-hidden">
               <div id="hudXpBar" class="h-full bg-gradient-to-r from-sky-600 via-cyan-400 to-emerald-300 transition-all duration-150 shadow-[0_0_10px_rgba(56,189,248,0.85)]" style="width:0%"></div>
             </div>
-            <div id="hudXpText" class="absolute inset-0 flex items-center justify-center text-[10px] font-mono font-black tracking-wider text-stone-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">LV.1 · 0 / 55 XP</div>
+            <div id="hudXpText" class="absolute inset-0 flex items-center justify-center text-[10px] font-mono font-black tracking-wider text-stone-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">LV.1 · 0 / ${initXpNeed} XP</div>
           </div>
 
           <div class="w-full max-w-[440px] flex items-center justify-between gap-2 px-1">
@@ -2700,6 +2785,11 @@ window.AppUI = {
                 <div id="hudBossHpFill" class="h-full bg-gradient-to-r from-red-600 via-orange-500 to-amber-400 transition-all duration-75" style="width:100%"></div>
               </div>
             </div>
+          </div>
+
+          <!-- Контейнер сповіщень (ПЕРЕГРІВ, назва рівня/мутатора, хвилі) — строго нижче полоски XP із відступом >= 12px -->
+          <div id="hudEventBannerWrap" class="hidden pointer-events-none w-full max-w-[380px] !mt-3 px-2 flex justify-center">
+            <div id="hudEventBanner" class="px-3.5 py-1.5 rounded-xl bg-stone-950/92 border border-amber-400/80 text-[12px] sm:text-[13px] font-black tracking-wide text-amber-200 shadow-[0_6px_18px_rgba(0,0,0,0.9)] text-center leading-tight"></div>
           </div>
 
           <!-- М'який інтерактивний онбординг у 1-му заїзді -->

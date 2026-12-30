@@ -74,16 +74,16 @@
       float bOut = smoothstep(0.75, 0.98, luma(outerB));
       vec3 col = base.rgb + innerB * bIn * 0.16 + outerB * bOut * 0.08;
 
-      // Whisper-subtle volumetric dust shimmer inside headlight beam
+      // Warm volumetric dust shimmer inside mining headlight cone
       vec2 toHL = (screenPos - uHeadlight.xy) * aspect;
       float hlDist = length(toHL);
       vec2 hlDir = normalize(uHeadlight.zw + vec2(0.0001, 0.0));
       float hlFwd = dot(toHL / max(hlDist, 0.0001), hlDir);
-      float cone = smoothstep(0.78, 0.985, hlFwd) * (1.0 - smoothstep(0.06, 0.36, hlDist)) * smoothstep(0.02, 0.08, hlDist);
+      float cone = smoothstep(0.72, 0.98, hlFwd) * (1.0 - smoothstep(0.08, 0.42, hlDist)) * smoothstep(0.015, 0.075, hlDist);
       if (cone > 0.002) {
         float dustWave = 0.88 + 0.12 * sin(toHL.x * 38.0 + uTime * 1.4) * cos(toHL.y * 34.0 - uTime * 1.1);
-        vec3 beamCol = mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.74, 0.46), uDepth);
-        col += beamCol * cone * dustWave * 0.024;
+        vec3 beamCol = mix(vec3(1.0, 0.85, 0.56), vec3(1.0, 0.72, 0.40), uDepth);
+        col += beamCol * cone * dustWave * 0.056;
       }
 
       // Underground cave depth vignette (softer edge framing, crisp center)
@@ -114,11 +114,39 @@
       // Filmic S-curve contrast + gentle saturation boost in lit areas (rich darks, crisp textures, zero white washout)
       col = clamp(col, 0.0, 1.0);
       vec3 sCurve = col * col * (3.0 - 2.0 * col);
-      col = mix(col, sCurve, 0.24);
+      col = mix(col, sCurve, 0.20);
       float lum = luma(col);
       float satBoost = 1.0 + 0.12 * smoothstep(0.14, 0.62, lum);
       col = clamp(mix(vec3(lum), col, satBoost), 0.0, 1.0);
       gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  const CLIFF_WALL_FRAG = `
+    precision mediump float;
+    varying vec2 vTextureCoord;
+    uniform sampler2D uSampler;
+    uniform vec2 uCam;
+    uniform vec2 uRes;
+    uniform float uDpr;
+
+    void main(void) {
+      vec4 c = texture2D(uSampler, vTextureCoord);
+      if (c.a < 0.01) {
+        gl_FragColor = vec4(0.0);
+        return;
+      }
+      vec2 sp = vec2(gl_FragCoord.x / max(uDpr, 1.0), uRes.y - gl_FragCoord.y / max(uDpr, 1.0));
+      vec2 wp = sp - uCam;
+      // Vertical cliff fissures & fractures locked to world coordinates
+      float v1 = sin(wp.x * 0.28 + sin(wp.x * 0.07) * 2.4) * 0.5 + 0.5;
+      float v2 = sin(wp.x * 0.74 + 1.7 + sin(wp.y * 0.06) * 0.9) * 0.5 + 0.5;
+      float crack = smoothstep(0.08, 0.34, v1) * (0.84 + 0.16 * v2);
+      // Subtle horizontal geological sedimentary ledges
+      float strata = 0.88 + 0.12 * sin(wp.y * 0.52 + sin(wp.x * 0.05) * 1.6);
+      float shade = (0.74 + 0.30 * crack) * strata;
+      vec3 rgb = min(vec3(c.a), c.rgb * shade);
+      gl_FragColor = vec4(rgb, c.a);
     }
   `;
 
@@ -150,16 +178,66 @@
     c.width = w;
     c.height = h;
     const ctx = c.getContext('2d');
+    // Soft feathered headlight cone (no hard geometric triangle edges!)
     const g = ctx.createLinearGradient(0, h / 2, w, h / 2);
-    g.addColorStop(0, 'rgba(255,244,214,0.85)');
-    g.addColorStop(0.45, 'rgba(255,222,155,0.34)');
-    g.addColorStop(1, 'rgba(255,200,110,0.0)');
+    g.addColorStop(0, 'rgba(255,244,205,0.92)');
+    g.addColorStop(0.35, 'rgba(255,222,148,0.52)');
+    g.addColorStop(0.72, 'rgba(255,196,105,0.16)');
+    g.addColorStop(1, 'rgba(255,185,90,0.0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.moveTo(0, h * 0.42);
-    ctx.lineTo(w, 0);
-    ctx.lineTo(w, h);
-    ctx.lineTo(0, h * 0.58);
+    ctx.moveTo(0, h * 0.43);
+    ctx.lineTo(w, h * 0.04);
+    ctx.lineTo(w, h * 0.96);
+    ctx.lineTo(0, h * 0.57);
+    ctx.closePath();
+    ctx.fill();
+    // Vertical edge feather mask so beam fades smoothly across the cone width
+    ctx.globalCompositeOperation = 'destination-in';
+    const vg = ctx.createLinearGradient(0, 0, 0, h);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(0.22, 'rgba(0,0,0,0.72)');
+    vg.addColorStop(0.50, 'rgba(0,0,0,1)');
+    vg.addColorStop(0.78, 'rgba(0,0,0,0.72)');
+    vg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, w, h);
+    return PIXI.Texture.from(c);
+  }
+
+  function makeNuggetTexture() {
+    const s = 32;
+    const c = document.createElement('canvas');
+    c.width = s;
+    c.height = s;
+    const ctx = c.getContext('2d');
+    ctx.translate(s / 2, s / 2);
+    // Faceted shiny mineral nugget
+    ctx.beginPath();
+    ctx.moveTo(12, 0);
+    ctx.lineTo(4, -10);
+    ctx.lineTo(-9, -6);
+    ctx.lineTo(-11, 5);
+    ctx.lineTo(-2, 11);
+    ctx.lineTo(9, 8);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(-10, -10, 10, 10);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.35, '#fff3b0');
+    g.addColorStop(0.75, '#f59e0b');
+    g.addColorStop(1, '#b45309');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#fefce8';
+    ctx.stroke();
+    // Bright top facet gleam
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.beginPath();
+    ctx.moveTo(2, -7);
+    ctx.lineTo(8, -1);
+    ctx.lineTo(1, 2);
+    ctx.lineTo(-5, -3);
     ctx.closePath();
     ctx.fill();
     return PIXI.Texture.from(c);
@@ -196,12 +274,12 @@
     c.width = s;
     c.height = s;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#18130f';
+    ctx.fillStyle = '#62554a';
     ctx.fillRect(0, 0, s, s);
     for (let i = 0; i < 90; i++) {
       const x = (i * 47) % s;
       const y = (i * 83) % s;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,220,175,0.04)' : 'rgba(0,0,0,0.22)';
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,236,214,0.10)' : 'rgba(22,16,12,0.22)';
       ctx.fillRect(x, y, 4 + (i % 5), 3 + (i % 4));
     }
     return PIXI.Texture.from(c);
@@ -509,6 +587,7 @@
         [1, 'rgba(0,0,0,0)']
       ]);
       this.coneTex = makeHeadlightConeTexture();
+      this.nuggetTex = makeNuggetTexture();
       this.shardTex = makeShardTexture();
       this.fallbackFloorTex = makeFallbackFloorTexture();
       this.artifactTextures = {
@@ -527,6 +606,42 @@
       this.floorDecalsLayer = new PIXI.Container();
       this.world.addChild(this.floorDecalsLayer);
       this.floorDecalPool = createSpritePool(this.floorDecalsLayer, PIXI.Texture.WHITE);
+
+      // 2.5D Rock Wall Cast Shadow (soft shadow projected downward from upper rock cliff onto tunnel floor)
+      this.wallShadowLayer = new PIXI.Container();
+      this.world.addChild(this.wallShadowLayer);
+
+      // 2.5D Extruded Rock Cliff Wall (10 smooth 2px GPU slices shifted +20..+2px down, sharing chunk textures)
+      this.wallExtrusionLayer = new PIXI.Container();
+      this.wallSliceSpecs = [
+        { dy: 20, tint: 0x302721 },
+        { dy: 18, tint: 0x382e27 },
+        { dy: 16, tint: 0x40352d },
+        { dy: 14, tint: 0x483c33 },
+        { dy: 12, tint: 0x51443a },
+        { dy: 10, tint: 0x5a4c42 },
+        { dy: 8,  tint: 0x635449 },
+        { dy: 6,  tint: 0x6c5c50 },
+        { dy: 4,  tint: 0x756458 },
+        { dy: 2,  tint: 0x7e6d60 }
+      ];
+      this.wallSliceLayers = this.wallSliceSpecs.map(() => {
+        const c = new PIXI.Container();
+        this.wallExtrusionLayer.addChild(c);
+        return c;
+      });
+      try {
+        this.cliffFilter = new PIXI.Filter(undefined, CLIFF_WALL_FRAG, {
+          uCam: [0, 0],
+          uRes: [1280, 720],
+          uDpr: this.app.renderer.resolution || 1
+        });
+        this.cliffFilter.resolution = this.app.renderer.resolution || Math.min(window.devicePixelRatio || 1, 2);
+        this.wallExtrusionLayer.filters = [this.cliffFilter];
+      } catch (e) {
+        this.cliffFilter = null;
+      }
+      this.world.addChild(this.wallExtrusionLayer);
 
       this.chunksLayer = new PIXI.Container();
       this.world.addChild(this.chunksLayer);
@@ -634,15 +749,29 @@
     },
 
     _buildRigSprites() {
+      // Unrotated 2.5D rig root: each vertical slice shifts strictly UP along screen Y regardless of p.angle!
       this.rigRoot = new PIXI.Container();
       this.rigLayer.addChild(this.rigRoot);
 
+      // Slice 0: Grounded directional contact shadow (+5..6px strictly down in screen Y)
       this.rigShadow = new PIXI.Sprite(this.shadowTex);
       this.rigShadow.anchor.set(0.5);
       this.rigRoot.addChild(this.rigShadow);
 
+      // Slice 1 (y = 0): Lower tracks / steel undercarriage base
+      this.rigLayerTracks = new PIXI.Container();
+      this.rigRoot.addChild(this.rigLayerTracks);
+      this.rigChassisBase = new PIXI.Sprite(PIXI.Texture.EMPTY);
+      this.rigLayerTracks.addChild(this.rigChassisBase);
       this.rigSideGfx = new PIXI.Graphics();
-      this.rigRoot.addChild(this.rigSideGfx);
+      this.rigLayerTracks.addChild(this.rigSideGfx);
+
+      // Slice 2 (y = -3px): Mid hull frame + drills + side perk modules
+      this.rigLayerMid = new PIXI.Container();
+      this.rigLayerMid.position.set(0, -3);
+      this.rigRoot.addChild(this.rigLayerMid);
+      this.rigChassisMid = new PIXI.Sprite(PIXI.Texture.EMPTY);
+      this.rigLayerMid.addChild(this.rigChassisMid);
 
       this.rigSideSaw1 = new PIXI.Sprite(PIXI.Texture.EMPTY);
       this.rigSideSaw1.anchor.set(0.5);
@@ -662,22 +791,32 @@
       this.rigSideShield2 = new PIXI.Sprite(PIXI.Texture.EMPTY);
       this.rigSideShield2.anchor.set(0.5);
       this.rigSideShield2.visible = false;
-      this.rigRoot.addChild(this.rigSideSaw1, this.rigSideSaw2, this.rigSideCoil1, this.rigSideCoil2, this.rigSideShield1, this.rigSideShield2);
+      this.rigLayerMid.addChild(this.rigSideSaw1, this.rigSideSaw2, this.rigSideCoil1, this.rigSideCoil2, this.rigSideShield1, this.rigSideShield2);
 
       this.rigDrillGroup = new PIXI.Container();
-      this.rigRoot.addChild(this.rigDrillGroup);
+      this.rigLayerMid.addChild(this.rigDrillGroup);
       this.rigDrill1 = new PIXI.Sprite(PIXI.Texture.EMPTY);
       this.rigDrill2 = new PIXI.Sprite(PIXI.Texture.EMPTY);
       this.rigDrillGroup.addChild(this.rigDrill1, this.rigDrill2);
 
+      // Slice 3 (y = -6px): Upper armored hull deck + energy overlays
+      this.rigLayerTop = new PIXI.Container();
+      this.rigLayerTop.position.set(0, -6);
+      this.rigRoot.addChild(this.rigLayerTop);
       this.rigChassis = new PIXI.Sprite(PIXI.Texture.EMPTY);
-      this.rigRoot.addChild(this.rigChassis);
-
-      this.rigTurret = new PIXI.Sprite(PIXI.Texture.EMPTY);
-      this.rigRoot.addChild(this.rigTurret);
-
+      this.rigLayerTop.addChild(this.rigChassis);
       this.rigOverlayGfx = new PIXI.Graphics();
-      this.rigRoot.addChild(this.rigOverlayGfx);
+      this.rigLayerTop.addChild(this.rigOverlayGfx);
+
+      // Slice 4 (y = -9.5px): Raised roof turret cupola + turret deck shadow
+      this.rigLayerTurret = new PIXI.Container();
+      this.rigLayerTurret.position.set(0, -9.5);
+      this.rigRoot.addChild(this.rigLayerTurret);
+      this.rigTurretShadow = new PIXI.Sprite(this.shadowTex);
+      this.rigTurretShadow.anchor.set(0.5);
+      this.rigLayerTurret.addChild(this.rigTurretShadow);
+      this.rigTurret = new PIXI.Sprite(PIXI.Texture.EMPTY);
+      this.rigLayerTurret.addChild(this.rigTurret);
 
       // Non-rotating diegetic hull HP bar positioned cleanly below the rig
       this.rigHpGfx = new PIXI.Graphics();
@@ -705,14 +844,38 @@
       if (this.world) {
         this.world.filterArea = this.app.renderer.screen;
       }
+      if (this.wallExtrusionLayer) {
+        this.wallExtrusionLayer.filterArea = this.app.renderer.screen;
+      }
+    },
+
+    _destroyChunkEntry(entry) {
+      if (!entry) return;
+      if (entry.extSprites) {
+        for (let i = 0; i < entry.extSprites.length; i++) {
+          const es = entry.extSprites[i];
+          if (es.parent) es.parent.removeChild(es);
+          es.destroy({ texture: false, baseTexture: false });
+        }
+      }
+      if (entry.shSprites) {
+        for (let i = 0; i < entry.shSprites.length; i++) {
+          const ss = entry.shSprites[i];
+          if (ss.parent) ss.parent.removeChild(ss);
+          ss.destroy({ texture: false, baseTexture: false });
+        }
+      }
+      if (entry.sprite) {
+        if (entry.sprite.parent) entry.sprite.parent.removeChild(entry.sprite);
+        entry.sprite.destroy({ texture: true, baseTexture: true });
+      }
     },
 
     clearChunks() {
       this._visX = undefined;
       this._visY = undefined;
       for (const entry of this.chunkSprites.values()) {
-        this.chunksLayer.removeChild(entry.sprite);
-        entry.sprite.destroy({ texture: true, baseTexture: true });
+        this._destroyChunkEntry(entry);
       }
       this.chunkSprites.clear();
     },
@@ -733,17 +896,38 @@
       if (this.world) {
         this.world.filterArea = this.app.renderer.screen;
       }
+      if (this.wallExtrusionLayer) {
+        this.wallExtrusionLayer.filterArea = this.app.renderer.screen;
+      }
       const st = mineGame.state;
       const p = st.player;
       const w = this.app.renderer.screen.width || mineGame.viewW || window.innerWidth;
       const h = this.app.renderer.screen.height || mineGame.viewH || window.innerHeight;
 
-      // Apply loaded tunnel floor texture once available
+      // Apply loaded tunnel floor texture lifted into muted dusty brown-slate (~#38302A after lightmap) for bug & track contrast
       if (!this._floorTexApplied) {
-        const ft = this.getAssetTexture('blocks.tunnelFloor');
-        if (ft) {
-          this.floorSprite.texture = ft;
-          this.floorSprite.tileScale.set(0.38);
+        const tfImg = window.getLoadedImage ? window.getLoadedImage('blocks.tunnelFloor') : null;
+        if (tfImg && (tfImg.naturalWidth || tfImg.width) > 0) {
+          const fc = document.createElement('canvas');
+          fc.width = 256;
+          fc.height = 256;
+          const fctx = fc.getContext('2d');
+          fctx.drawImage(tfImg, 0, 0, 256, 256);
+          try {
+            const imgData = fctx.getImageData(0, 0, 256, 256);
+            const d = imgData.data;
+            for (let i = 0; i < d.length; i += 4) {
+              d[i]     = Math.min(255, Math.round(d[i] * 1.18 + 44));
+              d[i + 1] = Math.min(255, Math.round(d[i + 1] * 1.18 + 42));
+              d[i + 2] = Math.min(255, Math.round(d[i + 2] * 1.18 + 41));
+            }
+            fctx.putImageData(imgData, 0, 0);
+          } catch (e) {
+            fctx.fillStyle = 'rgba(176, 154, 136, 0.42)';
+            fctx.fillRect(0, 0, 256, 256);
+          }
+          this.floorSprite.texture = PIXI.Texture.from(fc);
+          this.floorSprite.tileScale.set(0.76);
           this._floorTexApplied = true;
         }
       }
@@ -757,16 +941,23 @@
       const offX = Math.round((w * 0.5 - st.camX + sx + kickX) * dpr) / dpr;
       const offY = Math.round((h * 0.5 - st.camY + sy + kickY) * dpr) / dpr;
       this.world.position.set(offX, offY);
+      if (this.cliffFilter) {
+        this.cliffFilter.uniforms.uCam[0] = offX;
+        this.cliffFilter.uniforms.uCam[1] = offY;
+        this.cliffFilter.uniforms.uRes[0] = w;
+        this.cliffFilter.uniforms.uRes[1] = h;
+        this.cliffFilter.uniforms.uDpr = dpr;
+      }
 
-      // Update tiled tunnel floor to cover viewport + depth-adaptive ambient tint
+      // Update tiled tunnel floor to cover viewport + muted dusty brown-slate tint (~#38302A rendered)
       this.floorSprite.position.set(st.camX - w / 2 - 48, st.camY - h / 2 - 48);
       this.floorSprite.width = w + 96;
       this.floorSprite.height = h + 96;
       this.floorSprite.tilePosition.set(-(st.camX - w / 2 - 48), -(st.camY - h / 2 - 48));
       const fDepth = Math.min(1, (st.maxDepthReached || 0) / Math.max(1, st.playRows || 1));
-      const fr = Math.round(0xc0 - fDepth * 0x2a);
-      const fg = Math.round(0xb8 - fDepth * 0x22);
-      const fb = Math.round(0xb6 - fDepth * 0x10);
+      const fr = Math.round(0xf6 - fDepth * 0x10);
+      const fg = Math.round(0xee - fDepth * 0x10);
+      const fb = Math.round(0xe6 - fDepth * 0x0c);
       this.floorSprite.tint = (fr << 16) | (fg << 8) | fb;
 
       // Visible world bounds
@@ -782,34 +973,75 @@
         this.floorDecalPool.end();
       }
 
-      // 1) Sync visible terrain chunks to GPU sprites (only re-upload dirty chunks!)
+      // 1) Sync visible terrain chunks + 2.5D cliff extrusion & cast shadows (sharing 1 GPU texture per chunk!)
       const startR = Math.max(0, Math.floor((st.camY - h / 2) / TILE) - 1);
       const endR = Math.min(st.totalRows - 1, Math.ceil((st.camY + h / 2) / TILE) + 1);
       const CHUNK_ROWS = 12;
       const firstChunk = Math.max(0, Math.floor(startR / CHUNK_ROWS));
+      const firstExtChunk = Math.max(0, firstChunk - 1);
       const lastChunk = Math.floor(endR / CHUNK_ROWS);
 
       for (const [ci, entry] of this.chunkSprites.entries()) {
+        const vis = ci >= firstExtChunk && ci <= lastChunk;
         entry.sprite.visible = ci >= firstChunk && ci <= lastChunk;
+        if (entry.extSprites) {
+          for (let k = 0; k < entry.extSprites.length; k++) entry.extSprites[k].visible = vis;
+        }
+        if (entry.shSprites) {
+          for (let k = 0; k < entry.shSprites.length; k++) entry.shSprites[k].visible = vis;
+        }
       }
-      for (let ci = firstChunk; ci <= lastChunk; ci++) {
+      for (let ci = firstExtChunk; ci <= lastChunk; ci++) {
         const chunk = mineGame.ensureChunk(ci);
         if (!chunk) continue;
         let entry = this.chunkSprites.get(ci);
         if (!entry || entry.canvas !== chunk.canvas) {
           if (entry) {
-            this.chunksLayer.removeChild(entry.sprite);
-            entry.sprite.destroy({ texture: true, baseTexture: true });
+            this._destroyChunkEntry(entry);
           }
           const tex = PIXI.Texture.from(chunk.canvas);
           const sp = new PIXI.Sprite(tex);
           sp.position.set(0, chunk.chunkY);
+          sp.visible = ci >= firstChunk;
           this.chunksLayer.addChild(sp);
-          entry = { sprite: sp, canvas: chunk.canvas };
+
+          // 5 stacked 2.5D cliff slices (+20..+4px down, progressively darkened toward cliff base)
+          const extSprites = [];
+          for (let si = 0; si < this.wallSliceSpecs.length; si++) {
+            const spec = this.wallSliceSpecs[si];
+            const es = new PIXI.Sprite(tex);
+            es.position.set(0, chunk.chunkY + spec.dy);
+            es.tint = spec.tint;
+            this.wallSliceLayers[si].addChild(es);
+            extSprites.push(es);
+          }
+
+          // 2 soft directional cliff cast-shadow passes projected onto dug tunnel floor below cliff base
+          const shSpecs = [
+            { dy: 24, alpha: 0.28 },
+            { dy: 30, alpha: 0.16 }
+          ];
+          const shSprites = [];
+          for (let si = 0; si < shSpecs.length; si++) {
+            const ss = new PIXI.Sprite(tex);
+            ss.position.set(0, chunk.chunkY + shSpecs[si].dy);
+            ss.tint = 0x050302;
+            ss.alpha = shSpecs[si].alpha;
+            this.wallShadowLayer.addChild(ss);
+            shSprites.push(ss);
+          }
+
+          entry = { sprite: sp, extSprites, shSprites, canvas: chunk.canvas };
           this.chunkSprites.set(ci, entry);
           chunk.dirty = false;
         } else {
-          entry.sprite.visible = true;
+          entry.sprite.visible = ci >= firstChunk;
+          if (entry.extSprites) {
+            for (let k = 0; k < entry.extSprites.length; k++) entry.extSprites[k].visible = true;
+          }
+          if (entry.shSprites) {
+            for (let k = 0; k < entry.shSprites.length; k++) entry.shSprites[k].visible = true;
+          }
           if (chunk.dirty) {
             entry.sprite.texture.baseTexture.update();
             chunk.dirty = false;
@@ -860,7 +1092,7 @@
         for (let i = 0; i < st.trackDecals.length; i++) {
           const d = st.trackDecals[i];
           if (d.x < minX || d.x > maxX || d.y < minY || d.y > maxY) continue;
-          const a = 0.34 * Math.max(0, d.life / d.maxLife);
+          const a = 0.44 * Math.max(0, d.life / d.maxLife);
           const hw = 9 * d.k, hh = 13 * d.k;
           const cs = Math.cos(d.angle), sn = Math.sin(d.angle);
           bg.beginFill(0x0b0806, a);
@@ -935,10 +1167,10 @@
           this.lightmapRT.resize(lmW, lmH);
         }
         const depthRatio = Math.min(1, (st.maxDepthReached || 0) / Math.max(1, st.playRows));
-        // Readable atmospheric dusk (~57% warm-slate near surface -> ~48% cool-slate at depth)
-        const ambR = Math.round(0x92 - depthRatio * 0x1e);
-        const ambG = Math.round(0x8b - depthRatio * 0x10);
-        const ambB = Math.round(0x86 + depthRatio * 0x08);
+        // Readable warm-dusty dusk (~63% near surface -> ~53% at depth) so dark/purple bugs stay crisp
+        const ambR = Math.round(0xa2 - depthRatio * 0x1c);
+        const ambG = Math.round(0x9a - depthRatio * 0x14);
+        const ambB = Math.round(0x94 + depthRatio * 0x06);
         const ambCol = (ambR << 16) | (ambG << 8) | ambB;
 
         this.lightmapBg.clear();
@@ -1931,12 +2163,13 @@
         const e = st.enemies[i];
         if (e.hp <= 0 || e.x < minX || e.x > maxX || e.y < minY || e.y > maxY) continue;
 
-        // Ground shadow
+        // Directional 2.5D ground oval shadow offset +4.5..+8px strictly downward
         const sh = this.shadowPool.acquire(this.shadowTex);
-        sh.position.set(e.x, e.y + e.r * 0.38);
-        sh.width = e.r * 2.3;
-        sh.height = e.r * 1.45;
-        sh.alpha = 0.55;
+        const shOffY = Math.max(4.5, e.r * 0.44);
+        sh.position.set(e.x, e.y + shOffY);
+        sh.width = e.r * 2.38;
+        sh.height = e.r * 1.42;
+        sh.alpha = 0.56;
 
         const faceAng = typeof e.facing === 'number'
           ? e.facing
@@ -2091,7 +2324,8 @@
         const tex = customBossTex || (e.boss ? this.getAssetTexture(bossFallbackKey) : this.getAssetTexture(`enemies.${e.type}`));
         if (tex) {
           const sp = this.enemyPool.acquire(tex);
-          sp.position.set(e.x, e.y);
+          const hopY = 2.0 + Math.abs(Math.sin(phase)) * (e.heavy ? 0.9 : 1.6);
+          sp.position.set(e.x, e.y - hopY);
           const sz = e.r * (e.boss ? 2.75 : 2.55);
           const aspect = (e.boss && tex.width > 0 && tex.height > 0) ? (tex.width / tex.height) : 1;
           sp.width = sz * aspect * stretchX;
@@ -2248,13 +2482,19 @@
       const ry = this._visY - Math.sin(p.angle) * recoil + (p.hitKickY || 0);
 
       this.rigRoot.position.set(rx, ry);
-      this.rigRoot.rotation = p.angle;
+      this.rigRoot.rotation = 0;
 
-      // Grounded heavy contact shadow under rig
-      this.rigShadow.position.set(-2 * k, 12 * k);
-      this.rigShadow.width = 248 * k;
-      this.rigShadow.height = 178 * k;
-      this.rigShadow.alpha = 0.76;
+      // Slice 0: Directional contact shadow strictly +6px downward in screen Y
+      this.rigShadow.position.set(0, 6);
+      this.rigShadow.rotation = p.angle;
+      this.rigShadow.width = 252 * k;
+      this.rigShadow.height = 180 * k;
+      this.rigShadow.alpha = 0.64;
+
+      // Rotate vertical hull slices independently while keeping their screen-Y elevation fixed (0 / -3 / -6px)
+      this.rigLayerTracks.rotation = p.angle;
+      this.rigLayerMid.rotation = p.angle;
+      this.rigLayerTop.rotation = p.angle;
 
       // Visual Evolution Mk.1 -> Mk.6 chassis attachments + Side perk modules
       const sg = this.rigSideGfx;
@@ -2531,31 +2771,66 @@
         gravity: 0xd8b4fe
       };
       if (chTex && sp) {
-        this.rigChassis.texture = chTex;
+        let chAx, chAy, chW, chH;
         if (customRigTex) {
-          this.rigChassis.anchor.set(0.46, 0.5);
-          const cw = 260 * k;
-          const ch = cw * (customRigTex.height / Math.max(1, customRigTex.width));
-          this.rigChassis.width = cw;
-          this.rigChassis.height = ch;
+          chAx = 0.46; chAy = 0.5;
+          chW = 260 * k;
+          chH = chW * (customRigTex.height / Math.max(1, customRigTex.width));
         } else {
-          this.rigChassis.anchor.set(sp.chassis.pivotX / sp.chassis.w, sp.chassis.pivotY / sp.chassis.h);
-          this.rigChassis.width = sp.chassis.w * k;
-          this.rigChassis.height = sp.chassis.h * k;
+          chAx = sp.chassis.pivotX / sp.chassis.w;
+          chAy = sp.chassis.pivotY / sp.chassis.h;
+          chW = sp.chassis.w * k;
+          chH = sp.chassis.h * k;
         }
-        this.rigChassis.position.set(0, 0);
-        this.rigChassis.tint = (p.hpHitTimer || 0) > 0.20
+        const topTint = (p.hpHitTimer || 0) > 0.20
           ? 0xffb4a2
           : (customRigTex ? 0xffffff : (rigTints[rigId] || 0xffffff));
+
+        // Slice 1 (y=0): dark steel undercarriage / tracks silhouette
+        this.rigChassisBase.texture = chTex;
+        this.rigChassisBase.anchor.set(chAx, chAy);
+        this.rigChassisBase.position.set(0, 0);
+        this.rigChassisBase.width = chW * 1.02;
+        this.rigChassisBase.height = chH * 1.02;
+        this.rigChassisBase.tint = 0x342d28;
+        this.rigChassisBase.visible = true;
+
+        // Slice 2 (y=-3px): mid-height armored chassis wall
+        this.rigChassisMid.texture = chTex;
+        this.rigChassisMid.anchor.set(chAx, chAy);
+        this.rigChassisMid.position.set(0, 0);
+        this.rigChassisMid.width = chW * 1.01;
+        this.rigChassisMid.height = chH * 1.01;
+        this.rigChassisMid.tint = 0x8d837a;
+        this.rigChassisMid.visible = true;
+
+        // Slice 3 (y=-6px): crisp top hull deck
+        this.rigChassis.texture = chTex;
+        this.rigChassis.anchor.set(chAx, chAy);
+        this.rigChassis.position.set(0, 0);
+        this.rigChassis.width = chW;
+        this.rigChassis.height = chH;
+        this.rigChassis.tint = topTint;
       }
 
       if (tuTex && sp) {
+        const caR = Math.cos(p.angle), saR = Math.sin(p.angle);
+        const txBase = (an.turret.x * caR - an.turret.y * saR) * k;
+        const tyBase = (an.turret.x * saR + an.turret.y * caR) * k;
         const turRecoil = (p.turretRecoil || 0) * 14 * k;
-        const relAng = p.turretAngle - p.angle;
+        const turX = txBase - Math.cos(p.turretAngle) * turRecoil;
+        const turY = tyBase - Math.sin(p.turretAngle) * turRecoil;
+
+        if (this.rigTurretShadow) {
+          this.rigTurretShadow.position.set(txBase, tyBase + 3.8);
+          this.rigTurretShadow.width = sp.turret.w * k * 0.92;
+          this.rigTurretShadow.height = sp.turret.h * k * 0.72;
+          this.rigTurretShadow.alpha = 0.52;
+        }
         this.rigTurret.texture = tuTex;
         this.rigTurret.anchor.set(sp.turret.pivotX / sp.turret.w, sp.turret.pivotY / sp.turret.h);
-        this.rigTurret.position.set(an.turret.x * k - Math.cos(relAng) * turRecoil, an.turret.y * k - Math.sin(relAng) * turRecoil);
-        this.rigTurret.rotation = relAng;
+        this.rigTurret.position.set(turX, turY);
+        this.rigTurret.rotation = p.turretAngle;
         this.rigTurret.width = sp.turret.w * k;
         this.rigTurret.height = sp.turret.h * k;
         this.rigTurret.tint = rigTints[rigId] || 0xffffff;
@@ -2635,49 +2910,64 @@
         }
       }
 
-      // Balanced natural headlight beams (soft Lightmap punch + subtle warm haze, zero whiteout!)
-      const frontOff = 98 * k;
+      // Warm atmospheric mining headlight cone in front of drill rig (gives clear depth & subterranean mood)
+      const frontOff = 96 * k;
       const sideOff = 24 * k;
       const ca = Math.cos(p.angle), sa = Math.sin(p.angle);
+
+      const hlMain = this.lightPool.acquire(this.coneTex);
+      hlMain.blendMode = PIXI.BLEND_MODES.ADD;
+      hlMain.anchor.set(0, 0.5);
+      hlMain.position.set(rx + ca * (frontOff * 0.85), ry + sa * (frontOff * 0.85));
+      hlMain.rotation = p.angle;
+      hlMain.width = 260;
+      hlMain.height = 148;
+      hlMain.tint = 0xffd98e;
+      hlMain.alpha = 0.145;
 
       const hlLeft = this.lightPool.acquire(this.coneTex);
       hlLeft.blendMode = PIXI.BLEND_MODES.ADD;
       hlLeft.anchor.set(0, 0.5);
       hlLeft.position.set(rx + ca * frontOff - sa * sideOff, ry + sa * frontOff + ca * sideOff);
-      hlLeft.rotation = p.angle - 0.06;
-      hlLeft.width = 185;
-      hlLeft.height = 88;
-      hlLeft.tint = 0xffe8b5;
-      hlLeft.alpha = 0.052;
+      hlLeft.rotation = p.angle - 0.08;
+      hlLeft.width = 225;
+      hlLeft.height = 104;
+      hlLeft.tint = 0xffe4aa;
+      hlLeft.alpha = 0.115;
 
       const hlRight = this.lightPool.acquire(this.coneTex);
       hlRight.blendMode = PIXI.BLEND_MODES.ADD;
       hlRight.anchor.set(0, 0.5);
       hlRight.position.set(rx + ca * frontOff + sa * sideOff, ry + sa * frontOff - ca * sideOff);
-      hlRight.rotation = p.angle + 0.06;
-      hlRight.width = 185;
-      hlRight.height = 88;
-      hlRight.tint = 0xffe8b5;
-      hlRight.alpha = 0.052;
+      hlRight.rotation = p.angle + 0.08;
+      hlRight.width = 225;
+      hlRight.height = 104;
+      hlRight.tint = 0xffe4aa;
+      hlRight.alpha = 0.115;
 
       if (this.lightmapPool) {
         const lmCone = this.lightmapPool.acquire(this.coneTex);
         lmCone.blendMode = PIXI.BLEND_MODES.ADD;
         lmCone.anchor.set(0, 0.5);
-        lmCone.position.set(rx + ca * (frontOff * 0.7), ry + sa * (frontOff * 0.7));
+        lmCone.position.set(rx + ca * (frontOff * 0.65), ry + sa * (frontOff * 0.65));
         lmCone.rotation = p.angle;
-        lmCone.width = 265;
-        lmCone.height = 160;
-        lmCone.tint = 0xfff0cc;
-        lmCone.alpha = 0.52;
+        lmCone.width = 320;
+        lmCone.height = 196;
+        lmCone.tint = 0xffe9b5;
+        lmCone.alpha = 0.78;
 
         const lmRig = this.lightmapPool.acquire(this.glowTex);
         lmRig.blendMode = PIXI.BLEND_MODES.ADD;
         lmRig.position.set(rx, ry);
-        lmRig.width = 235;
-        lmRig.height = 235;
+        lmRig.width = 245;
+        lmRig.height = 245;
         lmRig.tint = 0xffe4b5;
-        lmRig.alpha = 0.56;
+        lmRig.alpha = 0.60;
+      }
+
+      if ((p.nuggetFlash || 0) > 0) {
+        const nf = Math.min(1, p.nuggetFlash / 0.14);
+        this._addLight(rx, ry, 54, 0xfef08a, 0.34 * nf);
       }
 
       // Subtle drill friction/heat glow (keeps drill teeth clearly visible)
@@ -3083,12 +3373,54 @@
     },
 
     _drawParticles(st, minX, maxX, minY, maxY) {
+      // Gleaming 2.5D bouncing gold & amber nuggets arcing above their floor shadows then magnetizing into hull
+      if (st.goldNuggets && st.goldNuggets.length > 0) {
+        const nugTex = this.nuggetTex || this.shardTex;
+        for (let i = 0; i < st.goldNuggets.length; i++) {
+          const n = st.goldNuggets[i];
+          if (n.x < minX || n.x > maxX || n.y < minY || n.y > maxY) continue;
+          const z = Math.max(0, n.z || 0);
+          const sz = (n.size || 5.2) * 2.15;
+          const popScale = 1 + Math.min(0.28, z * 0.008);
+
+          // Grounded oval shadow on the tunnel floor beneath the arcing nugget
+          const sh = this.shadowPool.acquire(this.shadowTex);
+          sh.position.set(n.x, n.y + 4);
+          const shScale = Math.max(0.45, 1 - z / 72);
+          sh.width = sz * 1.15 * shScale;
+          sh.height = sz * 0.62 * shScale;
+          sh.alpha = 0.52 * shScale;
+
+          const sp = this.fxSpritePool.acquire(nugTex);
+          sp.blendMode = PIXI.BLEND_MODES.NORMAL;
+          sp.position.set(n.x, n.y - z);
+          sp.width = sz * popScale;
+          sp.height = sz * 0.92 * popScale;
+          sp.rotation = n.rot || 0;
+          sp.tint = n.isAmber ? 0xffb366 : 0xfff5a8;
+          sp.alpha = 1;
+
+          // Subtle golden sparkle halo & motion trail while homing into the rig
+          const gl = this.lightPool.acquire(this.glowTex);
+          gl.blendMode = PIXI.BLEND_MODES.ADD;
+          gl.position.set(n.x, n.y - z);
+          const spd = Math.hypot(n.vx || 0, n.vy || 0);
+          const gSz = sz * (n.delay <= 0 ? 1.85 : 1.35);
+          gl.width = gSz * Math.min(2.4, 1.0 + spd / 360);
+          gl.height = gSz * 0.85;
+          gl.rotation = Math.atan2(n.vy || 0, n.vx || 1);
+          gl.tint = n.isAmber ? 0xfb923c : 0xfde047;
+          gl.alpha = n.delay <= 0 ? 0.56 : 0.36;
+        }
+      }
+
       for (let i = 0; i < st.particles.length; i++) {
         const pt = st.particles[i];
         if (pt.x < minX || pt.x > maxX || pt.y < minY || pt.y > maxY) continue;
         const a = Math.max(0, pt.life / Math.max(0.01, pt.maxLife || 0.4));
         const col = parseHex(pt.color, 0xfbbf24);
         const kind = pt.kind || 'shard';
+        const z = Math.max(0, pt.z || 0);
 
         if (kind === 'smoke') {
           const sTex = this.getAssetTexture('fx.smokeCloud') || this.smokeTex;
@@ -3102,9 +3434,16 @@
           sp.tint = col;
           sp.alpha = a * 0.52;
         } else if (kind === 'casing') {
+          const sh = this.shadowPool.acquire(this.shadowTex);
+          sh.position.set(pt.x, pt.y + 3);
+          const shS = Math.max(0.45, 1 - z / 65);
+          sh.width = 7.5 * shS;
+          sh.height = 4.2 * shS;
+          sh.alpha = Math.min(0.45, a * 0.55) * shS;
+
           const sp = this.debrisPool.acquire(PIXI.Texture.WHITE);
           sp.blendMode = PIXI.BLEND_MODES.NORMAL;
-          sp.position.set(pt.x, pt.y);
+          sp.position.set(pt.x, pt.y - z);
           sp.width = 5.2;
           sp.height = 2.2;
           sp.rotation = pt.rot || 0;
@@ -3122,13 +3461,21 @@
           sp.tint = col;
           sp.alpha = Math.min(1, a * 1.15);
         } else {
-          // Physical spinning rock shard / debris chunk
+          // Physical spinning 2.5D bouncing rock shard arcing above its small floor shadow
+          const sz = (pt.size || 4) * 2.1 * (0.45 + 0.55 * a);
+          const sh = this.shadowPool.acquire(this.shadowTex);
+          sh.position.set(pt.x, pt.y + 3.5);
+          const shS = Math.max(0.45, 1 - z / 68);
+          sh.width = sz * 1.15 * shS;
+          sh.height = sz * 0.65 * shS;
+          sh.alpha = Math.min(0.48, a * 0.58) * shS;
+
           const sp = this.debrisPool.acquire(this.shardTex);
           sp.blendMode = PIXI.BLEND_MODES.NORMAL;
-          sp.position.set(pt.x, pt.y);
-          const sz = (pt.size || 4) * 2.1 * (0.45 + 0.55 * a);
-          sp.width = sz;
-          sp.height = sz * 0.82;
+          sp.position.set(pt.x, pt.y - z);
+          const popS = 1 + Math.min(0.24, z * 0.007);
+          sp.width = sz * popS;
+          sp.height = sz * 0.82 * popS;
           sp.rotation = pt.rot || (i * 0.9);
           sp.tint = col;
           sp.alpha = Math.min(1, a * 1.35);
@@ -3179,17 +3526,18 @@
       const st = mineGame.state;
       const p = st.player;
 
-      // Virtual touch joystick
+      // Virtual touch joystick (sleek, thinner & 30-40% opacity so eyes stay on the drill rig)
       if (mineGame.pointer && mineGame.pointer.active) {
         const ptr = mineGame.pointer;
-        g.lineStyle(2.5, 0xfbbf24, 0.45);
-        g.beginFill(0x0c0a09, 0.25);
+        g.lineStyle(1.4, 0xfbbf24, 0.30);
+        g.beginFill(0x0c0a09, 0.12);
         g.drawCircle(ptr.startX, ptr.startY, 44);
         g.endFill();
-        g.lineStyle(0);
-        g.beginFill(0xfbbf24, 0.78);
-        g.drawCircle(ptr.startX + ptr.dx * ptr.mag * 36, ptr.startY + ptr.dy * ptr.mag * 36, 17);
+        g.lineStyle(1.3, 0xfef08a, 0.38);
+        g.beginFill(0xfbbf24, 0.33);
+        g.drawCircle(ptr.startX + ptr.dx * ptr.mag * 36, ptr.startY + ptr.dy * ptr.mag * 36, 14);
         g.endFill();
+        g.lineStyle(0);
       }
 
       // Overdrive fiery golden screen edge glow
@@ -3203,44 +3551,47 @@
         g.lineStyle(0);
       }
 
-      // Directional Edge Arrows around the rig for key world objectives
+      // Directional Edge Arrows orbiting well clear of the drill & sparks (+28px farther, softer when far!)
       const rigSx = p.x + this.world.position.x;
       const rigSy = p.y + this.world.position.y;
+      const maxOrbitR = Math.min(126, Math.min(w, h) * 0.32);
       const drawRigArrow = (tx, ty, fillCol, strokeCol, distMin, radiusPx) => {
         const d = Math.hypot(tx - p.x, ty - p.y);
         if (d < distMin) return;
         const ang = Math.atan2(ty - p.y, tx - p.x);
-        const r = radiusPx || 76;
+        const r = Math.min(maxOrbitR, (radiusPx || 104));
         const ax = rigSx + Math.cos(ang) * r;
         const ay = rigSy + Math.sin(ang) * r;
         if (ax < 14 || ax > w - 14 || ay < 64 || ay > h - 14) return;
-        g.beginFill(fillCol, 0.92);
-        g.lineStyle(1.6, strokeCol, 0.95);
+        // Fade arrow alpha smoothly when objective is far away so it never distracts
+        const distAlpha = d > 420 ? Math.max(0.42, 0.86 - (d - 420) / 920) : 0.88;
+        g.beginFill(fillCol, distAlpha);
+        g.lineStyle(1.4, strokeCol, Math.min(0.92, distAlpha + 0.08));
         g.drawPolygon([
-          ax + Math.cos(ang) * 10, ay + Math.sin(ang) * 10,
-          ax + Math.cos(ang + 2.35) * 7.5, ay + Math.sin(ang + 2.35) * 7.5,
-          ax + Math.cos(ang - 2.35) * 7.5, ay + Math.sin(ang - 2.35) * 7.5
+          ax + Math.cos(ang) * 9.5, ay + Math.sin(ang) * 9.5,
+          ax + Math.cos(ang + 2.35) * 7.0, ay + Math.sin(ang + 2.35) * 7.0,
+          ax + Math.cos(ang - 2.35) * 7.0, ay + Math.sin(ang - 2.35) * 7.0
         ]);
         g.endFill();
         g.lineStyle(0);
       };
       if (st.extraction) {
-        drawRigArrow(st.extraction.x, st.extraction.y, 0x10b981, 0xd1fae5, 140, 74);
+        drawRigArrow(st.extraction.x, st.extraction.y, 0x10b981, 0xd1fae5, 140, 102);
       }
       if (st.supplyPod && !st.supplyPod.collected) {
-        drawRigArrow(st.supplyPod.x, st.supplyPod.y, 0x38bdf8, 0xe0f2fe, 150, 82);
+        drawRigArrow(st.supplyPod.x, st.supplyPod.y, 0x38bdf8, 0xe0f2fe, 150, 110);
       }
       if (st.coreCrystal && !st.coreCrystal.broken) {
         const dCore = Math.hypot(st.coreCrystal.x - p.x, st.coreCrystal.y - p.y);
         if (dCore < TILE * 36) {
-          drawRigArrow(st.coreCrystal.x, st.coreCrystal.y, 0xfacc15, 0xfef9c3, 140, 86);
+          drawRigArrow(st.coreCrystal.x, st.coreCrystal.y, 0xfacc15, 0xfef9c3, 140, 114);
         }
       }
       if (st.enemies && st.enemies.length) {
         for (let i = 0; i < st.enemies.length; i++) {
           const e = st.enemies[i];
           if (e.boss && e.hp > 0) {
-            drawRigArrow(e.x, e.y, 0xef4444, 0xfecaca, 210, 78);
+            drawRigArrow(e.x, e.y, 0xef4444, 0xfecaca, 210, 106);
             break;
           }
         }
@@ -3281,18 +3632,39 @@
       // Compact Mini-Radar (bottom-left)
       this._drawMiniRadar(g, st, w, h);
 
-      // Event banner (placed cleanly below pause button row, auto-fit to screen width)
-      if (st.eventBanner && st.eventBanner.life > 0) {
+      // Event banner: rendered in DOM (#hudEventBannerWrap strictly below XP bar) so it can NEVER be clipped by HUD; fallback strictly below #mineHudXpWrap
+      const domBannerWrap = document.getElementById('hudEventBannerWrap');
+      if (!domBannerWrap && st.eventBanner && st.eventBanner.life > 0) {
         this.bannerText.visible = true;
         this.bannerText.text = st.eventBanner.text;
         this.bannerText.style.fill = st.eventBanner.color || '#fde047';
         this.bannerText.scale.set(1);
-        const maxW = Math.max(180, w - 28);
+        const maxW = Math.max(180, w - 42);
         if (this.bannerText.width > maxW) {
           this.bannerText.scale.set(maxW / this.bannerText.width);
         }
-        this.bannerText.position.set(w / 2, 134);
-        this.bannerText.alpha = Math.min(1, st.eventBanner.life * 2);
+        const bAlpha = Math.min(1, st.eventBanner.life * 2);
+        const pillW = Math.min(w - 18, this.bannerText.width + 24);
+        const pillH = Math.max(26, this.bannerText.height + 10);
+        let bannerTop = 182;
+        const anchorEl = document.getElementById('mineHudXpWrap') || document.getElementById('mineHudTop');
+        const viewEl = this.app && this.app.view;
+        if (anchorEl && viewEl) {
+          const aRect = anchorEl.getBoundingClientRect();
+          const cvRect = viewEl.getBoundingClientRect();
+          if (aRect.height > 0) {
+            bannerTop = Math.max(132, Math.round(aRect.bottom - cvRect.top + 14));
+          }
+        }
+        const bannerY = bannerTop + pillH / 2;
+        const borderCol = parseHex(st.eventBanner.color, 0xfbbf24);
+        g.lineStyle(1.5, borderCol, 0.85 * bAlpha);
+        g.beginFill(0x0c0a09, 0.82 * bAlpha);
+        g.drawRoundedRect(w / 2 - pillW / 2, bannerY - pillH / 2, pillW, pillH, 8);
+        g.endFill();
+        g.lineStyle(0);
+        this.bannerText.position.set(w / 2, bannerY);
+        this.bannerText.alpha = bAlpha;
       } else {
         this.bannerText.visible = false;
       }
