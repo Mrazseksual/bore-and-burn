@@ -1697,6 +1697,8 @@ window.MineGame = {
       p.xp -= p.xpNeed;
       p.runLvl += 1;
       p.xpNeed = Math.round(p.xpNeed * 1.48 + 35);
+      // Обмежуємо перетік XP після левел-апу, щоб один вибух породи не викликав 2-3 вікна перків підряд
+      if (p.xp > p.xpNeed * 0.45) p.xp = p.xpNeed * 0.45;
       const lvlHeal = Math.max(8, Math.round(p.maxHp * 0.15));
       if (p.hp < p.maxHp) {
         p.hp = Math.min(p.maxHp, p.hp + lvlHeal);
@@ -2335,7 +2337,12 @@ window.MineGame = {
     }
     // Зламаний блок скидає лічильник простою — копка піску чи глини ніколи не вважається зависанням!
     p.lowMoveSec = 0;
-    if (def) this.gainRunXp(fromSonic ? def.xp * 0.25 : def.xp);
+    // Нормалізуємо XP за породу відносно тиру поточного рівня шахти, щоб на 12+ рівнях не сипалось 9 перків за 15с
+    if (def) {
+      const relTier = Math.max(0, Math.min(3, (cell.type || 1) - Math.max(1, st.mineLevel || 1)));
+      const normXp = relTier === 0 ? 1.5 : (relTier === 1 ? 2.5 : (relTier === 2 ? 4.0 : 6.0));
+      this.gainRunXp(fromSonic ? normXp * 0.25 : normXp);
+    }
   },
 
   collectArtifact(marker, wx, wy) {
