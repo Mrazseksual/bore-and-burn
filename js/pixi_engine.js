@@ -836,6 +836,82 @@
       }
     },
 
+    // Cached contrast-lifted + warm rim-lit enemy sprite texture (baked once per type, zero per-frame cost!)
+    getEnemyTexture(typeId) {
+      const cacheKey = `enemy_lit.${typeId}`;
+      if (this.textures[cacheKey]) return this.textures[cacheKey];
+      const img = window.getLoadedImage ? window.getLoadedImage(`enemies.${typeId}`) : null;
+      if (!img || !(img.naturalWidth || img.width)) return null;
+      try {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        const pad = 6;
+        const cv = document.createElement('canvas');
+        cv.width = w + pad * 2;
+        cv.height = h + pad * 2;
+        const ctx = cv.getContext('2d');
+
+        // 1) Thin warm/tinted rim silhouette behind the bug so legs & carapace pop over dark track marks
+        const rimColors = {
+          rusher:   'rgba(255, 198, 158, 0.72)',
+          spitter:  'rgba(217, 249, 157, 0.70)',
+          armored:  'rgba(253, 230, 138, 0.72)',
+          pyro:     'rgba(254, 215, 170, 0.76)',
+          frost:    'rgba(224, 242, 254, 0.76)',
+          brood:    'rgba(245, 208, 254, 0.72)',
+          digger:   'rgba(254, 240, 138, 0.72)',
+          kamikaze: 'rgba(254, 215, 170, 0.80)'
+        };
+        const rimCol = rimColors[typeId] || 'rgba(255, 224, 186, 0.70)';
+        const sil = document.createElement('canvas');
+        sil.width = w;
+        sil.height = h;
+        const sctx = sil.getContext('2d');
+        sctx.drawImage(img, 0, 0, w, h);
+        sctx.globalCompositeOperation = 'source-in';
+        sctx.fillStyle = rimCol;
+        sctx.fillRect(0, 0, w, h);
+
+        const rOff = Math.max(1.8, Math.round(Math.min(w, h) * 0.015));
+        const dirs = [[-rOff, 0], [rOff, 0], [0, -rOff], [0, rOff], [-rOff * 0.7, -rOff * 0.7], [rOff * 0.7, -rOff * 0.7], [-rOff * 0.7, rOff * 0.7], [rOff * 0.7, rOff * 0.7]];
+        for (let i = 0; i < dirs.length; i++) {
+          ctx.drawImage(sil, pad + dirs[i][0], pad + dirs[i][1]);
+        }
+
+        // 2) Contrast & brightness-lifted main bug carapace (prevents dark red/brown bugs from blending into tracks)
+        const bodyCv = document.createElement('canvas');
+        bodyCv.width = w;
+        bodyCv.height = h;
+        const bctx = bodyCv.getContext('2d');
+        bctx.drawImage(img, 0, 0, w, h);
+        try {
+          const idata = bctx.getImageData(0, 0, w, h);
+          const d = idata.data;
+          const isRed = typeId === 'rusher' || typeId === 'kamikaze';
+          const gainR = isRed ? 1.28 : 1.18;
+          const gainG = isRed ? 1.16 : 1.18;
+          const gainB = isRed ? 1.12 : 1.18;
+          const liftR = isRed ? 18 : 10;
+          const liftG = isRed ? 9 : 10;
+          const liftB = isRed ? 7 : 10;
+          for (let i = 0; i < d.length; i += 4) {
+            if (d[i + 3] < 16) continue;
+            d[i]     = Math.min(255, Math.round(d[i] * gainR + liftR));
+            d[i + 1] = Math.min(255, Math.round(d[i + 1] * gainG + liftG));
+            d[i + 2] = Math.min(255, Math.round(d[i + 2] * gainB + liftB));
+          }
+          bctx.putImageData(idata, 0, 0);
+        } catch (e) {}
+        ctx.drawImage(bodyCv, pad, pad);
+
+        const tex = PIXI.Texture.from(cv);
+        this.textures[cacheKey] = tex;
+        return tex;
+      } catch (e) {
+        return this.getAssetTexture(`enemies.${typeId}`);
+      }
+    },
+
     resize(w, h) {
       if (!this.ready || !this.app) return;
       const rw = Math.max(1, Math.floor(w));
@@ -1567,15 +1643,20 @@
           // Deterministic per-vein angle so veins don't look like identical stamped clones
           const rot = ((Math.sin(v.x * 12.9898 + v.y * 78.233) * 43758.5453) % 1) * Math.PI * 2;
           if (tex) {
+            // Subtle dark carved rock socket behind real ore veins so rich veins stand out crisply
+            const vsh = this.shadowPool.acquire(this.shadowTex);
+            vsh.position.set(v.x, v.y + 1.5);
+            vsh.width = v.r * 2.35;
+            vsh.height = v.r * 2.10;
+            vsh.alpha = 0.42;
             const sp = this.propPool.acquire(tex);
             sp.position.set(v.x, v.y);
-            const sz = v.r * 2.55;
+            const sz = v.r * 2.65;
             sp.width = sz;
             sp.height = sz;
             sp.rotation = rot;
-            sp.alpha = 0.98;
-            if (v.flash > 0) sp.tint = 0xffffff;
-            else sp.tint = 0xffffff;
+            sp.alpha = 1.0;
+            sp.tint = 0xffffff;
           } else {
             bg.beginFill(isAmber ? 0xf97316 : 0xfacc15, 0.92);
             bg.drawCircle(v.x, v.y, v.r);
@@ -1938,40 +2019,107 @@
         }
       }
 
-      // Underground Breach Ambush telegraphs (1.25s trembling fissure + warning ring before eruption!)
+      // Underground Breach Ambush telegraphs: organic cracking rock rift/burrow (dark torn pit, shattered stone rim & muted deep glow)
       if (st.breaches && st.breaches.length > 0) {
         const tNow = st.elapsed || 0;
         for (let i = 0; i < st.breaches.length; i++) {
           const br = st.breaches[i];
           if (br.x < minX - 100 || br.x > maxX + 100 || br.y < minY - 100 || br.y > maxY + 100) continue;
-          const prog = 1 - Math.max(0, Math.min(1, br.timer / Math.max(0.1, br.maxTimer || 1.25)));
-          const jitterX = (Math.random() - 0.5) * 4 * prog;
-          const jitterY = (Math.random() - 0.5) * 4 * prog;
+          const prog = 1 - Math.max(0, Math.min(1, br.timer / Math.max(0.1, br.maxTimer || 1.15)));
+          const seed = br.seed || (i * 2.31 + 1.4);
+          const jitterX = (Math.random() - 0.5) * 3.6 * prog;
+          const jitterY = (Math.random() - 0.5) * 3.6 * prog;
           const bx = br.x + jitterX;
           const by = br.y + jitterY;
-          const outerR = 48;
-          const innerR = outerR * (0.25 + prog * 0.75);
-          bg.lineStyle(2.4, 0xf97316, 0.55 + prog * 0.45);
-          bg.beginFill(0xc026d3, 0.10 + prog * 0.18);
-          bg.drawCircle(bx, by, innerR);
-          bg.endFill();
-          bg.lineStyle(1.8, 0xe879f9, 0.72 + Math.sin(tNow * 24) * 0.25);
-          bg.drawCircle(bx, by, outerR);
-          // 6 jagged radiating fissure cracks
-          bg.lineStyle(2.2, 0xfef08a, 0.75 + prog * 0.25);
-          for (let k = 0; k < 6; k++) {
-            const a = (k / 6) * Math.PI * 2 + i * 0.7;
-            const len = 14 + prog * 28;
-            const midA = a + (k % 2 === 0 ? 0.2 : -0.2);
+          const holeR = 13 + prog * 24;
+          const rimR = holeR + 7 + prog * 4;
+
+          // 1) Branching jagged dark rock fracture fissures cracking outward into the stone
+          for (let k = 0; k < 7; k++) {
+            const a = (k / 7) * Math.PI * 2 + seed + Math.sin(k * 3.1 + seed) * 0.25;
+            const len = holeR + 12 + prog * (18 + (k % 3) * 6);
+            const midA = a + (k % 2 === 0 ? 0.18 : -0.18);
+            const mx = bx + Math.cos(midA) * (len * 0.54);
+            const my = by + Math.sin(midA) * (len * 0.54);
+            const ex = bx + Math.cos(a) * len;
+            const ey = by + Math.sin(a) * len;
+            // Subtle warm bevel edge alongside dark crack
+            bg.lineStyle(3.2, 0x16100d, 0.88);
             bg.moveTo(bx, by);
-            bg.lineTo(bx + Math.cos(midA) * (len * 0.55), by + Math.sin(midA) * (len * 0.55));
-            bg.lineTo(bx + Math.cos(a) * len, by + Math.sin(a) * len);
+            bg.lineTo(mx, my);
+            bg.lineTo(ex, ey);
+            // Tiny side fork on alternating cracks
+            if (k % 2 === 0) {
+              const fa = a + 0.42;
+              bg.lineStyle(1.6, 0x16100d, 0.72);
+              bg.moveTo(mx, my);
+              bg.lineTo(mx + Math.cos(fa) * (8 + prog * 9), my + Math.sin(fa) * (8 + prog * 9));
+            }
+            // Faint muted subterranean ember peeking from deepest inner crack near the pit
+            if (prog > 0.25) {
+              bg.lineStyle(1.2, 0xc2410c, 0.32 * prog);
+              bg.moveTo(bx, by);
+              bg.lineTo(bx + (mx - bx) * 0.65, by + (my - by) * 0.65);
+            }
           }
           bg.lineStyle(0);
-          bg.beginFill(0xfef08a, 0.85 * prog);
-          bg.drawCircle(bx, by, 5 + prog * 6);
+
+          // 2) Uneven shattered stone lip / crater rim around the tearing burrow
+          const rimPts = [];
+          const innerPts = [];
+          const verts = 13;
+          for (let v = 0; v < verts; v++) {
+            const a = (v / verts) * Math.PI * 2 + seed;
+            const jag = 0.80 + 0.24 * Math.sin(v * 3.3 + seed) + 0.12 * Math.cos(v * 5.1 - seed * 1.4);
+            const rrOuter = rimR * jag;
+            const rrInner = holeR * (jag * 0.96);
+            rimPts.push(bx + Math.cos(a) * rrOuter, by + Math.sin(a) * rrOuter);
+            innerPts.push(bx + Math.cos(a) * rrInner, by + Math.sin(a) * rrInner);
+          }
+          // Outer rocky crust rim (earthy dark stone + subtle top bevel)
+          bg.beginFill(0x3a2f27, 0.95);
+          bg.lineStyle(1.6, 0x6b5a4d, 0.68);
+          bg.drawPolygon(rimPts);
           bg.endFill();
-          this._addLight(bx, by, 95 + prog * 45, 0xe879f9, 0.45 + prog * 0.35);
+          bg.lineStyle(0);
+
+          // 3) Deep dark ragged subterranean cavity
+          bg.beginFill(0x0a0708, 0.96);
+          bg.drawPolygon(innerPts);
+          bg.endFill();
+
+          // 4) Muted warm-deep subterranean glow radiating from inside the hole (NOT flat neon!)
+          const pulse = 0.78 + Math.sin(tNow * 14 + seed) * 0.22;
+          const deepR = Math.max(5, holeR * 0.56);
+          bg.beginFill(0x7c2d12, (0.28 + prog * 0.26) * pulse);
+          bg.drawCircle(bx, by, deepR);
+          bg.endFill();
+          bg.beginFill(0x581c87, (0.16 + prog * 0.16) * pulse);
+          bg.drawCircle(bx + 2, by + 2, deepR * 0.72);
+          bg.endFill();
+          bg.beginFill(0xd97706, (0.22 + prog * 0.28) * pulse);
+          bg.drawCircle(bx, by, deepR * 0.36);
+          bg.endFill();
+
+          // 5) Loose jagged stone rubble chunks trembling around the crater lip
+          for (let c = 0; c < 6; c++) {
+            const ca = (c / 6) * Math.PI * 2 + seed * 1.3 + 0.35;
+            const cr = rimR * (0.94 + (c % 2) * 0.14);
+            const cx = bx + Math.cos(ca) * cr;
+            const cy = by + Math.sin(ca) * cr;
+            const cs = 3.2 + (c % 3) * 1.5;
+            bg.beginFill(c % 2 === 0 ? 0x57483d : 0x2f2620, 0.95);
+            bg.drawPolygon([
+              cx - cs, cy - cs * 0.4,
+              cx + cs * 0.3, cy - cs * 0.9,
+              cx + cs, cy + cs * 0.2,
+              cx - cs * 0.2, cy + cs * 0.85
+            ]);
+            bg.endFill();
+          }
+
+          // Subtle muted subterranean glow on global lightmap (warm ember + deep cavern)
+          this._addLight(bx, by, 58 + prog * 34, 0xc2410c, (0.20 + prog * 0.20) * pulse);
         }
       }
 
@@ -2321,18 +2469,20 @@
         const bossTexKey = e.boss ? (e.isCoreGuardian ? 'enemies.boss_guardian' : `enemies.boss_${e.bossKind || 'alpha'}`) : `enemies.${e.type}`;
         const bossFallbackKey = (e.bossKind === 'cryo' || e.bossKind === 'volt') ? 'enemies.boss_queen' : 'enemies.boss_alpha';
         const customBossTex = e.boss ? this.getAssetTexture(bossTexKey) : null;
-        const tex = customBossTex || (e.boss ? this.getAssetTexture(bossFallbackKey) : this.getAssetTexture(`enemies.${e.type}`));
+        const tex = customBossTex || (e.boss ? this.getAssetTexture(bossFallbackKey) : (this.getEnemyTexture(e.type) || this.getAssetTexture(`enemies.${e.type}`)));
+        const hopY = 2.0 + Math.abs(Math.sin(phase)) * (e.heavy ? 0.9 : 1.6);
+        const bodyRot = (e.boss && (e.bossState === 'windup_dash' || e.bossState === 'dashing' || e.bossState === 'windup_volley' || e.bossState === 'windup_cryo_sweep' || e.bossState === 'cryo_sweep'))
+          ? e.bossAng
+          : (faceAng + wiggle);
         if (tex) {
           const sp = this.enemyPool.acquire(tex);
-          const hopY = 2.0 + Math.abs(Math.sin(phase)) * (e.heavy ? 0.9 : 1.6);
           sp.position.set(e.x, e.y - hopY);
-          const sz = e.r * (e.boss ? 2.75 : 2.55);
+          // +23% visual scale for regular enemies so silhouettes read immediately in combat
+          const sz = e.r * (e.boss ? 2.75 : 3.14);
           const aspect = (e.boss && tex.width > 0 && tex.height > 0) ? (tex.width / tex.height) : 1;
           sp.width = sz * aspect * stretchX;
           sp.height = sz * stretchY;
-          sp.rotation = (e.boss && (e.bossState === 'windup_dash' || e.bossState === 'dashing' || e.bossState === 'windup_volley' || e.bossState === 'windup_cryo_sweep' || e.bossState === 'cryo_sweep'))
-            ? e.bossAng
-            : (faceAng + wiggle);
+          sp.rotation = bodyRot;
           if (e.flash > 0) sp.tint = 0xffffff;
           else if (e.cryoTimer > 0) sp.tint = 0x7dd3fc;
           else if (e.burnTimer > 0) sp.tint = 0xfdba74;
@@ -2342,10 +2492,35 @@
           } else sp.tint = 0xffffff;
         } else {
           eh.beginFill(e.flash > 0 ? 0xffffff : parseHex(e.fill, 0xdc2626), 1);
-          eh.lineStyle(2, parseHex(e.stroke, 0x0c0a09), 1);
-          eh.drawCircle(e.x, e.y, e.r);
+          eh.lineStyle(2, parseHex(e.stroke, 0xffe4d6), 1);
+          eh.drawCircle(e.x, e.y - hopY, e.r * 1.2);
           eh.endFill();
           eh.lineStyle(0);
+        }
+
+        // Crisp glowing bio-luminescent abdomen accent on regular bugs so red/dark silhouettes pop instantly off tracks
+        if (!e.boss) {
+          const abdCols = {
+            rusher:   { outer: 0xff6b4a, core: 0xfef08a },
+            spitter:  { outer: 0xa3e635, core: 0xecfccb },
+            armored:  { outer: 0xfbbf24, core: 0xfef9c3 },
+            pyro:     { outer: 0xf97316, core: 0xfef08a },
+            frost:    { outer: 0x38bdf8, core: 0xe0f2fe },
+            brood:    { outer: 0xd946ef, core: 0xf5d0fe },
+            digger:   { outer: 0xf59e0b, core: 0xfef08a },
+            kamikaze: { outer: 0xfb923c, core: 0xffffff }
+          };
+          const ac = abdCols[e.type] || abdCols.rusher;
+          const abdPulse = 0.78 + Math.sin(st.elapsed * 8.5 + (e._animSeed || i)) * 0.22;
+          const abx = e.x - Math.cos(bodyRot) * (e.r * 0.56);
+          const aby = (e.y - hopY) - Math.sin(bodyRot) * (e.r * 0.56);
+          const abR = Math.max(2.8, e.r * 0.34);
+          eh.beginFill(ac.outer, 0.52 * abdPulse);
+          eh.drawCircle(abx, aby, abR * 1.45);
+          eh.endFill();
+          eh.beginFill(ac.core, 0.88 * abdPulse);
+          eh.drawCircle(abx, aby, abR * 0.68);
+          eh.endFill();
         }
 
         // 5) Gleaming gold frontal shield arc on Armored Beetle & Titan Scarab (visual cue: flank from behind!)
@@ -3540,13 +3715,11 @@
         g.lineStyle(0);
       }
 
-      // Overdrive fiery golden screen edge glow
+      // Subtle Overdrive warm screen edge shimmer (compact badge under timer carries the main indicator)
       if ((p.overdriveBurstTimer || 0) > 0) {
-        const odPulse = 0.24 + Math.sin((st.elapsed || 0) * 10) * 0.10;
-        const odFade = Math.min(1, p.overdriveBurstTimer / 1.0);
-        g.lineStyle(8, 0xf59e0b, odPulse * odFade);
-        g.drawRect(4, 4, w - 8, h - 8);
-        g.lineStyle(2.5, 0xfef08a, odPulse * 1.3 * odFade);
+        const odPulse = 0.10 + Math.sin((st.elapsed || 0) * 8) * 0.04;
+        const odFade = Math.min(1, p.overdriveBurstTimer / 0.8);
+        g.lineStyle(4, 0xf59e0b, odPulse * odFade);
         g.drawRect(2, 2, w - 4, h - 4);
         g.lineStyle(0);
       }

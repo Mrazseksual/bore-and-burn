@@ -1556,6 +1556,22 @@ window.AppUI = {
       }
     }
 
+    const odBadge = document.getElementById('hudOverheatBadge');
+    const odBar = document.getElementById('hudOverheatBar');
+    if (odBadge) {
+      const odLeft = p.overdriveBurstTimer || 0;
+      if (odLeft > 0) {
+        const odMax = Math.max(0.5, p.overdriveBurstMax || 6.5);
+        const pct = Math.max(0, Math.min(100, (odLeft / odMax) * 100));
+        if (odBar) odBar.style.width = `${pct.toFixed(1)}%`;
+        odBadge.classList.remove('hidden');
+        odBadge.classList.add('flex');
+      } else {
+        odBadge.classList.add('hidden');
+        odBadge.classList.remove('flex');
+      }
+    }
+
     const boostBtn = document.getElementById('hudBoostBtn');
     if (boostBtn) {
       boostBtn.style.opacity = p.boostCd <= 0 ? '1' : '0.62';
@@ -2762,9 +2778,19 @@ window.AppUI = {
             <div id="hudXpText" class="absolute inset-0 flex items-center justify-center text-[10px] font-mono font-black tracking-wider text-stone-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">LV.1 · 0 / ${initXpNeed} XP</div>
           </div>
 
-          <div class="w-full max-w-[440px] flex items-center justify-between gap-2 px-1">
+          <div class="relative w-full max-w-[440px] flex items-center justify-between gap-2 px-1">
             <div class="flex-1 flex items-center justify-start">
               <span id="hudRadar" class="hidden items-center gap-1 px-2.5 py-0.5 rounded bg-gradient-to-b from-cyan-950/95 to-stone-950/95 border border-cyan-400/55 text-[11px] font-bold text-cyan-200 shadow-lg animate-pulse"></span>
+            </div>
+            <!-- Компактний бейдж перегріву прямо під центральним таймером (полум'я + ×1.35 + тонка смужка часу) -->
+            <div id="hudOverheatBadge" style="left:60.9%;" class="hidden absolute top-0.5 -translate-x-1/2 pointer-events-none flex-col items-center gap-0.5 px-2 py-0.5 rounded-md bg-stone-950/92 border border-amber-400/80 shadow-[0_2px_10px_rgba(245,158,11,0.45)]">
+              <div class="flex items-center gap-0.5 leading-none">
+                <svg class="w-3 h-3 text-amber-400 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.8 2.2c.4 2.7-.7 4.7-2.2 6.3-1.4 1.5-2.6 2.9-2.6 5 0 2.5 1.9 4.5 4.4 4.5 2.7 0 4.6-2.1 4.6-4.9 0-1.6-.6-3.2-1.7-4.5-.2 1.3-.9 2.2-1.9 2.7.5-1.9.4-4.2-.6-6.1-.4-.8-.1-1.9 0-3z"/></svg>
+                <span id="hudOverheatMult" class="text-[10px] font-mono font-black text-amber-300 tracking-tight">×1.35</span>
+              </div>
+              <div class="w-11 h-[3px] rounded-full bg-stone-800 overflow-hidden">
+                <div id="hudOverheatBar" class="h-full bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-200 transition-all duration-75" style="width:100%"></div>
+              </div>
             </div>
             <button
               type="button"
