@@ -23,18 +23,20 @@ window.AppUI = {
     this.syncAudioSettings();
 
     const unlockAudio = () => {
-      if (window.GameAudio) {
-        window.GameAudio.ensure();
-        const scr = window.AppState.screen;
-        if (scr !== 'mine' && typeof window.GameAudio.setBgmMode === 'function') {
-          window.GameAudio.setBgmMode('town');
-        }
+      const ga = window.GameAudio;
+      if (!ga) return;
+      if (!ga.ctx || ga.ctx.state !== 'running' || !ga._iosAudioUnlocked) {
+        if (typeof ga.unlock === 'function') ga.unlock();
+        else ga.ensure();
       }
-      window.removeEventListener('pointerdown', unlockAudio);
-      window.removeEventListener('keydown', unlockAudio);
+      const scr = window.AppState.screen;
+      if (scr !== 'mine' && ga._bgmMode === 'off' && typeof ga.setBgmMode === 'function') {
+        ga.setBgmMode('town');
+      }
     };
-    window.addEventListener('pointerdown', unlockAudio, { passive: true });
-    window.addEventListener('keydown', unlockAudio, { passive: true });
+    ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown'].forEach(evt => {
+      window.addEventListener(evt, unlockAudio, { passive: true, capture: true });
+    });
 
     const canvas = document.getElementById('mineCanvas');
     window.MineGame.init(canvas, {

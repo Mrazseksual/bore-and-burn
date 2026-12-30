@@ -24,15 +24,47 @@
     drill_loop:   'assets/sfx/drill_loop.wav'
   };
 
+  const SILENT_WAV_URI = 'data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YRAAAACAgICAgICAgICAgICAgICA';
+
+  const isIOSDevice = () => {
+    if (typeof navigator === 'undefined') return false;
+    return /iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+  };
+
   const GameHaptics = {
     enabled: true,
     _lastDrillMs: 0,
     _lastAnyMs: 0,
+    _iosLabel: null,
     _capHaptics() {
       return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics) || null;
     },
     _canVibrate() {
-      return this.enabled && (Boolean(this._capHaptics()) || (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function'));
+      return this.enabled && (Boolean(this._capHaptics()) || (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') || isIOSDevice());
+    },
+    _iosSwitchTap() {
+      if (typeof document === 'undefined' || !document.body) return;
+      try {
+        if (!this._iosLabel) {
+          const id = 'bb-ios-haptic-sw';
+          const wrap = document.createElement('div');
+          wrap.setAttribute('aria-hidden', 'true');
+          wrap.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none;z-index:-1;';
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.id = id;
+          input.tabIndex = -1;
+          input.setAttribute('switch', '');
+          const label = document.createElement('label');
+          label.htmlFor = id;
+          wrap.appendChild(input);
+          wrap.appendChild(label);
+          document.body.appendChild(wrap);
+          this._iosLabel = label;
+        }
+        this._iosLabel.click();
+      } catch (e) {}
     },
     _trigger(style, pattern, minGapMs = 18) {
       if (!this._canVibrate()) return;
@@ -44,16 +76,24 @@
         try { cap.impact({ style }); } catch (e) {}
         return;
       }
-      try { navigator.vibrate(pattern); } catch (e) {}
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try { navigator.vibrate(pattern); } catch (e) {}
+        return;
+      }
+      if (isIOSDevice() && minGapMs >= 24) {
+        this._iosSwitchTap();
+      }
     },
     drillTick(hardness = 1) {
-      if (!this._canVibrate()) return;
+      if (!this.enabled) return;
+      const cap = this._capHaptics();
+      const hasVib = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+      if (!cap && !hasVib) return;
       const now = performance.now();
       const gap = hardness >= 2.5 ? 58 : 78;
       if (now - this._lastDrillMs < gap) return;
       this._lastDrillMs = now;
       this._lastAnyMs = now;
-      const cap = this._capHaptics();
       if (cap && typeof cap.impact === 'function') {
         try { cap.impact({ style: hardness >= 2.5 ? 'MEDIUM' : 'LIGHT' }); } catch (e) {}
         return;
@@ -90,6 +130,8 @@
     buffers: {},
     _loading: false,
     _loaded: false,
+    _iosAudioUnlocked: false,
+    _unlockAudioEl: null,
     muted: false,
     musicEnabled: true,
     _bgmMode: 'off',
@@ -101,8 +143,19 @@
     _lastRockMs: 0,
     _lastBugHitMs: 0,
 
+    _setPlaybackSession() {
+      if (typeof navigator !== 'undefined' && navigator.audioSession) {
+        try {
+          if (navigator.audioSession.type !== 'playback') {
+            navigator.audioSession.type = 'playback';
+          }
+        } catch (e) {}
+      }
+    },
+
     ensure() {
       if (this.muted && !this.musicEnabled) return null;
+      this._setPlaybackSession();
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return null;
@@ -118,10 +171,10 @@
           return null;
         }
       }
-      if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+      if (this.ctx.state !== 'running') {
+        try { this.ctx.resume().catch(() => {}); } catch (e) {}
       }
-      if (!this._loading && !this._loaded) {
+      if (!this._loading && (!this._loaded || Object.keys(this.buffers).length === 0)) {
         this.preloadAll();
       }
       if (this.musicEnabled && this._bgmMode !== 'off' && !this._bgmTimer) {
@@ -130,19 +183,73 @@
       return this.ctx;
     },
 
+    unlock() {
+      this._setPlaybackSession();
+      const ctx = this.ensure();
+      // Програємо короткий тихий HTML <audio>, щоб iOS Safari дозволив звук навіть у беззвучному режимі
+      if (!this._iosAudioUnlocked && typeof Audio !== 'undefined') {
+        try {
+          if (!this._unlockAudioEl) {
+            const el = new Audio(SILENT_WAV_URI);
+            el.playsInline = true;
+            el.setAttribute('playsinline', '');
+            el.preload = 'auto';
+            this._unlockAudioEl = el;
+          }
+          const p = this._unlockAudioEl.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => { this._iosAudioUnlocked = true; }).catch(() => {});
+          } else {
+            this._iosAudioUnlocked = true;
+          }
+        } catch (e) {}
+      }
+      if (!ctx) return null;
+      if (ctx.state !== 'running') {
+        try { ctx.resume().catch(() => {}); } catch (e) {}
+      }
+      // 1-семпловий тихий імпульс у WebAudio синхронно розбуджує AudioContext на WebKit
+      try {
+        const silentBuf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silentBuf;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch (e) {}
+      return ctx;
+    },
+
+    _decodeAudio(ctx, arrayBuffer) {
+      return new Promise((resolve) => {
+        try {
+          const maybePromise = ctx.decodeAudioData(
+            arrayBuffer,
+            buf => resolve(buf || null),
+            () => resolve(null)
+          );
+          if (maybePromise && typeof maybePromise.then === 'function') {
+            maybePromise.then(buf => resolve(buf || null)).catch(() => resolve(null));
+          }
+        } catch (e) {
+          resolve(null);
+        }
+      });
+    },
+
     preloadAll() {
-      if (this._loading || this._loaded || !this.ctx) return;
+      if (this._loading || !this.ctx) return;
+      if (this._loaded && Object.keys(this.buffers).length > 0) return;
       this._loading = true;
       const entries = Object.entries(SFX_MANIFEST);
       Promise.all(entries.map(([key, url]) =>
         fetch(url)
           .then(r => (r.ok ? r.arrayBuffer() : null))
-          .then(ab => (ab && this.ctx ? this.ctx.decodeAudioData(ab) : null))
+          .then(ab => (ab && this.ctx ? this._decodeAudio(this.ctx, ab) : null))
           .then(buf => { if (buf) this.buffers[key] = buf; })
           .catch(() => {})
       )).finally(() => {
         this._loading = false;
-        this._loaded = true;
+        this._loaded = Object.keys(this.buffers).length > 0;
       });
     },
 
