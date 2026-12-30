@@ -853,7 +853,8 @@ window.MineGame = {
         // Польовий рівень всередині спуску
         runLvl: 1,
         xp: 0,
-        xpNeed: 55,
+        xpNeed: Math.round(90 + Math.min(90, Math.max(0, (params.level || 1) - 1) * 7)),
+        perkPromptCd: 0,
         momentum: 0,          // 0..100 шкала темпу (до x2.0 золота й досвіду за постійний рух!)
         perks: {
           ricochet: 0, magma: 0, shrapnel: 0, overheat: 0, drone: 0,
@@ -1693,12 +1694,13 @@ window.MineGame = {
     const mutXp = st.mutator ? (st.mutator.xpMult || 1) : 1;
     const bonusMult = (p.perks.magnet > 0 ? 1 + this.getPerkPower('magnet') * 0.25 : 1) * driveXpMult * mutXp;
     p.xp += amount * bonusMult;
-    if (p.xp >= p.xpNeed && !this.paused) {
+    if (p.xp >= p.xpNeed && !this.paused && (p.perkPromptCd || 0) <= 0) {
       p.xp -= p.xpNeed;
       p.runLvl += 1;
-      p.xpNeed = Math.round(p.xpNeed * 1.48 + 35);
+      p.xpNeed = Math.round(p.xpNeed * 1.45 + 55);
+      p.perkPromptCd = 6.0;
       // Обмежуємо перетік XP після левел-апу, щоб один вибух породи не викликав 2-3 вікна перків підряд
-      if (p.xp > p.xpNeed * 0.45) p.xp = p.xpNeed * 0.45;
+      if (p.xp > p.xpNeed * 0.40) p.xp = p.xpNeed * 0.40;
       const lvlHeal = Math.max(8, Math.round(p.maxHp * 0.15));
       if (p.hp < p.maxHp) {
         p.hp = Math.min(p.maxHp, p.hp + lvlHeal);
@@ -2340,7 +2342,7 @@ window.MineGame = {
     // Нормалізуємо XP за породу відносно тиру поточного рівня шахти, щоб на 12+ рівнях не сипалось 9 перків за 15с
     if (def) {
       const relTier = Math.max(0, Math.min(3, (cell.type || 1) - Math.max(1, st.mineLevel || 1)));
-      const normXp = relTier === 0 ? 1.5 : (relTier === 1 ? 2.5 : (relTier === 2 ? 4.0 : 6.0));
+      const normXp = relTier === 0 ? 1.0 : (relTier === 1 ? 1.8 : (relTier === 2 ? 3.0 : 4.5));
       this.gainRunXp(fromSonic ? normXp * 0.25 : normXp);
     }
   },
@@ -3066,6 +3068,12 @@ window.MineGame = {
     if (p.recoilOffset > 0) p.recoilOffset = Math.max(0, p.recoilOffset - dt * 26);
     if (p.turretRecoil > 0) p.turretRecoil = Math.max(0, p.turretRecoil - dt * 10);
     if (p.hpHitTimer > 0) p.hpHitTimer = Math.max(0, p.hpHitTimer - dt);
+    if (p.perkPromptCd > 0) {
+      p.perkPromptCd = Math.max(0, p.perkPromptCd - dt);
+      if (p.perkPromptCd <= 0 && p.xp >= p.xpNeed && !this.paused) {
+        this.gainRunXp(0);
+      }
+    }
     if (p.hitKickX || p.hitKickY) {
       const kickDecay = Math.exp(-22 * dt);
       p.hitKickX = Math.abs(p.hitKickX) < 0.08 ? 0 : p.hitKickX * kickDecay;
