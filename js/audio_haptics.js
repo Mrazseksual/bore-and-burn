@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const SFX_VER = '20261230k';
+  const SFX_VER = '20261230l';
   const SFX_MANIFEST = {
     shot_turret:  `assets/sfx/shot_turret.wav?v=${SFX_VER}`,
     shot_minigun: `assets/sfx/shot_minigun.wav?v=${SFX_VER}`,
